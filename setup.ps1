@@ -28,4 +28,9 @@ if (!(Test-Path .venv)) { Invoke-CheckedTool uv @('venv','--python','3.12','.ven
 $py = '.venv\Scripts\python.exe'
 Invoke-CheckedTool uv @('pip','install','--python',$py,'-r','requirements-win.lock')
 Invoke-CheckedTool uv @('pip','check','--python',$py)
-Invoke-CheckedTool $py @('-m','pytest','-q','tests')
+# A shared Windows TEMP can contain a pytest directory owned by another identity.
+# Use a new, private project path so pytest cannot clean another run's files.
+$testRoot = Join-Path $PSScriptRoot 'runs'
+New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+$testTemp = Join-Path $testRoot ("pytest-" + [guid]::NewGuid().ToString('N'))
+Invoke-CheckedTool $py @('-m','pytest','-q','-rs','--basetemp',$testTemp,'tests')

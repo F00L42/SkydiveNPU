@@ -3,6 +3,7 @@ import base64
 import json
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import paramiko
@@ -61,8 +62,8 @@ def test_yellow_alias_and_key_login(config, monkeypatch):
     monkeypatch.setenv("SKYDIVE_SERVER", "another")
     assert blue.default_server() == "another"
     monkeypatch.setattr(sys, "argv", ["windows", "--gui", "--server", "yellow"])
-    from client import __main__ as entry
-    monkeypatch.setattr(entry, "main", Mock(return_value=0))
+    entry = SimpleNamespace(main=Mock(return_value=0))
+    monkeypatch.setitem(sys.modules, "client.__main__", entry)
     assert windows.main() == 0
     entry.main.assert_called_once_with(["--gui"], server="yellow")
 
