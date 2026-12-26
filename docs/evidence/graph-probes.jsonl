@@ -1,0 +1,15 @@
+{"kind": "request", "request": 1, "frame": 0, "images": 1, "prompt_tokens": 1964, "vision_tokens": 196, "preprocess_ms": 10.142, "queue_ms": 0.044, "prefill_ms": 842.995, "ttft_ms": 862.357, "cached": 0, "tokens": 10, "decode_ms": 190.933, "tpot_ms": 21.215, "proposed": null, "accepted": null}
+{"kind": "action", "action": 1, "frame": 0, "rtt_ms": 0, "redo": 0, "first_ms": 862.985, "turn_ms": 1054.384}
+{"kind": "probe", "size": "448x448", "right": false, "passed": true, "complete": true, "coords": [249, 499]}
+{"kind": "request", "request": 1, "frame": 0, "images": 1, "prompt_tokens": 1964, "vision_tokens": 196, "preprocess_ms": 10.224, "queue_ms": 1.623, "prefill_ms": 411.392, "ttft_ms": 427.207, "cached": 1152, "tokens": 10, "decode_ms": 186.243, "tpot_ms": 20.694, "proposed": null, "accepted": null}
+{"kind": "action", "action": 1, "frame": 0, "rtt_ms": 0, "redo": 0, "first_ms": 427.766, "turn_ms": 614.434}
+{"kind": "probe", "size": "448x448", "right": true, "passed": true, "complete": true, "coords": [748, 500]}
+{"kind": "request", "request": 1, "frame": 0, "images": 1, "prompt_tokens": 2688, "vision_tokens": 920, "preprocess_ms": 30.644, "queue_ms": 0.026, "prefill_ms": 789.773, "ttft_ms": 825.129, "cached": 1152, "tokens": 10, "decode_ms": 186.81, "tpot_ms": 20.757, "proposed": null, "accepted": null}
+{"kind": "action", "action": 1, "frame": 0, "rtt_ms": 0, "redo": 0, "first_ms": 825.74, "turn_ms": 1012.96}
+{"kind": "probe", "size": "1280x736", "right": false, "passed": true, "complete": true, "coords": [248, 497]}
+{"kind": "request", "request": 1, "frame": 0, "images": 1, "prompt_tokens": 2688, "vision_tokens": 920, "preprocess_ms": 31.423, "queue_ms": 0.032, "prefill_ms": 778.747, "ttft_ms": 815.157, "cached": 1152, "tokens": 10, "decode_ms": 185.977, "tpot_ms": 20.664, "proposed": null, "accepted": null}
+{"kind": "action", "action": 1, "frame": 0, "rtt_ms": 0, "redo": 0, "first_ms": 815.827, "turn_ms": 1002.192}
+{"kind": "probe", "size": "1280x736", "right": true, "passed": true, "complete": true, "coords": [750, 500]}
+{"kind": "request", "request": 2, "frame": 1, "images": 2, "prompt_tokens": 2856, "vision_tokens": 1032, "preprocess_ms": 35.982, "queue_ms": 0.028, "prefill_ms": 829.896, "ttft_ms": 871.405, "cached": 1152, "tokens": 10, "decode_ms": 186.407, "tpot_ms": 20.712, "proposed": null, "accepted": null}
+{"kind": "action", "action": 2, "frame": 1, "rtt_ms": 0, "redo": 0, "first_ms": 872.249, "turn_ms": 1059.048}
+{"kind": "history_probe", "size": "1280x736", "right": false, "passed": true, "complete": true, "coords": [249, 500]}

@@ -1,0 +1,100 @@
+{
+  "trial": "trial-20261226-155829",
+  "client": "14861e5aef55",
+  "server": "live2557528bb22",
+  "dpi": 144,
+  "target_size": [
+    1080,
+    621
+  ],
+  "hits": 3,
+  "first_hits": 3,
+  "misses": 0,
+  "typed": true,
+  "clicks": 3,
+  "extra_clicks_same_action": 0,
+  "duplicate_packets_ignored": 131,
+  "rejected": 0,
+  "acted_with_changed_image": [
+    1,
+    2,
+    3
+  ],
+  "paint_to_hit_ms": {
+    "count": 3,
+    "mean": 4524.577,
+    "p95": 4546.21
+  },
+  "warm_hit_interval_ms": {
+    "count": 2,
+    "mean": 4516.31,
+    "p95": 4517.216
+  },
+  "capture_to_click_ms": {
+    "count": 3,
+    "mean": 4314.101,
+    "p95": 4516.867
+  },
+  "first_token_to_action_ms": {
+    "count": 3,
+    "mean": 2791.057,
+    "p95": 3048.683
+  },
+  "windows_input_ms": {
+    "count": 3,
+    "mean": 22.054,
+    "p95": 25.042
+  },
+  "client_pong_ms": {
+    "count": 26,
+    "mean": 53.643,
+    "p95": 82.752
+  },
+  "model": {
+    "preprocess_ms": {
+      "count": 3,
+      "mean": 31.738,
+      "p95": 33.18
+    },
+    "queue_ms": {
+      "count": 3,
+      "mean": 102.819,
+      "p95": 163.848
+    },
+    "prefill_ms": {
+      "count": 3,
+      "mean": 1192.285,
+      "p95": 1535.549
+    },
+    "ttft_ms": {
+      "count": 3,
+      "mean": 1332.071,
+      "p95": 1718.298
+    },
+    "decode_ms": {
+      "count": 3,
+      "mean": 2792.468,
+      "p95": 3049.708
+    },
+    "tpot_ms": {
+      "count": 3,
+      "mean": 298.979,
+      "p95": 304.971
+    },
+    "tokens": {
+      "count": 3,
+      "mean": 10.333,
+      "p95": 11
+    },
+    "cached": {
+      "count": 3,
+      "mean": 384.0,
+      "p95": 1152
+    },
+    "vision_tokens": {
+      "count": 3,
+      "mean": 994.667,
+      "p95": 1032
+    }
+  }
+}

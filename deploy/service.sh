@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# On the host, inside /opt/skydive-stage1. All ports are on the trusted side.
+set -eu
+umask 077
+cd "$(dirname "$0")/.."
+profile=${PROFILE:-$(cat active-profile 2>/dev/null || echo q4)}
+# The B4 host serves the same q4 endpoint and run directory. Set TP=4
+# in the host shell for bootstrap, all start/status operations and teardown.
+tp=${TP:-2}
+case "$tp" in
+  2) default_container=skydive-b3; visible=0,1 ;;
+  4) default_container=skydive-b4; visible=0,1,2,3 ;;
+  *) echo "TP must be 2 or 4" >&2; exit 2 ;;
+esac
+utilization=${HBM_UTILIZATION:-0.78}
+case "$profile" in
+  q4)
+    container=${CONTAINER:-$default_container}
+    port=19970
+    dir=runs
+    accel=(--enforce-eager)
+    MTP=${MTP:-1}
+    ;;
+  graph)
+    [[ $tp == 2 ]] || { echo "TP=4 requires PROFILE=q4" >&2; exit 2; }
+    container=${CONTAINER:-skydive-graph}
+    port=19972
+    dir=runs/graph
+    accel=(--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":[1]}')
+    ;;
+  *) exit 2 ;;
+esac
+run=runs/$profile
+# Three-token MTP is the tested q4 default. MTP=0 selects the eager baseline.
+if [[ ${MTP:-0} == 1 ]]; then
+  capture='{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":[4]}'
+  if [[ ${PREFILL_GRAPH:-0} == 1 ]]; then
+    capture='{"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":[4,1152,1664,2048]}'
+  fi
+  accel=(--compilation-config "$capture"
+         --speculative-config '{"method":"mtp","num_speculative_tokens":3}')
+elif [[ ${PREFILL_GRAPH:-0} == 1 ]]; then
+  accel=(--compilation-config '{"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":[1,1152,1664,2048]}')
+fi
+if [[ $1 == targets || $1 == _targets || ${2:-} == targets ]]; then dir=runs; fi
+case "$1" in
+  targets|model|asr)
+    mode=$1
+    [[ $utilization =~ ^(0\.[0-9]*[1-9][0-9]*|1(\.0+)?)$ ]] ||
+      { echo "HBM_UTILIZATION must be in (0, 1]" >&2; exit 2; }
+    if [[ $tp == 4 && $mode == model ]]; then
+      # Run this synchronously after ASR is warm. vLLM rechecks HBM after
+      # initializing communication. Passing here does not guarantee capacity.
+      docker exec "$container" python -c '
+import os, sys
+import torch, torch_npu
+count, fraction = int(sys.argv[1]), float(sys.argv[2])
+if os.getenv("SKYDIVE_TP") != str(count) or torch.npu.device_count() != count:
+    raise SystemExit("TP does not match bootstrap or visible NPU count")
+with open("/proc/meminfo") as info:
+    print("Engram CPU offload:", next((s.strip() for s in info if s.startswith("MemAvailable:")), "unknown"))
+insufficient = []
+for i in range(count):
+    free, total = torch.npu.mem_get_info(i)
+    print(f"NPU {i}: HBM free {free//2**20}/{total//2**20} MiB, requested fraction {fraction}")
+    if total <= 0 or free < total * fraction:
+        insufficient.append(i)
+if insufficient:
+    raise SystemExit(f"Insufficient HBM on logical NPUs {insufficient}")
+' "$tp" "$utilization"
+    fi
+    docker exec -d -e ASCEND_RT_VISIBLE_DEVICES="$visible" -e TP="$tp" -e HBM_UTILIZATION="$utilization" \
+      -e PROFILE="$profile" -e MTP="${MTP:-0}" \
+      -e PREFILL_GRAPH="${PREFILL_GRAPH:-0}" \
+      -e ASR_DEVICE="${ASR_DEVICE:-npu:0}" -e ASR_FRAMES="${ASR_FRAMES:-10}" \
+      -e ASR_VAD="${ASR_VAD:-silero}" -e VAD_THRESHOLD="${VAD_THRESHOLD:-0.90}" \
+      -e VAD_FRAMES="${VAD_FRAMES:-5}" "$container" bash /app/deploy/service.sh "_$mode"
+    ;;
+  _targets|_model|_asr)
+    mode=${1#_}
+    [[ ${SKYDIVE_TP:-2} == "$tp" ]] ||
+      { echo "TP does not match the bootstrap container" >&2; exit 3; }
+    mkdir -p "$run" runs/targets
+    exec 9>"$dir/$mode.lock"
+    flock -n 9 || { echo "Already running: $mode"; exit 1; }
+    echo $$ > "$dir/$mode.pid"
+    exec > "$dir/$mode.log" 2>&1
+    export LIVENET=/app/liblivenet.so
+    export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    if [[ "$mode" == asr ]]; then
+      export ASR_MODEL=/app/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online
+      export ASR_DIR=/app/ears-deps
+      exec python -u -m server.asr --run "$run" --device "${ASR_DEVICE:-npu:0}" --frames "${ASR_FRAMES:-10}" \
+        --vad "${ASR_VAD:-silero}" --vad-threshold "${VAD_THRESHOLD:-0.5}" \
+        --vad-start-frames "${VAD_FRAMES:-3}" --silence-ms 200
+    fi
+    LIVE_KEY=$(cat live.key)
+    export LIVE_KEY
+    if [[ "$mode" == targets ]]; then
+      exec python -u -m server.live --run runs/targets --target-rgb ff5064 --port 19971
+    fi
+    export HCCL_BUFFSIZE=1024 VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=3000
+    export VLLM_WORKER_MULTIPROC_METHOD=spawn
+    export HCCL_OP_EXPANSION_MODE=AIV PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
+    export OMP_PROC_BIND=false TASK_QUEUE_ENABLE=1 VLLM_NO_USAGE_STATS=1
+    export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+    exec python -u -m server.live --run "$run" --port "$port" --model /app/Qwen4-35B-A3B-w4a8-mtp -- \
+      --quantization ascend --trust-remote-code --data-parallel-size 1 \
+      --tensor-parallel-size "$tp" --enable-expert-parallel --max-model-len 16384 \
+      --max-num-seqs 1 --max-num-batched-tokens 4096 --gpu-memory-utilization "$utilization" \
+      --enable-prefix-caching "${accel[@]}" --engram-config '{"cpu_offload":true,"dp_shared_memory":false}' \
+      --additional-config '{"enable_cpu_binding":true,"multistream_overlap_shared_expert":false,"enable_shared_expert_dp":true}' \
+      --limit-mm-per-prompt '{"image":{"count":2,"width":1280,"height":736},"video":0}'
+    ;;
+  activate)
+    test -s "$run/ready" && test -s "$run/ears.ready" && test -S "$run/ears.sock" || exit 3
+    for mode in model asr; do
+      docker exec "$container" grep -Fqxz "$run" "/proc/$(cat "$dir/$mode.pid")/cmdline"
+    done
+    printf '%s\n' "$profile" > active-profile.new
+    mv -f active-profile.new active-profile
+    ;;
+  status)
+    echo "$container ($profile)"
+    for mode in model asr targets; do
+      printf '\n%s ' "$mode"
+      if test -f "$dir/$mode.pid"; then
+        docker exec "$container" ps -o pid,etimes,comm -p "$(cat "$dir/$mode.pid")" || :
+      fi
+    done
+    for r in "$run/ready" "$run/ears.ready" runs/targets/ready; do
+      if test -f "$r"; then echo; cat "$r"; fi
+    done
+    echo
+    ;;
+  stop)
+    case "$2" in model|asr|targets) ;; *) exit 2 ;; esac
+    docker exec "$container" bash -ec '
+      pid=$(cat "$2/$1.pid")
+      case "$1" in
+        asr) expect=server.asr ;;
+        targets) expect=runs/targets ;;
+        model) expect="$3" ;;
+      esac
+      grep -Fqz -x "$expect" /proc/$pid/cmdline
+      kill -TERM "$pid"
+    ' -- "$2" "$dir" "$run"
+    ;;
+  *) echo "usage: bash deploy/service.sh {model|asr|targets|status|activate|stop <component>}"; exit 2 ;;
+esac

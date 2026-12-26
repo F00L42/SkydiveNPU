@@ -1,0 +1,160 @@
+"""One authenticated Live link. Its decoder, command queues and ASR stream die together."""
+import asyncio
+import contextlib
+import json
+import math
+import struct
+
+from .frames import Decoder, now, wire
+
+
+class Ears:
+    def __init__(self, path, session):
+        self.path, self.s = path, session
+        self.writer = self.task = None
+        self.retry, self.warned = 0, False
+
+    def unavailable(self):
+        if not self.warned:
+            self.warned = True
+            self.s.record("asr_unavailable")
+            self.s.link.send(wire.LOG, wire.ctrl(error="ASR unavailable; text commands still work"))
+        self.retry = now() + 2000
+
+    async def audio(self, b):
+        if len(b) < 14 or len(b) > 64012 or len(b) % 2 or not math.isfinite(struct.unpack_from("<d", b, 4)[0]):
+            return
+        if self.writer is None and now() >= self.retry:
+            if not self.path.exists() or not hasattr(asyncio, "open_unix_connection"):
+                self.unavailable()
+                return
+            try:
+                reader, self.writer = await asyncio.wait_for(
+                    asyncio.open_unix_connection(str(self.path)), timeout=.25)
+                self.writer.write(bytes(4))
+                self.task = asyncio.create_task(self.read(reader))
+                self.warned = False
+                self.s.record("asr_connected")
+            except (OSError, asyncio.TimeoutError):
+                self.unavailable()
+                return
+        if self.writer is None:
+            return
+        try:
+            # Drop the sequence number. The timestamp is in client milliseconds.
+            self.writer.write(struct.pack("<I", len(b) - 4) + b[4:])
+            if self.writer.transport.get_write_buffer_size() > 64000:
+                raise ConnectionError("ASR stalled")
+        except OSError:
+            await self.close()
+            self.unavailable()
+
+    async def read(self, reader):
+        try:
+            while line := await reader.readline():
+                m = json.loads(line)
+                if "sentence" in m:
+                    if m["sentence"].strip():
+                        self.s.heard(m)
+                        self.s.record("heard")
+                else:
+                    self.s.link.send(wire.LOG, wire.ctrl(words=m["words"]))
+        except (OSError, KeyError, ValueError, TypeError, AttributeError):
+            pass
+        finally:
+            if self.writer:
+                self.writer.close()
+                self.writer = None
+                self.unavailable()
+
+    async def close(self):
+        if self.writer:
+            self.writer.close()
+            self.writer = None
+        if self.task:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+            self.task = None
+
+
+def client_options(o):
+    """Only desktop geometry and description come from the peer. Never enable dump."""
+    out = {}
+    if "machine" in o and isinstance(o["machine"], str):
+        out["machine"] = o["machine"][:512]
+    if "sizes" in o:
+        out["sizes"] = [pair(size) for size in o["sizes"]]
+    if "units" in o:
+        out["units"] = pair(o["units"])
+    return out
+
+
+def pair(size):
+    if (not isinstance(size, list) or len(size) != 2
+            or not all(type(n) is int and 2 <= n <= 65535 for n in size)):
+        raise ValueError("invalid dimensions")
+    return size
+
+
+async def receive(s, ears):
+    decoder = Decoder(s.link, s.record)
+    while True:
+        msg = await asyncio.to_thread(s.link.recv, 100)
+        if not msg:
+            continue
+        kind, b = msg
+        t = now()
+        if kind == wire.FRAME:
+            frame = decoder.parse(t, b)
+            if frame is not None:
+                s.frame(frame)
+        elif kind == wire.SAY:
+            stamp, text = wire.parse_say(b)
+            s._say(t, stamp, text)
+            s.record("say")
+        elif kind == wire.AUDIO:
+            await ears.audio(b)
+        elif kind == wire.CTRL:
+            m = json.loads(b)
+            if "options" in m:
+                m["options"] = client_options(m["options"])
+            if "stop" in m:
+                s.record("stop")
+            if "error" in m:
+                s.record("client_error", action=int(m["act"]))
+            if "did" in m:
+                s.record("did", action=int(m["did"]))
+            s._control(t, m)
+
+
+async def connected(link, run, factory):
+    session_id = f"live{int(now()*1000):x}"
+    with (run / "events.jsonl").open("a", encoding="utf-8", buffering=1) as log:
+        def record(kind, **fields):
+            row = dict(session=session_id, at=round(now(), 3), kind=kind, **fields)
+            log.write(json.dumps(row) + "\n")
+
+        record("connect", rtt_ms=link.rtt())
+        tasks, ears = [], None
+        try:
+            s = factory(link, record)
+            ears = Ears(run / "ears.sock", s)
+            tasks = [asyncio.create_task(receive(s, ears)), asyncio.create_task(s.run())]
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+        except ConnectionError:
+            pass
+        except Exception as e:
+            # Upstream exceptions may contain user text, so keep the type only.
+            record("failed", error=type(e).__name__)
+            with contextlib.suppress(ConnectionError):
+                link.send(wire.LOG, wire.ctrl(error="Session failed: " + type(e).__name__))
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            if ears:
+                await ears.close()
+            await asyncio.to_thread(link.close)
+            record("disconnect")

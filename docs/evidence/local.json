@@ -1,0 +1,79 @@
+{
+  "trial": "trial-20261226-154450",
+  "client": "15c1596bbbd8",
+  "server": "liveeb87535b79",
+  "dpi": 144,
+  "target_size": [
+    1080,
+    621
+  ],
+  "hits": 30,
+  "first_hits": 30,
+  "misses": 0,
+  "typed": true,
+  "clicks": 30,
+  "extra_clicks_same_action": 0,
+  "duplicate_packets_ignored": 122,
+  "rejected": 0,
+  "acted_with_changed_image": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+  ],
+  "paint_to_hit_ms": {
+    "count": 30,
+    "mean": 81.488,
+    "p95": 78.18
+  },
+  "warm_hit_interval_ms": {
+    "count": 29,
+    "mean": 66.222,
+    "p95": 79.056
+  },
+  "capture_to_click_ms": {
+    "count": 30,
+    "mean": 69.001,
+    "p95": 79.101
+  },
+  "first_token_to_action_ms": {
+    "count": 30,
+    "mean": 11.596,
+    "p95": 22.679
+  },
+  "windows_input_ms": {
+    "count": 0
+  },
+  "client_pong_ms": {
+    "count": 10,
+    "mean": 1.755,
+    "p95": 8.34
+  },
+  "model": null
+}

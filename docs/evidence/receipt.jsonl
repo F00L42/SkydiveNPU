@@ -1,0 +1,5 @@
+{"session": "live255a1c85906", "at": 2566810073.755, "kind": "frame", "frame": 0, "acted": 0, "key": true, "changed": true, "bytes": 26826, "decode_ms": 5.49}
+{"session": "live255a1c85906", "at": 2566811100.357, "kind": "request", "request": 1, "frame": 0, "images": 1, "prompt_tokens": 2735, "vision_tokens": 920, "preprocess_ms": 28.541, "queue_ms": 0.036, "prefill_ms": 805.4, "ttft_ms": 838.615, "cached": 0, "tokens": 10, "decode_ms": 186.289, "tpot_ms": 20.699, "proposed": null, "accepted": null}
+{"session": "live255a1c85906", "at": 2566811100.581, "kind": "action", "action": 1, "frame": 0, "rtt_ms": 36.749, "redo": 0, "first_ms": 839.321, "turn_ms": 1026.003}
+{"session": "live255a1c85906", "at": 2566811197.187, "kind": "did", "action": 1}
+{"session": "live255a1c85906", "at": 2566811248.701, "kind": "frame", "frame": 12, "acted": 1, "key": false, "changed": true, "bytes": 4505, "decode_ms": 1.671}

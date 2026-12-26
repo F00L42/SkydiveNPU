@@ -1,0 +1,9 @@
+{"kind": "start", "at": 1016183943.149, "seed": 20261226, "width": 1080, "height": 621, "dpi": 144}
+{"kind": "paint", "at": 1016183948.705, "target": 1, "x": 225, "y": 477, "radius": 31}
+{"kind": "click", "at": 1016185552.015, "target": 1, "x": 225, "y": 478, "first": true, "hit": true, "ms": 1603.3}
+{"kind": "paint", "at": 1016185554.629, "target": 2, "x": 784, "y": 542, "radius": 31}
+{"kind": "click", "at": 1016186619.072, "target": 2, "x": 784, "y": 540, "first": true, "hit": true, "ms": 1064.44}
+{"kind": "paint", "at": 1016186621.137, "target": 3, "x": 887, "y": 200, "radius": 31}
+{"kind": "click", "at": 1016187654.636, "target": 3, "x": 886, "y": 198, "first": true, "hit": true, "ms": 1033.49}
+{"kind": "entry", "at": 1016187666.911}
+{"kind": "complete", "at": 1016190670.067, "hits": 3, "first": 3, "typed": true, "mean_ms": 1233.74, "p95_ms": 1603.3}

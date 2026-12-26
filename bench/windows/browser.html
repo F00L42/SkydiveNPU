@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<title>Skydive</title>
+<style>
+*{box-sizing:border-box} body{margin:0;color:#182841;background:#f2f5f9;font:18px "Microsoft YaHei UI",sans-serif}
+header{padding:18px 7%;background:#102441;color:#e3edff;font-size:15px;font-weight:600}
+main{max-width:700px;width:86%;margin:8vh auto} h1{font-size:28px;margin:0 0 24px}
+button,input{font:inherit;padding:14px 22px;color:inherit;border:1px solid #d6deea;background:white;border-radius:9px}
+button{cursor:pointer}button:hover{border-color:#225ae7;color:#225ae7}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+input{width:65%;margin-right:10px} input[type=checkbox]{width:22px;height:22px}
+#reminders{display:block;margin:32px 0}#reminders[hidden]{display:none}
+#drag{display:flex;align-items:center;justify-content:space-between;user-select:none}
+#a{padding:24px;background:#225ae7;color:white;border-radius:8px;cursor:grab;touch-action:none}
+#b{background:#b7f4d8;border:2px dashed #047257;padding:54px 26px;border-radius:10px}
+strong{font-size:42px;letter-spacing:6px}
+</style>
+<header>SKYDIVE　/　Windows 操作测试</header>
+<main id="app"></main>
+<script>
+const id = "__ID__", run = "__RUN__", app = document.querySelector("#app")
+const status = result => document.title = "Skydive " + run + " " + result + " " +
+  window.innerWidth + "x" + window.innerHeight + " @" + window.devicePixelRatio
+const pass = () => {status("PASS"); app.innerHTML = "<h1>任务已完成</h1>"}
+const click = (element, action) => element.onclick = e => {
+  if (e.isTrusted && e.detail > 0) action(e)
+}
+const find = selector => app.querySelector(selector)
+switch(id) {
+case "C1":
+  app.innerHTML = "<h1>选择城市</h1><div id='cards'></div>"
+  for(const city of ["西安","南京","上海","广州","深圳","天津","杭州","成都","北京"]) {
+    const tile = document.createElement("button")
+    tile.textContent = city
+    find("#cards").append(tile)
+    click(tile, () => { if(city === "成都") pass() })
+  }
+  break
+case "C3":
+  app.innerHTML = '<h1>设置</h1><button>常规</button> <button id="tab">通知</button><label id="reminders" hidden><input type="checkbox">桌面提醒</label>'
+  click(find("#tab"), () => find("#reminders").hidden = false)
+  click(find("input"), e => { if(!find("#reminders").hidden && e.target.checked) pass() })
+  break
+case "T2":
+  app.innerHTML = '<h1>编辑提醒</h1><input value="提醒：今天十四点开会。"><button>保存</button>'
+  click(find("button"), () => { if(find("input").value === "提醒：明天十点开会。") pass() })
+  break
+case "K1": {
+  app.innerHTML = '<h1>名称</h1><input value="新建项目"><p>Ctrl + Enter 确认</p>'
+  const name = find("input")
+  name.focus()
+  let selected = false
+  name.onkeydown = e => {
+    if(!e.isTrusted || !e.ctrlKey) return
+    if(e.code === "KeyA") selected = true
+    if(e.code === "Enter" && selected && name.value === "测试完成") pass()
+  }
+  break
+}
+case "K4":
+  app.innerHTML = "<h1>今日座位号</h1><strong>__NUMBER__</strong>"
+  break
+case "D1":
+  app.innerHTML = "<h1>操作指南</h1>" + Array.from({length:24},(_,i)=>"<p style='height:76px'>第 " + (i+1) + " 节　桌面操作说明</p>").join("") + "<button>确认已读</button>"
+  click(find("button"), () => { if(window.scrollY > window.innerHeight) pass() })
+  break
+case "D3": {
+  app.innerHTML = '<h1>分配卡片</h1><div id="drag"><div id="a">蓝色卡片</div><div id="b">绿色放置区</div></div>'
+  const tile = find("#a"), zone = find("#b")
+  let pressed = false, moved = false
+  tile.onpointerdown = e => {
+    if(e.isTrusted && e.button === 0) { pressed = true; moved = false; tile.setPointerCapture(e.pointerId) }
+  }
+  tile.onpointermove = e => { if(pressed && e.isTrusted && (e.buttons & 1)) moved = true }
+  tile.onpointerup = e => {
+    const r = zone.getBoundingClientRect()
+    if(pressed && moved && e.isTrusted && e.clientX >= r.left && e.clientX <= r.right &&
+       e.clientY >= r.top && e.clientY <= r.bottom) pass()
+    pressed = false
+  }
+  break
+}
+}
+status("READY")
+window.onresize = () => { if(document.title.includes("READY")) status("READY") }
+</script></html>

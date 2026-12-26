@@ -1,0 +1,19 @@
+{
+  "warmup": "complete",
+  "rounds": [
+    "complete",
+    "complete",
+    "complete",
+    "complete",
+    "complete"
+  ],
+  "intervals": 150,
+  "mean_ms": 2277.3008453329403,
+  "p95_ms": 4387.372099876404,
+  "first_hits": 71,
+  "complete": true,
+  "silent_mic_client": false,
+  "meets_click_thresholds": false,
+  "meets_client_conditions": false,
+  "server_asr_verification_required": true
+}

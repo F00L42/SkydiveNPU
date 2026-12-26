@@ -1,0 +1,31 @@
+{
+  "windows": "10.0.26300",
+  "browser": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "version": "159.0.4402.78",
+  "browser_sha256": "1a7fa2bbad9290770f9dd025122066455ebb41bc960ae8951168d0db9082de33",
+  "desktop": [
+    0,
+    0,
+    1920,
+    1200
+  ],
+  "dpi": 144,
+  "zoom": 100,
+  "browser_outer": [
+    1260,
+    900
+  ],
+  "frame": [
+    1280,
+    736
+  ],
+  "url": "https://humanbenchmark.com/tests/aim",
+  "task": "只在 Aim Trainer 的蓝色游戏区域内操作。点击圆靶开始，随后尽快逐个单击每个新出现的圆靶，一次只发一次左键单击。完成 30 个目标出现成绩后立即停止。不要操作任何菜单或按钮，不要登录、保存或提交成绩。",
+  "mic": true,
+  "warmup": 1,
+  "measured": 5,
+  "targets": 30,
+  "target_timeout_ms": 10000,
+  "device_scale_factor": 1,
+  "script_sha256": "363a4007480e499cd64a77422cc2684a4f885b18a543579f008cbd662ae7b6b5"
+}

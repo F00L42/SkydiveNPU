@@ -1,0 +1,125 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 1d0a286..7aae6c0 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -167,6 +167,7 @@ dependencies = [
+  "rcgen",
+  "reed-solomon-simd",
+  "rustls",
++ "socket2",
+  "tokio",
+ ]
+ 
+diff --git a/Cargo.toml b/Cargo.toml
+index e1d3208..1336983 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,5 +1,7 @@
+ [package]
+ name = "livenet"
++# Windows builds only the DLL and library tests. The Unix CLI takes a file descriptor.
++autobins = false
+ version = "0.1.0"
+ edition = "2021"
+ license = "Apache-2.0"
+@@ -13,5 +15,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"
+ reed-solomon-simd = "3"
+ bytes = "1"
+ libc = "0.2"
++socket2 = "0.6"
+ [profile.release]
+ opt-level = 3
+diff --git a/src/lib.rs b/src/lib.rs
+index 8583cec..d9a7282 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -85,8 +85,14 @@ fn rebuild(p: &Part) -> Option<Vec<u8>> {
+ impl Link {
+     /// Over a UDP socket whose path to `peer` is open. The server side waits for the other one.
+     pub fn open(sock: UdpSocket, peer: SocketAddr, server: bool, o: Opts) -> Result<Link, String> {
+-        use std::os::fd::AsRawFd;
+-        for x in [libc::SO_RCVBUF, libc::SO_SNDBUF] { for v in [8 << 20, 4 << 20, 2 << 20, 1 << 20 as libc::c_int] { if unsafe { libc::setsockopt(sock.as_raw_fd(), libc::SOL_SOCKET, x, &v as *const _ as *const _, 4) } == 0 { break } } }
++        // Borrow the socket for tuning. Only Quinn takes ownership below.
++        let s = socket2::SockRef::from(&sock);
++        for size in [8 << 20, 4 << 20, 2 << 20, 1 << 20] {
++            if s.set_recv_buffer_size(size).is_ok() { break; }
++        }
++        for size in [8 << 20, 4 << 20, 2 << 20, 1 << 20] {
++            if s.set_send_buffer_size(size).is_ok() { break; }
++        }
+         sock.set_nonblocking(true).map_err(|e| e.to_string())?;
+         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(3).enable_all().build().map_err(|e| e.to_string())?;
+         let mut t = quinn::TransportConfig::default();
+@@ -226,12 +232,25 @@ impl Shared {
+ // ---- C interface, for Swift and for Python's ctypes
+ #[repr(C)]
+ pub struct LnInfo { pub kind: u32, pub id: u32, pub len: u64, pub took_us: u64 }
+-/// # Safety: `fd` is a bound UDP socket given away by the caller; `peer` is "ip:port".
++#[cfg(unix)]
++type RawUdp = std::os::fd::RawFd;
++#[cfg(windows)]
++type RawUdp = std::os::windows::io::RawSocket;
++
++/// # Safety: The caller gives away a bound UDP socket, including on error.
++/// `peer` must be a C string containing "ip:port". Windows SOCKET is pointer-sized.
+ #[no_mangle]
+-pub unsafe extern "C" fn ln_open(fd: i32, peer: *const std::ffi::c_char, server: i32) -> *mut Link {
++pub unsafe extern "C" fn ln_open(fd: RawUdp, peer: *const std::ffi::c_char, server: i32) -> *mut Link {
++    #[cfg(unix)]
+     use std::os::fd::FromRawFd;
++    #[cfg(unix)]
++    let sock = UdpSocket::from_raw_fd(fd);
++    #[cfg(windows)]
++    use std::os::windows::io::FromRawSocket;
++    #[cfg(windows)]
++    let sock = UdpSocket::from_raw_socket(fd);
+     let Ok(Ok(p)) = std::ffi::CStr::from_ptr(peer).to_str().map(|s| s.parse()) else { return std::ptr::null_mut() };
+-    match Link::open(UdpSocket::from_raw_fd(fd), p, server != 0, Opts::default()) { Ok(l) => Box::into_raw(Box::new(l)), Err(e) => { eprintln!("livenet: {e}"); std::ptr::null_mut() } }
++    match Link::open(sock, p, server != 0, Opts::default()) { Ok(l) => Box::into_raw(Box::new(l)), Err(e) => { eprintln!("livenet: {e}"); std::ptr::null_mut() } }
+ }
+ /// # Safety: `l` from ln_open, `data` readable for `len` bytes.
+ #[no_mangle]
+diff --git a/src/path.rs b/src/path.rs
+index d9d5e47..b564670 100644
+--- a/src/path.rs
++++ b/src/path.rs
+@@ -4,7 +4,6 @@
+ use crate::{Link, Opts};
+ use std::io::{BufRead, BufReader, Write};
+ use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
+-use std::os::fd::AsRawFd;
+ use std::time::{Duration, Instant};
+ const STUN: [&str; 2] = ["stun.l.google.com:19302", "stun.cloudflare.com:3478"];
+ 
+@@ -25,7 +24,7 @@ pub fn outside(u: &UdpSocket) -> Vec<SocketAddr> {
+     }
+     out
+ }
+-fn ttl(u: &UdpSocket, v: libc::c_int) { unsafe { libc::setsockopt(u.as_raw_fd(), libc::IPPROTO_IP, libc::IP_TTL, &v as *const _ as *const _, 4); } }
++fn ttl(u: &UdpSocket, v: i32) { let _ = u.set_ttl(v as u32); }
+ fn line(r: &mut impl BufRead) -> Result<String, String> { let mut s = String::new(); match r.read_line(&mut s) { Ok(0) => Err("the other side hung up".into()), Ok(_) => Ok(s.trim().into()), Err(e) => Err(e.to_string()) } }
+ fn addrs(s: &str) -> Vec<SocketAddr> { s.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect() }
+ fn join(v: &[SocketAddr]) -> String { v.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" ") }
+@@ -45,9 +44,11 @@ const WAYS: usize = 5;
+ fn meet(relay: &str, what: &str) -> Result<(BufReader<TcpStream>, UdpSocket, SocketAddr), String> {
+     let a = relay.to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or("unknown relay")?; let t = TcpStream::connect_timeout(&a, Duration::from_secs(10)).map_err(|e| e.to_string())?;
+     t.set_nodelay(true).ok(); t.set_read_timeout(Some(Duration::from_secs(15))).ok(); let mut w = t.try_clone().map_err(|e| e.to_string())?; let mut r = BufReader::new(t);
+-    let near = near_by(&w, &udp()?).is_some(); writeln!(w, "{what}:{}{}", key(), if near { " near" } else { "" }).map_err(|e| e.to_string())?; let mut seen = vec![];
++    // On Windows getpeername on a duplicated socket can return WSAENOTCONN.
++    // Use the original TCP stream for address queries on both sides.
++    let near = near_by(r.get_ref(), &udp()?).is_some(); writeln!(w, "{what}:{}{}", key(), if near { " near" } else { "" }).map_err(|e| e.to_string())?; let mut seen = vec![];
+     for way in ways() {
+-        let u = udp()?; let mine = match near_by(&w, &u) { Some(a) => vec![a], None => outside(&u) }; let theirs = addrs(&line(&mut r)?); seen.push((mine.len(), theirs.len()));
++        let u = udp()?; let mine = match near_by(r.get_ref(), &u) { Some(a) => vec![a], None => outside(&u) }; let theirs = addrs(&line(&mut r)?); seen.push((mine.len(), theirs.len()));
+         if let Some(reach) = way.clone() { for v in reach { ttl(&u, v); for p in &theirs { let _ = u.send_to(b"op", p); } } ttl(&u, 64); }
+         writeln!(w, "at {}", join(&mine)).map_err(|e| e.to_string())?;
+         let (t0, mut b) = (Instant::now(), [0u8; 64]); u.set_read_timeout(Some(Duration::from_millis(25))).ok();
+@@ -86,7 +87,7 @@ impl Listener {
+         let what = line(&mut r)?; let (what, near) = match what.strip_suffix(" near") { Some(w) => (w.to_string(), true), None => (what, false) }; let (what, k) = what.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((what, String::new())); if k != key() { return Err("wrong key".into()) } if what != "probe" && what != "session" { return Err("not one of ours".into()) }
+         let mut open = None;
+         for _ in 0..WAYS {
+-            let u = udp()?; let mine = match near_by(&w, &u).filter(|_| near) { Some(a) => vec![a], None => outside(&u) }; writeln!(w, "at {}", join(&mine)).map_err(|e| e.to_string())?; let theirs = addrs(&line(&mut r)?);
++            let u = udp()?; let mine = match near_by(r.get_ref(), &u).filter(|_| near) { Some(a) => vec![a], None => outside(&u) }; writeln!(w, "at {}", join(&mine)).map_err(|e| e.to_string())?; let theirs = addrs(&line(&mut r)?);
+             let (end, mut b, mut peer) = (Instant::now() + Duration::from_millis(1300), [0u8; 64], None); u.set_read_timeout(Some(Duration::from_millis(20))).ok();
+             while peer.is_none() && Instant::now() < end { for p in &theirs { let _ = u.send_to(b"hi", p); } while let Ok((n, p)) = u.recv_from(&mut b) { if n == 2 && (&b[..2] == b"yo" || &b[..2] == b"hi") { for _ in 0..3 { let _ = u.send_to(b"yo", p); } peer = Some(p); break } } }
+             if line(&mut r)? == "open" { if let Some(p) = peer { open = Some((u, p)); } break }

@@ -1,0 +1,31 @@
+{
+  "count": 100,
+  "missing": 0,
+  "statuses": {
+    "ok": 100
+  },
+  "review_needed": 0,
+  "correct": 96,
+  "intent_accuracy": 0.96,
+  "cer": 0.012048192771084338,
+  "heard": {
+    "measured": 0,
+    "expected": 100,
+    "p50_ms": null,
+    "p95_ms": null
+  },
+  "first": {
+    "measured": 0,
+    "expected": 80,
+    "p50_ms": null,
+    "p95_ms": null
+  },
+  "voice_stop": {
+    "measured": 0,
+    "expected": 20,
+    "p50_ms": null,
+    "p95_ms": null
+  },
+  "verified_old_action_counts": 0,
+  "old_actions_after_stop": null
+}

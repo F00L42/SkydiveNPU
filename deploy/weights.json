@@ -1,0 +1,270 @@
+{
+  "Eco-Tech/Qwen4-35B-A3B-w4a8-mtp": [
+    {
+      "Path": "LICENSE",
+      "Size": 11343,
+      "Sha256": "50cbab8a892c5f2993b8c7351a99182507472def3b1374558308605d99b86b32",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "README-tokenizer.md",
+      "Size": 7215,
+      "Sha256": "556377c2ae5fc9fc68c211b11297a9faed48f6244857027046831aeb8b7bc3da",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "README.md",
+      "Size": 1146,
+      "Sha256": "b5b880c29d4642812b410431efb99701be1643c053161bda6d67bbb070cb7e7e",
+      "Revision": "a1ab4337ec2ea6d13acbb0c3d154610a2dbe59b4"
+    },
+    {
+      "Path": "config.json",
+      "Size": 3831,
+      "Sha256": "14f1a7430d1af641c545ad54bff3c0541994dc5a8061cd58245ff6f484a0b1ba",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "configuration.json",
+      "Size": 29,
+      "Sha256": "8fa209ef18ac53dea0c47cf8d6f4e92c907565a4971bee413c1772e314a251fa",
+      "Revision": "de3d785a9cff5acc9888c57237cff6f4a147b920"
+    },
+    {
+      "Path": "encoding_qwen4.py",
+      "Size": 31931,
+      "Sha256": "eb8360a87317b04d53d219b6fdad84424c97af352f7787ede0148855c4cb439b",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "generation_config.json",
+      "Size": 201,
+      "Sha256": "fd7aeda4b1c5c23c80381ab32a06bde66a1da9a0266a3ae75eff7395c83a09fc",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "preprocessor_config.json",
+      "Size": 476,
+      "Sha256": "87f21cf5bc2c54d3932ae6f9c1a7a7bae4fa08f622a78b92242ff291f1aaad3b",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "processing_qwen4.py",
+      "Size": 31336,
+      "Sha256": "8dc71255f89c3011b1b5ff58fc273b924c758a7cc08b80655a319d41b582bef8",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "processor_config.json",
+      "Size": 132,
+      "Sha256": "7d9a7834fe6f1b1510142f99002d51cef1654761976925642f08997b4dc276af",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_description.json",
+      "Size": 11419821,
+      "Sha256": "d18ab268be73ba5ddd659989c748daec4cb9dc9be64f47767df8680a35ded07f",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00001-of-00013.safetensors",
+      "Size": 4298239744,
+      "Sha256": "68a65b64c76ea8017c223d7317a2ecd872921a9412e576b7b028f964e7417ef5",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00002-of-00013.safetensors",
+      "Size": 2397557488,
+      "Sha256": "5edabc9d078af1662b183fd111c421fe3d76bedf1cfa0f490b1f3a97ab796b63",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00003-of-00013.safetensors",
+      "Size": 4290475144,
+      "Sha256": "62b2c12fd56ba6c6c786e587e95e9c07b984f1f316ed2e4033f89a1ef985bdd3",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00004-of-00013.safetensors",
+      "Size": 3887225264,
+      "Sha256": "dceb3e6c181e5b9708be58db0409a228b38e9469969f1f2733e3ece3d5015477",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00005-of-00013.safetensors",
+      "Size": 4298300336,
+      "Sha256": "57bd4e18e7a98c56672b59e9b7236aad4375f587b615074579e237afd7044000",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00006-of-00013.safetensors",
+      "Size": 3429335736,
+      "Sha256": "1422555bfb0678b8122f8676a109bc407e27deeb2ccbc7ecaf1b6fd414b287b3",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00007-of-00013.safetensors",
+      "Size": 1017118848,
+      "Sha256": "54f6f3bd52c1c9346a8c18fc92790ed840aae5a0ae08ab2bdaa3618190ae0e45",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00008-of-00013.safetensors",
+      "Size": 4182159016,
+      "Sha256": "3d2ac9ffd4860799d4c1fd5e86a39607112be5219670540037774c921c217398",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00009-of-00013.safetensors",
+      "Size": 4140099928,
+      "Sha256": "19b2ef3a2bfc4a6d7298ec3cfe276926a590e6586cb43e267abe8d07f0b7b0c4",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00010-of-00013.safetensors",
+      "Size": 4140099920,
+      "Sha256": "3f3b3e1f0327de436a6bfc00b0a1dd134e0e52f2f7ea8f911d0ded7986f7b3fe",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00011-of-00013.safetensors",
+      "Size": 4140099904,
+      "Sha256": "cb585a20de3540cf4accc608be78fbad93bdf8a9b14f216479c690328203990e",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00012-of-00013.safetensors",
+      "Size": 4140099904,
+      "Sha256": "4035bcbaea17e9d538c1910408bfc699abc98ce0c172f6f43d31514e01480bab",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights-00013-of-00013.safetensors",
+      "Size": 2340056456,
+      "Sha256": "8b2b287a821ba5f2eeb35e807a46656abaea9d4029c1681536d47c76d6d67f83",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "quant_model_weights.safetensors.index.json",
+      "Size": 15789929,
+      "Sha256": "0e72c5344f8fe4bba9872febd55f9f0c1a80754e14a00ba491afcc84d5d82617",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "qwen4_detector.py",
+      "Size": 7781,
+      "Sha256": "c2d6667ed07497bda43030ad7e5b971d5248dd36a1e95f85fa2d80c8f42c3e05",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "tiktoken.model",
+      "Size": 4827458,
+      "Sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "tokenization_qwen4.py",
+      "Size": 14415,
+      "Sha256": "90acaf772ae289794cd66414b96daf338ec5620443393ff81db9bd74d7da799f",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "tokenizer-compat/chat_template.jinja",
+      "Size": 11670,
+      "Sha256": "fa5c7fb06ab489f810663114f507c0473460162d89721c3b6b85081a1b65da4f",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "tokenizer-compat/merges.txt",
+      "Size": 3600846,
+      "Sha256": "c816d8f77053cf52c4e3f7eca130460b3f6cc72c1eac31bb0251db38a86a75dd",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "tokenizer-compat/tokenizer.json",
+      "Size": 13305274,
+      "Sha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "tokenizer-compat/tokenizer_config.json",
+      "Size": 8292,
+      "Sha256": "21cbc1e03ec4c0fe7b5c6d6a575000c6cb30839a0149d5eaf7262a05ad4fbb5c",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "tokenizer-compat/vocab.json",
+      "Size": 6970804,
+      "Sha256": "af00aa80af1c7596b813f6f4123ffc70791aeafcf903f66dc5506cf8d93b7b42",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "tokenizer_config.json",
+      "Size": 7334,
+      "Sha256": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    },
+    {
+      "Path": "video_preprocessor_config.json",
+      "Size": 471,
+      "Sha256": "c84e9c5e79d3d05b7cdd19362a03d9b41cc1cc1af4c41b7ddabe399c1628a85a",
+      "Revision": "1bd1127b155d8448acddf6c94430667c32418738"
+    }
+  ],
+  "iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online": [
+    {
+      "Path": "README.md",
+      "Size": 13551,
+      "Sha256": "9ca7a300ad12b4762eab10388318d3d1d0d7d090cacade93ae595519c957f02f",
+      "Revision": "9644e4ab45af39ee9de8aa28b967876b07a32d89"
+    },
+    {
+      "Path": "am.mvn",
+      "Size": 11203,
+      "Sha256": "29b3c740a2c0cfc6b308126d31d7f265fa2be74f3bb095cd2f143ea970896ae5",
+      "Revision": "f748302a575ab56a3ba0ef92088f9bd87df0b281"
+    },
+    {
+      "Path": "config.yaml",
+      "Size": 2940,
+      "Sha256": "35e6bf41f8c7eaf9a0f787af7fdc8fc5ed75fa8009ade7d3c2f3ef5bce20c648",
+      "Revision": "7db13a83068a9424fd25a7704e63e3907525b1a6"
+    },
+    {
+      "Path": "configuration.json",
+      "Size": 472,
+      "Sha256": "1aae0f45e3e503f52512eee4798d241611a44cc732a7a91d2e2d2f65dd9755be",
+      "Revision": "699a2514a0542a40ea7f22ec682c8f76d0f47f7b"
+    },
+    {
+      "Path": "example/asr_example.wav",
+      "Size": 177572,
+      "Sha256": "a1bd32dc78493c123f9625a66deee562aed2895f53fbc39f2cca3be7e6f4f20f",
+      "Revision": "f748302a575ab56a3ba0ef92088f9bd87df0b281"
+    },
+    {
+      "Path": "fig/struct.png",
+      "Size": 49870,
+      "Sha256": "bf0244c008d8e49e6c78f1d37820255d4b0690ef6aded9ddbc4afb3a12f0344b",
+      "Revision": "f748302a575ab56a3ba0ef92088f9bd87df0b281"
+    },
+    {
+      "Path": "model.pt",
+      "Size": 880716041,
+      "Sha256": "4fdfb48ed4471777c9a511e96a2acae17f77cac9d709cc756634622769192a64",
+      "Revision": "699a2514a0542a40ea7f22ec682c8f76d0f47f7b"
+    },
+    {
+      "Path": "seg_dict",
+      "Size": 8287834,
+      "Sha256": "59a2ef803a3f1648ad03a2e1480db1c1ee0c0d7dc4ef4dbd16cea33944329022",
+      "Revision": "f748302a575ab56a3ba0ef92088f9bd87df0b281"
+    },
+    {
+      "Path": "tokens.json",
+      "Size": 93676,
+      "Sha256": "2b20c2b12572d682afff84ce1c8d560f67b8b32a4c1f21567411d141ed352127",
+      "Revision": "699a2514a0542a40ea7f22ec682c8f76d0f47f7b"
+    }
+  ]
+}

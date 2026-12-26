@@ -1,0 +1,32 @@
+{
+  "source": "synthetic",
+  "clips": [
+    "009",
+    "011"
+  ],
+  "status": "done",
+  "audio_packets": 327,
+  "segments": [
+    {
+      "heard_ms": 358.24,
+      "previous_active": false,
+      "first_input_ms": 1342.01,
+      "actions": [
+        "click"
+      ]
+    },
+    {
+      "heard_ms": 367.2,
+      "previous_active": false,
+      "first_input_ms": 1304.98,
+      "actions": [
+        "type",
+        "type"
+      ]
+    }
+  ],
+  "hits": 1,
+  "typed": true,
+  "session": "d916c10c8b0d",
+  "passed": true
+}

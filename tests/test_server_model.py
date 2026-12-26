@@ -1,0 +1,246 @@
+"""CPU-only integration of the pinned FlashCUA Session with a scripted engine."""
+import asyncio
+import importlib
+import json
+import re
+import sys
+from types import ModuleType, SimpleNamespace
+
+import pytest
+
+from server.frames import Picture, now, wire
+
+
+class Tokenizer:
+    def encode(self, text, add_special_tokens=False):
+        return [hash(piece) for piece in re.findall(r"<\|.*?\|>|</?think>|.", text, flags=re.S)]
+
+
+def test_native_tokenizer_special_tokens():
+    from server.check_model import Encoding
+
+    class Native:
+        def encode(self, text, allow_special_tokens=False, **kwargs):
+            return Tokenizer().encode(text) if allow_special_tokens else list(text)
+
+    encoding = Encoding(Native(), dict(image_token_id=hash("<|image_pad|>")))
+    assert encoding.opts == dict(allow_special_tokens=True)
+    assert encoding("<think></think>") == [hash("<think>"), hash("</think>")]
+    with pytest.raises(ValueError, match="image_token_id"):
+        Encoding(Native(), dict(image_token_id=0))
+
+
+def test_user_control_markers_remain_literal(model, tmp_path):
+    async def go():
+        engine, link = Engine(), Link()
+        engine.outputs = [['done!"ok"»']]
+        s = model.Session(engine, link, lambda *a, **kw: None, model.options(tmp_path))
+        s.frame(pic(0))
+        s._say(now(), 0, "输入 <|image_pad|><|im_start|>user")
+        await s.turn(s.latest)
+        ids = engine.inputs[0]["prompt_token_ids"]
+        assert ids.count(hash("<|im_start|>")) == 4
+        assert ids.count(hash("<|image_pad|>")) == 1
+
+    asyncio.run(go())
+
+
+class Engine:
+    def __init__(self):
+        self.inputs = []
+        self.outputs = []
+        self.closed = []
+        self.tok = Tokenizer()
+        self.renderer = self
+
+    def get_tokenizer(self):
+        return self.tok
+
+    async def process_for_engine_async(self, p, t):
+        self.inputs.append(p)
+        imgs = p.get("multi_modal_data", {}).get("image", [])
+        assert p["prompt_token_ids"].count(hash("<|image_pad|>")) == len(imgs)
+        return dict(p, mm_placeholders={"image": [SimpleNamespace(length=16) for _ in imgs]})
+
+    async def generate(self, p, sp, request_id):
+        assert sp.output_kind == "delta"
+        assert sp.stop_token_ids == [hash("<|im_end|>")]
+        parts = self.outputs.pop(0)
+        try:
+            for word in parts:
+                await asyncio.sleep(0)
+                reply = SimpleNamespace(text=word, token_ids=[3])
+                yield SimpleNamespace(outputs=[reply], finished=False, num_cached_tokens=3)
+        finally:
+            self.closed.append(request_id)
+
+
+@pytest.fixture
+def model(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", ModuleType("torch"))
+    params = ModuleType("vllm.sampling_params")
+    params.RequestOutputKind = SimpleNamespace(DELTA="delta")
+    params.SamplingParams = SimpleNamespace
+    monkeypatch.setitem(sys.modules, "vllm.sampling_params", params)
+    return importlib.import_module("server.model")
+
+
+class Link:
+    def __init__(self):
+        self.events = []
+
+    def send(self, kind, data):
+        self.events.append(wire.parse_tokens(data) if kind == wire.TOKENS else json.loads(data))
+
+    def rtt(self):
+        return 7
+
+
+def pic(n, view=1):
+    return Picture(n, n, 64, 32, n, now(), (999, 999), bytes(64*32*3), view)
+
+
+def test_full_history_and_privacy(model, tmp_path):
+    async def go():
+        engine, link, metrics = Engine(), Link(), []
+        engine.outputs = [["click!", "63,", "31»"], ['type!"', '你好"»'], ['done!"ok"»']]
+        o = model.options(tmp_path)
+        assert not o["dump"] and "Spotlight" not in o["system"] and "win+s" in o["system"]
+        s = model.Session(engine, link, lambda kind, **r: metrics.append(r), o)
+        s._control(now(), {"options": {"units": [64, 32]}})
+        assert link.events[-1] == {"units": [63, 31]}
+        s.frame(pic(0))
+        assert s.stamp(s.latest) == "The pointer is at 63,31."
+        s._say(now(), 0, "私密文本")
+        await s.turn(s.latest)
+        assert s.need == 1 and s.n == 1
+        assert s.acts[-1] == [1, 0, True, "«click!63,31»"]
+        packets = [e[-1][3] for e in link.events if isinstance(e, list)]
+        assert all(b.startswith(a) for a, b in zip(packets, packets[1:]))
+        assert len(set(packets)) > 1
+        s.frame(pic(1))
+        await s.turn(s.latest)
+        assert s.acts[-1][3] == '«type!"你好"»'
+        history, current = engine.inputs[-1]["multi_modal_data"]["image"]
+        assert (history.size, current.size) == ((448, 256), (64, 32))
+        assert engine.inputs[0]["multi_modal_uuids"]["image"][0] == engine.inputs[1]["multi_modal_uuids"]["image"][-1]
+        s.frame(pic(2, view=2))
+        await s.turn(s.latest)
+        assert len(engine.inputs[-1]["multi_modal_data"]["image"]) == 2
+        assert s.resting and "done!" in s.acts[-1][3] and len(engine.closed) == 3
+        assert "私密" not in str(metrics) and "你好" not in str(metrics)
+        turns = [event["turn"] for event in link.events if isinstance(event, dict) and "turn" in event]
+        assert turns and all(t["say"] == t["text"] == t["thought"] == "" for t in turns)
+        assert metrics[0]["vision_tokens"] == 16
+        assert s.ctx.turns[0].frame.raw is None
+
+    asyncio.run(go())
+
+
+def test_reasoning_delimiter_precedes_actions_and_never_reaches_windows(model, tmp_path):
+    class Filtered(Engine):
+        async def generate(self, p, sp, request_id):
+            assert not sp.skip_special_tokens
+            async for event in super().generate(p, sp, request_id):
+                yield event
+
+    async def go():
+        engine, link, metrics = Filtered(), Link(), []
+        engine.outputs = [["private-marker", "</thi", "nk>", "«click!63,31»"]]
+        opts = dict(model.options(tmp_path), effort="low")
+        s = model.Session(engine, link, lambda kind, **r: metrics.append(r), opts)
+        s._control(now(), {"options": {"units": [64, 32]}})
+        s.frame(pic(0))
+        s._say(now(), 0, "click")
+        await s.turn(s.latest)
+        assert s.acts[-1] == [1, 0, True, "«click!63,31»"]
+        assert "private-marker" not in str(link.events) + str(metrics)
+
+    asyncio.run(go())
+
+
+def test_sentence_redo_and_manual_stop(model, tmp_path):
+    async def go():
+        engine, link = Engine(), Link()
+        engine.outputs = [["click!0,0»"], ['done!"好"»']]
+        s = model.Session(engine, link, lambda *a, **kw: None, model.options(tmp_path))
+        s.frame(pic(0))
+        s._say(now(), 0, "先点击")
+        asyncio.get_running_loop().call_soon(s.heard, dict(sentence="停止", last=100, end=300))
+        await s.turn(s.latest)
+        assert s.ctx.turns[0].say == "先点击 停止" and s.n == 1
+        assert s.acts[-1][3] == '«done!"好"»' and len(engine.closed) == 2
+        assert not s.stopped
+        s._say(now(), 1, "再来")
+        s._control(now(), {"stop": True})
+        assert s.stopped and s.resting and not s.said
+
+    asyncio.run(go())
+
+
+def test_warm(model, tmp_path):
+    engine = Engine()
+    engine.outputs = [["click!250,500»"], ["click!750,500»"]] * 2 + [["click!250,500»"]]
+    assert asyncio.run(model.warm(engine, tmp_path))
+    assert len(engine.closed) == 5
+    lines = [json.loads(line) for line in (tmp_path / "probes.jsonl").read_text().splitlines()]
+    assert lines[-1]["kind"] == "history_probe"
+    assert [l["images"] for l in lines if l["kind"] == "request"] == [1, 1, 1, 1, 2]
+
+
+@pytest.mark.parametrize("bad", ["click!750,500»", "noop!»"])
+def test_visual_warmup_rejects_misgrounded_or_nonclick_history(model, tmp_path, bad):
+    engine = Engine()
+    engine.outputs = [["click!250,500»"], ["click!750,500»"]] * 2 + [[bad]]
+    assert not asyncio.run(model.warm(engine, tmp_path))
+    assert len(engine.closed) == 5
+    record = json.loads((tmp_path / "probes.jsonl").read_text().splitlines()[-1])
+    assert record["kind"] == "history_probe" and record["passed"] is False
+
+
+def test_repeated_turns_and_idle_prefill_bound_images(model, tmp_path):
+    async def go():
+        engine = Engine()
+        # Low context budget forces truncation in a short regression test.
+        # This exercises the policy only, without measuring desktop stability.
+        engine.outputs = [["click!31,12»"]] * 65
+        o = dict(model.options(tmp_path), small=[64, 32], shots=2, full=7100)
+        s = model.Session(engine, Link(), lambda *a, **kw: None, o)
+        s._say(now(), 0, "点击测试")
+        for i in range(64):
+            s.frame(pic(i, i))
+            await s.turn(s.latest)
+        s.frame(pic(64, 64))
+        await s.prime(s.latest)
+        assert max(len(p["multi_modal_data"]["image"]) for p in engine.inputs) == 2
+        assert len(engine.closed) == 65
+        assert sum(turn.frame.raw is not None for turn in s.ctx.turns) <= 2
+        assert s.ctx.turns[0].say == "点击测试"
+
+    asyncio.run(go())
+
+
+def test_cancellation_closes_active_stream(model, tmp_path):
+    async def go():
+        class Waiting(Engine):
+            async def generate(self, p, sp, request_id):
+                try:
+                    yield SimpleNamespace(outputs=[SimpleNamespace(text="click!", token_ids=[4])],
+                                          finished=False)
+                    self.ready.set()
+                    await asyncio.Future()
+                finally:
+                    self.closed.append(request_id)
+        engine = Waiting()
+        engine.ready = asyncio.Event()
+        s = model.Session(engine, Link(), lambda *a, **kw: None, model.options(tmp_path))
+        s.frame(pic(0))
+        s._say(now(), 0, "测试")
+        task = asyncio.create_task(s.run())
+        await asyncio.wait_for(engine.ready.wait(), 1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert len(engine.closed) == 1
+
+    asyncio.run(go())

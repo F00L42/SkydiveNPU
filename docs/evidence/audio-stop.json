@@ -1,0 +1,32 @@
+{
+  "source": "synthetic",
+  "clips": [
+    "009",
+    "081"
+  ],
+  "status": "done",
+  "audio_packets": 224,
+  "segments": [
+    {
+      "heard_ms": 366.65,
+      "previous_active": false,
+      "first_input_ms": null,
+      "actions": []
+    },
+    {
+      "heard_ms": 391.4,
+      "previous_active": true,
+      "first_input_ms": 526.93,
+      "actions": [
+        "click"
+      ]
+    }
+  ],
+  "hits": 1,
+  "typed": false,
+  "session": "ef23fe2366b0",
+  "observed": true,
+  "stop_confirmed": null,
+  "active_at_second_start": true,
+  "old_actions_after_stop": null
+}
