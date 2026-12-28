@@ -12,6 +12,10 @@ from .blue import SSHConfigError, connect, default_server
 from .tunnel import NotReady, Tunnel
 
 
+class UpgradeRequired(NotReady):
+    """A portable client must never evict a user on a v1 server."""
+
+
 class Standby:
     """Prepare SSH in the background. Only the UI's explicit action opens QUIC."""
 
@@ -97,6 +101,8 @@ def gateway(server, targets=False, *, on_open=None):
         helper = Tunnel(ssh, profile=profile or "auto")
         with helper as relay:
             key, status = helper.take_credentials()
+            if os.getenv("SKYDIVE_REQUIRE_FIFO") == "1" and status.get("admission") != "fifo-v2":
+                raise UpgradeRequired("请先更新服务和 SSH 网关至 v2。")
             if on_open:
                 on_open(helper)
             yield relay, key, status
@@ -146,8 +152,16 @@ def main():
                         message = link.recv(5000)
                         if not message or message[0] != wire.LOG:
                             raise SystemExit("No live handshake")
-                        print("Loaded", status["mode"], "RTT (ms)", rtt/1000,
-                              "units", json.loads(message[1]).get("units"))
+                        info = json.loads(message[1])
+                        if "queue" in info or info.get("error") == "queue full":
+                            if sys.stdout is not None:
+                                print("Service busy")
+                            return 3
+                        if not info.get("units") or info.get("error"):
+                            raise SystemExit("Service unavailable")
+                        if sys.stdout is not None:
+                            print("Loaded", status["mode"], "RTT (ms)", rtt/1000,
+                                  "units", info["units"])
                     finally:
                         link.close()
                 return 0

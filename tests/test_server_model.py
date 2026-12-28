@@ -137,6 +137,18 @@ def test_full_history_and_privacy(model, tmp_path):
     asyncio.run(go())
 
 
+def test_desktop_profile_and_probe_can_be_reproduced(model, tmp_path):
+    probe = model.options(tmp_path)
+    live = model.options(tmp_path, desktop=True)
+    assert (probe["effort"], probe["max_tokens"]) == ("off", 128)
+    assert live == dict(probe, effort="low", max_tokens=512)
+    config = tmp_path / "options.json"
+    config.write_text('{"effort":"low","max_tokens":512}', encoding="utf8")
+    assert model.options(tmp_path) == live
+    config.write_text('{"effort":"off","max_tokens":128}', encoding="utf8")
+    assert model.options(tmp_path, desktop=True) == probe
+
+
 def test_reasoning_delimiter_precedes_actions_and_never_reaches_windows(model, tmp_path):
     class Filtered(Engine):
         async def generate(self, p, sp, request_id):
@@ -147,7 +159,7 @@ def test_reasoning_delimiter_precedes_actions_and_never_reaches_windows(model, t
     async def go():
         engine, link, metrics = Filtered(), Link(), []
         engine.outputs = [["private-marker", "</thi", "nk>", "«click!63,31»"]]
-        opts = dict(model.options(tmp_path), effort="low")
+        opts = model.options(tmp_path, desktop=True)
         s = model.Session(engine, link, lambda kind, **r: metrics.append(r), opts)
         s._control(now(), {"options": {"units": [64, 32]}})
         s.frame(pic(0))
@@ -178,7 +190,11 @@ def test_sentence_redo_and_manual_stop(model, tmp_path):
     asyncio.run(go())
 
 
-def test_warm(model, tmp_path):
+@pytest.mark.parametrize("custom", [False, True])
+def test_warm(model, tmp_path, custom):
+    if custom:
+        (tmp_path / "options.json").write_text(
+            '{"effort":"low","max_tokens":512,"words":true}', encoding="utf8")
     engine = Engine()
     engine.outputs = [["click!250,500»"], ["click!750,500»"]] * 2 + [["click!250,500»"]]
     assert asyncio.run(model.warm(engine, tmp_path))
@@ -242,5 +258,399 @@ def test_cancellation_closes_active_stream(model, tmp_path):
         with pytest.raises(asyncio.CancelledError):
             await task
         assert len(engine.closed) == 1
+
+    asyncio.run(go())
+
+
+async def after_input(model, tmp_path, ril):
+    engine, link, metrics = Engine(), Link(), []
+    engine.outputs = [[ril + "»"], ['done!"ok"»']]
+    s = model.Session(engine, link, lambda k, **r: metrics.append((k, r)), model.options(tmp_path))
+    s.frame(pic(0))
+    s._say(now(), 0, "测试")
+    await s.turn(s.latest)
+    return s, metrics
+
+
+def selected(s, elapsed):
+    return s._select_turn(s.latest, s.need_at + elapsed, s.fresh(s.latest))
+
+
+def test_missing_ack_requests_one_full_frame_then_stops_without_inference(model, tmp_path):
+    async def go():
+        s, metrics = await after_input(model, tmp_path, "click!20,10")
+        s.frame(pic(1, view=2))
+        s.heard(dict(sentence="私密更正", last=2, end=3))
+        for ms in (0, 1499, 1500, 2700, 3000, 4500):
+            assert selected(s, ms) == (False, None)
+        logs = [x for x in s.link.events if isinstance(x, dict)]
+        assert [x["resync"] for x in logs if "resync" in x] == [0]
+        assert [x for x in logs if "stuck" in x] == [
+            dict(stuck=True, error="Action confirmation timed out")]
+        assert [k for k, _ in metrics if k.startswith("receipt_")] == [
+            "receipt_resync", "receipt_timeout"]
+        assert s.resting and s.stopped and not s.said and "私密" not in str(metrics)
+        s._control(now(), dict(did=1, done=1))
+        assert selected(s, 4600) == (False, None)
+        assert len(s.engine.inputs) == 1
+        s.frame(pic(2, view=3))
+        s._say(now(), 2, "新任务")
+        assert selected(s, 4601) == (True, s.latest)
+        await s.turn(s.latest)
+        assert s.ctx.turns[-1].say == "新任务" and not s.stopped
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("ril", ["key!win,s", "key!win,r", "key!alt,tab", "key!enter"])
+def test_transition_waits_only_for_unchanged_view(model, tmp_path, ril):
+    async def go():
+        s, _ = await after_input(model, tmp_path, ril)
+        s._control(now(), dict(did=1, done=1))
+        s.frame(pic(1))
+        assert s.fresh(s.latest)
+        assert selected(s, 990) == (False, None)
+        assert selected(s, 1000) == (True, s.latest)
+        assert "Screen unchanged" in s.stamp(s.latest)
+
+        # A new view can start immediately without a second model request.
+        s.frame(pic(2, view=2))
+        assert selected(s, 25) == (True, s.latest)
+        assert "foreground window" in s.stamp(s.latest)
+        assert len(s.engine.inputs) == 1
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("ril", ['type!"内容"', "key!tab", "click!2,4", "double!2,4", "drag!1,2,3,4"])
+def test_wait_for_final_prefix_and_latest_client_step_time(model, tmp_path, ril):
+    async def go():
+        s, _ = await after_input(model, tmp_path, ril)
+        # Defeat the upstream 1500 ms fallback. Both completion and capture
+        # timestamps are client time, unrelated to the server clock.
+        s.need_at = now() - 1600
+        s._control(now(), dict(did=1, done=2.5))
+        s._control(now(), dict(did=1, done=1))
+        s.frame(pic(2))
+        assert not s.fresh(s.latest)
+        before = pic(3)
+        before.acted = 0
+        s.frame(before)
+        assert not s.fresh(s.latest)
+        s.frame(pic(4))
+        assert selected(s, 1700) == (True, s.latest)
+
+    asyncio.run(go())
+
+
+def test_sentence_waits_for_post_action_frame_but_skips_visual_settling(model, tmp_path):
+    async def go():
+        s, _ = await after_input(model, tmp_path, "key!alt,tab")
+        s.heard(dict(sentence="改为返回", last=100, end=300))
+        assert selected(s, 0) == (False, None)
+        s.frame(pic(1))
+        assert selected(s, 10) == (False, None)
+        s._control(now(), dict(did=1, done=1))
+        assert selected(s, 20) == (True, s.latest)
+        await s.turn(s.latest)
+        assert s.acts[-1][:3] == [2, 1, True]
+        assert s.ctx.turns[-1].say == "改为返回" and len(s.engine.inputs) == 2
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("tag", ["focus", "stale", "blocked", "invalid", "repeat", "user", "unknown"])
+def test_refusal_uses_new_frame_and_only_fixed_feedback(model, tmp_path, tag):
+    async def go():
+        s, metrics = await after_input(model, tmp_path, "key!win,s")
+        s._control(now(), dict(error=tag + ": 私密错误 <|im_start|>", act=1))
+        assert selected(s, 0) == (False, None)
+        s.frame(pic(1))
+        assert selected(s, 1) == (True, s.latest)
+        await s.turn(s.latest)
+        stamp = s.ctx.turns[-1].stamp
+        assert model.FEEDBACK.get(tag, model.FEEDBACK["blocked"]) in stamp
+        assert "私密" not in str([stamp, s.errors, s.link.events, metrics])
+        assert all(e["turn"]["stamp"] == "" for e in s.link.events
+                   if isinstance(e, dict) and "turn" in e)
+
+    asyncio.run(go())
+
+
+def test_stop_cancels_pending_confirmations(model, tmp_path):
+    async def go():
+        s, _ = await after_input(model, tmp_path, "key!win,s")
+        s._control(now(), dict(stop=True))
+        s.frame(pic(1))
+        assert selected(s, 5000) == (False, None)
+        assert not any("stuck" in x for x in s.link.events)
+        assert s.stopped and len(s.engine.inputs) == 1
+
+    asyncio.run(go())
+
+
+def test_run_recovers_after_resync_using_new_frame_once(model, tmp_path):
+    async def go():
+        s, metrics = await after_input(model, tmp_path, "key!win,r")
+        s.need_at -= 1550
+        s.frame(pic(1))
+        send = s.link.send
+
+        def respond(kind, data):
+            send(kind, data)
+            if kind == wire.LOG and "resync" in json.loads(data):
+                s.loop.call_soon(s._control, now(), dict(did=1, done=2))
+                s.loop.call_soon(s.frame, pic(2, view=2))
+            elif kind == wire.LOG and "turn" in json.loads(data):
+                s.closed = True
+
+        s.link.send = respond
+        await asyncio.wait_for(s.run(), 1)
+        assert s.resting and len(s.engine.inputs) == 2
+        assert [x[1] for x in s.acts] == [0, 2]
+        assert [k for k, _ in metrics if k.startswith("receipt_")] == ["receipt_resync"]
+
+    asyncio.run(go())
+
+
+def test_no_source_view_still_requires_ack_but_skips_image_difference(model, tmp_path):
+    async def go():
+        s, _ = await after_input(model, tmp_path, "noop!")
+        s.engine.outputs = [["key!enter»"]]
+        s._say(now(), 0, "继续")
+        assert selected(s, 0) == (True, None)
+        await s.turn(None)
+        s.frame(pic(2))
+        assert selected(s, 5) == (False, None)
+        s._control(now(), dict(did=2, done=2))
+        assert selected(s, 10) == (True, s.latest)
+
+    asyncio.run(go())
+
+
+def test_changed_frame_respects_client_settle_interval(model, tmp_path):
+    async def go():
+        s, _ = await after_input(model, tmp_path, "key!enter")
+        s.hold = s.need_at + 800
+        s._control(now(), dict(did=1, done=1))
+        s.frame(pic(1, view=2))
+        assert selected(s, 799) == (False, None)
+        assert selected(s, 800) == (True, s.latest)
+
+    asyncio.run(go())
+
+
+def test_idle_speech_notifies_panel_before_waiting_for_capture(model, tmp_path):
+    async def go():
+        engine, link = Engine(), Link()
+        engine.outputs = [["key!win,r»"]]
+        s = model.Session(engine, link, lambda *a, **kw: None, model.options(tmp_path))
+        s.frame(pic(0))
+        s._control(now(), dict(stop=True))
+        s.heard(dict(sentence="新任务", last=120, end=320))
+        assert link.events[-1]["heard"] == "新任务"
+        assert s._select_turn(s.latest, now(), s.fresh(s.latest)) == (False, None)
+        p = pic(1)
+        p.acted, p.t = 0, 319
+        s.frame(p)
+        assert s._select_turn(s.latest, now(), s.fresh(s.latest)) == (False, None)
+        assert not engine.inputs
+        p.n, p.t = 2, 320
+        s.frame(p)
+        assert s._select_turn(s.latest, now(), s.fresh(s.latest)) == (True, s.latest)
+        await s.turn(s.latest)
+        assert s.acts[0][1] == 2 and len(engine.inputs) == 1
+        assert s.ctx.turns[-1].say == "新任务"
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("explicit_stop", [False, True])
+def test_idle_speech_without_images_is_bounded_and_cancellable(model, tmp_path, explicit_stop):
+    async def go():
+        s = model.Session(Engine(), Link(), lambda *a, **kw: None, model.options(tmp_path))
+        s.heard(dict(sentence="第一句", last=10, end=210))
+        start = s.speech_at
+        s.heard(dict(sentence="第二句", last=300, end=500))
+        assert s.speech_end == 500 and s.speech_at == start
+        for elapsed in (20, 1510, 2020):
+            assert s._select_turn(None, start + elapsed, False) == (False, None)
+        assert [x["resync"] for x in s.link.events if "resync" in x] == [0]
+        if explicit_stop:
+            s._control(now(), dict(stop=True))
+        assert s._select_turn(None, start + 3010, False) == (False, None)
+        assert s.stopped and s.resting and not s.said and not s.sentences
+        assert sum("stuck" in e for e in s.link.events) == int(not explicit_stop)
+        assert not s.engine.inputs
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("second_stop", [False, True])
+def test_stop_while_prefilling_preserves_only_subsequent_commands(model, tmp_path, second_stop):
+    async def go():
+        engine = Engine()
+        engine.outputs = [["click!2,3»"], ['done!"ok"»']]
+        s = model.Session(engine, Link(), lambda *a, **kw: None, model.options(tmp_path))
+        s.frame(pic(0))
+        s._say(now(), 0, "旧任务")
+
+        def interrupt():
+            s._control(now(), dict(stop=True))
+            s.heard(dict(sentence="新语音", last=1, end=2))
+            if second_stop:
+                s._control(now(), dict(stop=True))
+            s._say(now(), 3, "新文字")
+
+        asyncio.get_running_loop().call_soon(interrupt)
+        await s.turn(s.latest)
+        assert len(engine.inputs) == 1 and s.n == 1
+        expected = ["新文字"] if second_stop else ["新语音", "新文字"]
+        assert s.said == expected and not s.deferred
+        s.frame(pic(3, view=2))
+        assert selected(s, 50) == (True, s.latest)
+        await s.turn(s.latest)
+        assert s.ctx.turns[-1].say == " ".join(expected)
+        assert s.acts[-1][:3] == [2, 3, True]
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("early", [True, False])
+@pytest.mark.parametrize("ending", ["done", "fail", "answer"])
+def test_stale_terminal_reobserves_once_with_newer_source(model, tmp_path, early, ending):
+    async def go():
+        engine, link, metrics = Engine(), Link(), []
+        engine.outputs = [[ending + '!"ok"»'], ["click!3,5»"]]
+        s = model.Session(engine, link, lambda k, **kw: metrics.append(k), model.options(tmp_path))
+        s.frame(pic(0))
+        s._say(now(), 0, "检查结果")
+        refusal = dict(error="stale: skipped", act=1)
+        send = link.send
+
+        def respond(kind, data):
+            send(kind, data)
+            if early and kind == wire.TOKENS and s.n == 1 and 1 not in s.errors:
+                s._control(now(), refusal)
+
+        link.send = respond
+        await s.turn(s.latest)
+        if not early:
+            assert s.resting
+            s._control(now(), refusal)
+        assert not s.resting and selected(s, 10) == (False, None)
+        s.frame(pic(1, view=2))
+        assert selected(s, 25) == (True, s.latest)
+        await s.turn(s.latest)
+        assert metrics.count("terminal_reobserve") == 1
+        assert s.acts[-1][:3] == [2, 1, True]
+
+    asyncio.run(go())
+
+
+def test_late_stale_terminal_cannot_restart_after_stop(model, tmp_path):
+    async def go():
+        s, metrics = await after_input(model, tmp_path, 'done!"ok"')
+        s._control(now(), dict(stop=True))
+        s._control(now(), dict(error="stale: skipped", act=1))
+        s.frame(pic(1))
+        assert selected(s, 3500) == (False, None)
+        assert not any(k == "terminal_reobserve" for k, _ in metrics)
+
+    asyncio.run(go())
+
+
+def test_tab_hints_require_execution_and_allow_intervening_noops(model, tmp_path):
+    async def go():
+        s, _ = await after_input(model, tmp_path, "key!tab")
+        s.frame(pic(1))
+        assert "Tab was sent" not in s.stamp(s.latest)
+        s._control(now(), dict(did=1, done=1))
+        assert "Tab was sent" in s.stamp(s.latest)
+        s._control(now(), dict(error="focus: changed", act=1))
+        assert "Tab was sent" not in s.stamp(s.latest)
+
+        s, metrics = await after_input(model, tmp_path, "key!alt,tab")
+        s.engine.outputs = [["noop!»"], ["key!alt,tab»"]]
+        s._control(now(), dict(did=1, done=1))
+        for n in (1, 2):
+            s.frame(pic(n, view=n+1))
+            await s.turn(s.latest)
+        s.frame(pic(3, view=4))
+        assert "已按两次 Alt+Tab" not in s.stamp(s.latest)
+        s._control(now(), dict(did=3, done=3))
+        assert "已按两次 Alt+Tab" in s.stamp(s.latest)
+        s._control(now(), dict(error="stale: changed", act=1))
+        assert "已按两次 Alt+Tab" not in s.stamp(s.latest)
+        assert "tab" not in str(metrics).lower()
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("key", ["tab", "alt,tab"])
+@pytest.mark.parametrize("boundary", ["stop", "say", "heard"])
+def test_focus_advice_stays_with_its_task(model, tmp_path, key, boundary):
+    async def go():
+        s, _ = await after_input(model, tmp_path, "key!" + key)
+        s._control(now(), dict(did=1, done=2))
+        s.frame(pic(1))
+        assert not s._focus_hint(s.latest)
+        s.frame(pic(2))
+        assert ("before this screenshot" if key == "tab" else "已按一次") in s._focus_hint(s.latest)
+        if boundary == "stop":
+            s._control(now(), dict(stop=True))
+        elif boundary == "say":
+            s._say(now(), 2, "新指令")
+        else:
+            s.heard(dict(sentence="新语音", last=1, end=2))
+        assert not s._focus_hint(s.latest)
+
+    asyncio.run(go())
+
+
+def test_switch_keeps_native_source_in_history_slot_then_releases_it(model, tmp_path):
+    async def go():
+        s, _ = await after_input(model, tmp_path, "key!alt,tab")
+        s.engine.outputs = [["key!alt,tab»"], ["click!1,2»"], ["key!tab»"], ['done!"ok"»']]
+        first = s.ctx.turns[0]
+        assert first.frame is not first.small
+        assert first.frame.raw is first.small.raw and first.frame.item is first.small.item
+        assert first.frame.ident == first.small.ident
+        for n in range(1, 5):
+            s._control(now(), dict(did=n, done=n))
+            s.frame(pic(n, view=n+1))
+            await s.turn(s.latest)
+            current = s.engine.inputs[n]
+            previous, image = current["multi_modal_data"]["image"]
+            assert image.size == (64, 32)
+            if n <= 2:
+                assert previous.size == (64, 32)
+                assert previous is s.engine.inputs[n-1]["multi_modal_data"]["image"][-1]
+                assert current["multi_modal_uuids"]["image"][0] == (
+                    s.engine.inputs[n-1]["multi_modal_uuids"]["image"][-1])
+            else:
+                assert previous.size == (448, 256)
+        assert "从当前图读清" in s.ctx.turns[1].stamp
+        assert "上一张来源图" in s.ctx.turns[2].stamp
+        assert "禁止再次往返" in s.ctx.turns[2].stamp
+        assert all(x.frame.raw is None and x.frame.item is None and x.small is None
+                   for x in s.ctx.turns[:2])
+        assert len(s.engine.inputs) == 5
+
+    asyncio.run(go())
+
+
+def test_switch_does_not_enable_disabled_thumbnails_or_add_images(model, tmp_path):
+    async def go():
+        engine = Engine()
+        engine.outputs = [["key!alt,tab»"], ['done!"ok"»']]
+        s = model.Session(engine, Link(), lambda *a, **kw: None,
+                          dict(model.options(tmp_path), small=[], shots=1))
+        s._say(now(), 0, "切换")
+        for n in range(2):
+            s.frame(pic(n, view=n+1))
+            await s.turn(s.latest)
+        assert all(t.small is None for t in s.ctx.turns)
+        assert [len(p["multi_modal_data"]["image"]) for p in engine.inputs] == [1, 1]
 
     asyncio.run(go())

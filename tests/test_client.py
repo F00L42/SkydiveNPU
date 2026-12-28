@@ -5,6 +5,7 @@ import json
 import queue
 import struct
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -79,6 +80,58 @@ def live():
     s.active = True
     s._capture()
     return s
+
+
+def test_legacy_preview_flag_opens_regular_panel(monkeypatch, capsys):
+    from client import __main__ as cli
+    monkeypatch.setattr(cli, "enable_dpi", lambda: None)
+    monkeypatch.setitem(sys.modules, "client.panel", SimpleNamespace(show=lambda args: args))
+    with pytest.raises(SystemExit) as done:
+        cli.main(["--help"])
+    assert done.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "--gui" in help_text and "--preview" not in help_text
+    old = cli.main(["--preview", "--task", "test"])
+    assert old == cli.main(["--gui", "--task", "test"])
+    assert old.gui and not hasattr(old, "preview")
+
+
+def test_captures_stay_on_wire_without_ui_images(live):
+    notices = []
+    live.notify = lambda event, **fields: notices.append((event, fields))
+    assert live._capture()
+    assert len(live.link.frames()) == 2
+    assert notices == []
+
+
+def test_preconnect_handoff_is_logged_on_worker_without_window_data(live):
+    live.handoff("say", True, True, 8.228)
+    live.handoff("private window title", False, False, 5)
+    live.events = io.StringIO()
+    live._commands()
+    row = json.loads(live.events.getvalue())
+    assert row["kind"] == "handoff" and row["entry"] == "say"
+    assert row["request"] == 1 and row["own_foreground"] and row["external_ready"]
+    assert row["elapsed_ms"] == 8.23
+    assert "private" not in live.events.getvalue() and not live.link.ctrl()
+
+
+def test_switch_cannot_complete_with_pre_switch_image(live):
+    live.on_act(1, 0, True, "«key!alt,tab»", ms())
+    live.on_act(2, 0, True, "«done!»", ms())
+    assert live.active and live.link.ctrl()[-1]["error"].startswith("stale:")
+    assert live._capture()
+    live.on_act(3, 1, True, "«done!»", ms())
+    assert not live.active
+
+
+def test_same_window_cannot_finish_after_page_replacement(live):
+    live.desk.pixels[:] = 235
+    assert live._capture()
+    live.on_act(1, 0, True, "«fail!»", ms())
+    assert live.active and live.link.ctrl()[-1]["error"].startswith("stale:")
+    live.on_act(2, 1, True, "«done!»", ms())
+    assert not live.active
 
 
 @pytest.mark.parametrize("dpi", [96, 120, 144])
@@ -254,6 +307,152 @@ def test_escape_skips_pending_mic_start_but_allows_mute_and_restart(live, monkey
     live.listen(True)
     live._commands()
     assert changes == [False, True]
+
+
+def test_suspend_stops_all_capture_and_resumes_text_on_whole_frame(live, monkeypatch):
+    notices = []
+    live.notify = lambda event, **kw: notices.append(event)
+    live.say("old")
+    live._commands()
+    live.on_act(1, 0, False, "«click!12", ms())
+    live.listen(True)
+    live.suspend()
+    live.suspend()
+    assert live.suspended.is_set() and live.cancel.is_set()
+    live._audio(b"old", ms())
+    with monkeypatch.context() as m:
+        m.setattr(live.desk, "capture", lambda: pytest.fail("capture while suspended"))
+        m.setattr(live, "_microphone", lambda _: pytest.fail("stale mic start"))
+        assert not live._capture()
+        live._commands()
+        live._audio(b"old", ms())
+        assert not live._capture()
+    assert not live.pending and not live.active and live.previous is None
+    assert not live.cancel.is_set() and not live.over.is_set()
+    assert live.hands.drops == 1 and live.pieces == 0
+    assert sum("stop" in row for row in live.link.ctrl()) == 1
+    live.on_act(1, 0, True, "«click!12,3»", ms())
+    live._message((wire.LOG, wire.ctrl(words="old", heard="old", last=ms()), ms()))
+    assert notices == ["suspended"] and not live.active
+    # A second Esc invalidates a resume already waiting in the worker queue.
+    live.say("cancelled")
+    live.suspend()
+    live._commands()
+    assert live.suspended.is_set() and not live.pending
+    live.say("new")
+    live._commands()
+    assert not live.suspended.is_set() and live._capture()
+    assert live.link.frames()[-1][2] == wire.NONE
+    assert not any(k == wire.SAY for k, _ in live.link.rows)
+    live.link.backlog = 1
+    assert not live._capture()
+    live.link.backlog = 0
+    assert live._capture()
+    assert [wire.parse_say(d)[1] for k, d in live.link.rows if k == wire.SAY] == ["new"]
+    live._message((wire.LOG, wire.ctrl(heard="late", last=ms()), ms()))
+    live.on_act(2, 0, True, "«done!»", ms())
+    live.on_act(3, 1, True, "«click!4,5»", ms())
+    assert notices == ["suspended", "resumed", "sent", "step"]
+    assert live.hands.steps == [("event", "click", ["4", "5"], [])]
+
+
+def test_text_resume_requires_two_frames_of_current_window(live):
+    live.active = False
+    live.suspend()
+    live.say("next")
+    live._commands()
+    assert live._capture()
+    live.desk.view = View((0, 0, 128, 96), (128, 96), 5)
+    assert live._capture()
+    assert not any(k == wire.SAY for k, _ in live.link.rows)
+    assert live._capture()
+    assert live.floor == 2
+    assert [k for k, _ in live.link.rows].count(wire.SAY) == 1
+
+
+def test_immediate_text_resume_waits_for_interrupted_prefill(live, monkeypatch):
+    now = [ms()]
+    monkeypatch.setattr("client.session.ms", lambda: now[0])
+    live.suspend()
+    now[0] += 20
+    live.say("next")
+    live._commands()
+    for _ in range(3):
+        now[0] += 100
+        assert live._capture()
+    assert not live.active and live.pending == ["next"]
+    now[0] += 100
+    live.on_act(1, 0, True, "«key!tab»", now[0])
+    assert not live.hands.steps
+    assert live._capture() and live.pending
+    assert live._capture() and live.active
+    assert live.floor == 4
+    assert [k for k, _ in live.link.rows].count(wire.SAY) == 1
+
+
+def test_suspend_voice_retires_previous_reader_before_new_utterance(live, monkeypatch):
+    from client import audio
+
+    class Device:
+        def __init__(self, emit):
+            self.emit = emit
+            self.closed = False
+        def start(self):
+            pass
+        def close(self):
+            self.closed = True
+            self.emit(b"last buffer", ms())
+
+    monkeypatch.setattr(audio, "Microphone", Device)
+    notices = []
+    live.notify = lambda event, **kw: notices.append((event, kw))
+    live.listen(True)
+    live._commands()
+    old = live.mic
+    old.emit(b"old", ms())
+    live.suspend()
+    live._commands()
+    assert old.closed and live.mic is None and live.pieces == 1
+    assert notices[-2:] == [("mic", {"enabled": False}), ("suspended", {})]
+    ping = live.link.ctrl()[-1]["ping"]
+    live.listen(False)
+    live._commands()
+    assert live.suspended.is_set()
+    live.listen(True)
+    live._commands()
+    assert notices[-2:] == [("resumed", {}), ("mic", {"enabled": True})]
+    assert live.mic is not old and not live.active and live._capture()
+    assert live.link.frames()[-1][2] == wire.NONE
+    live._message((wire.LOG, wire.ctrl(words="old"), ms()))
+    live._message((wire.LOG, wire.ctrl(error="ASR unavailable"), ms()))
+    live._message((wire.LOG, wire.ctrl(pong=ping, at=ms()), ms()))
+    live._message((wire.LOG, wire.ctrl(heard="old", last=live.stop_time - 1), ms()))
+    assert not live.active and not live.mic.closed
+    last = ms()
+    live.mic.emit(b"new", last)
+    live._message((wire.LOG, wire.ctrl(words="new"), ms()))
+    live._message((wire.LOG, wire.ctrl(heard="new", last=last), ms()))
+    assert live.active and live.pieces == 2
+    assert [kw["text"] for _, kw in notices if "text" in kw] == ["new", "new"]
+
+
+def test_suspend_keeps_heartbeat_without_spinning(live, monkeypatch):
+    clock = [ms()]
+    monkeypatch.setattr("client.session.ms", lambda: clock[0])
+    live.suspend()
+    live.timeout = .08
+    waits = []
+
+    def wait(timeout):
+        assert timeout > 0
+        waits.append(timeout)
+        clock[0] += timeout * 1000
+        raise queue.Empty
+
+    monkeypatch.setattr(live.incoming, "get", wait)
+    assert live.play() == "timeout"
+    assert len(waits) <= 9 and len(live.link.frames()) == 1
+    assert sum("ping" in row for row in live.link.ctrl()) >= 2
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native Win32 struct definitions")

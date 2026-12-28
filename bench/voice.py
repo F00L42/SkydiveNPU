@@ -140,7 +140,7 @@ def report(folder, observe):
 
 
 def run(args):
-    from client.panel import demo_owner, user
+    from bench.panel import demo_owner, user
     ids = ["009", "081" if args.stop else "011"]
     clips = {key: clip(key) for key in ids}
     folder = args.out or Path("runs") / time.strftime("voice-%Y%m%d-%H%M%S")

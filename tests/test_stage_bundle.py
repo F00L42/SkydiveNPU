@@ -24,15 +24,18 @@ def test_archive_is_allowlisted_and_self_contained(tmp_path, monkeypatch):
         assert all(f.isfile() and not f.name.startswith("/") and ".." not in Path(f.name).parts
                    for f in tar.getmembers())
         assert {"liblivenet.new", "deploy/bootstrap.sh", "deploy/service.sh", "deploy/tunnel.py",
-                "deploy/prepare.py", "deploy/weights.json", "deploy/asr-requirements.txt",
+                "deploy/prepare.py", "deploy/provision.py", "deploy/weights.json", "deploy/asr-requirements.txt",
                 "server/asr/stream.py", "server/live.py", "upstream/FlashCUA/live/session.py",
                 "upstream/FlashCUA/ril/frame_codec.py", "third_party/FlashCUA/LICENSE",
-                "third_party/FlashCUA/NOTICE", "tests/test_asr.py"} <= names
+                "third_party/FlashCUA/NOTICE", "tests/test_asr.py", "tests/test_admission.py"} <= names
         assert not any(p.startswith(("runs/", ".local/", "client/", "docs/")) or
                        p.endswith((".key", ".pem", "ssh.json", "blue.py", ".safetensors")) for p in names)
         assert tar.extractfile("liblivenet.new").read() == lib.read_bytes()
         for name in ("deploy/bootstrap.sh", "deploy/service.sh"):
             assert b"\r" not in tar.extractfile(name).read()
+    lib.write_bytes(lib.read_bytes() + b"C:/Users/somebody/project")
+    with pytest.raises(ValueError, match="personal Windows path"):
+        stage.main()
     lib.write_bytes(b"MZ")
     with pytest.raises(ValueError, match="AArch64"):
         stage.build_package(io.BytesIO(), lib=lib)

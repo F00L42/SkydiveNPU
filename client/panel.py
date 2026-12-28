@@ -2,10 +2,7 @@
 import ctypes as C
 import json
 import os
-from pathlib import Path
 import queue
-import subprocess
-import sys
 import threading
 import time
 import tkinter as tk
@@ -15,25 +12,38 @@ from PIL import Image, ImageDraw, ImageTk
 
 from .desktop import Desk, pid, user
 from .escape import Escape
-from .reference import ROOT, wire
+from .reference import ROOT
 from .session import Session
+from .activity import Activity, STEPS
+from .panel_widgets import (BLUE, DANGER, FONT, GREEN, INK, LINE, MUTED, PAPER,
+                            LogView, Microphone, button, composer, frame, glyph, label, primary)
 
 
-BG = "#F2F5F9"
-PAPER = "#FFFFFF"
-INK = "#17243B"
-MUTED = "#55647B"
-LINE = "#DAE1EB"
-BLUE = "#215BE6"
-GREEN = "#027C6A"
-DANGER = "#C4394A"
-FONT = "Microsoft YaHei UI"
-STEPS = {
-    "click":"单击", "double":"双击", "triple":"三击", "right":"右键单击", "middle":"中键单击",
-    "key":"快捷键", "keydown":"按下按键", "keyup":"释放按键", "scroll":"滚动", "drag":"拖动",
-    "move":"移动指针", "mousedown":"按住鼠标", "mouseup":"释放鼠标", "type":"输入文字",
-    "noop":"等待画面更新", "pause":"等待", "answer":"回答", "done":"完成", "fail":"未完成",
-    "mark":"标记", "arrow":"箭头", "point":"指示", "note":"注释", "clear":"清除标记",
+PREFS = ROOT / "runs" / "panel-settings.json"
+
+
+def auto_collapse():
+    try:
+        return json.loads(PREFS.read_text("utf8")).get("collapse") is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+REJECTIONS = {
+    "focus": ("前台已变化", "正在获取新画面。"),
+    "stale": ("正在重新观察", "画面已更新，已跳过上一步。"),
+    "user": ("手动接管", "已暂停输入。"),
+    "blocked": ("输入受限", "请检查窗口范围和权限。"),
+    "invalid": ("跳过无效动作", "正在重新定位。"),
+    "repeat": ("重复操作", "已跳过重复输入。"),
+}
+GUARDS = {
+    "focus": ("失去焦点", "请切回目标窗口后重新下达指令。"),
+    "stale": ("画面未更新", "请在画面稳定后重新下达指令。"),
+    "user": ("手动接管", "请重新下达指令。"),
+    "blocked": ("输入受限", "请检查窗口和桌面权限。"),
+    "invalid": ("动作无效", "请换一种说法再试。"),
+    "repeat": ("重复操作", "请确认当前画面后重新下达指令。"),
 }
 
 
@@ -45,22 +55,6 @@ def logo(side):
     d.polygon([(18, 32), (77, 56), (65, 106)], fill=PAPER)
     d.polygon([(36, 32), (109, 32), (77, 56)], fill="#BAD4FF")
     return ImageTk.PhotoImage(image.resize((side, side), Image.Resampling.LANCZOS))
-
-
-def label(parent, text, size=10, fg=INK, bold=False, **kwargs):
-    return tk.Label(parent, text=text, font=(FONT, size, "bold" if bold else "normal"),
-                    bg=parent["bg"], fg=fg, anchor="w", bd=0, **kwargs)
-
-
-def button(parent, text, command, bg=BG, fg=INK):
-    return tk.Button(parent, text=text, command=command, font=(FONT, 10, "bold"),
-                     padx=10, pady=6, bd=0, highlightthickness=0, relief="flat",
-                     background=bg, foreground=fg, activebackground="#D9E5FF",
-                     activeforeground=INK, cursor="hand2")
-
-
-def frame(parent, bg=None, **kwargs):
-    return tk.Frame(parent, bg=bg or parent["bg"], bd=0, **kwargs)
 
 
 def exempt(window):
@@ -79,53 +73,42 @@ def passive(window):
     user.SetWindowLongPtrW.argtypes = [W.HWND, C.c_int, C.c_ssize_t]
     user.SetWindowLongPtrW.restype = C.c_ssize_t
     flags = user.GetWindowLongPtrW(hwnd, -20)
-    user.SetWindowLongPtrW(hwnd, -20, flags | 0x080800A0)
-    return exempt(window)
+    mask = 0x080800A0  # NOACTIVATE | LAYERED | TOOLWINDOW | TRANSPARENT
+    user.SetWindowLongPtrW(hwnd, -20, flags | mask)
+    return user.GetWindowLongPtrW(hwnd, -20) & mask == mask and exempt(window)
 
 
-def demo_owner(hwnd, launched_pid):
-    """A venv pythonw.exe redirector can be the parent of the Tk interpreter."""
-    owner = pid(hwnd)
-    if not hwnd or not owner:
+def external_window(hwnd):
+    """Remember an external window by HWND and owner, never its title."""
+    owner = pid(hwnd) if hwnd else None
+    if (owner and owner != os.getpid() and user.IsWindowVisible(hwnd)
+            and not user.IsIconic(hwnd)):
+        return hwnd, owner
+    return None
+
+
+def give_focus(source, target):
+    """One attempt only. Never redirect a different foreground application."""
+    if (source and pid(source) == os.getpid() and target
+            and external_window(target[0]) == target
+            and user.GetForegroundWindow() == source):
+        user.SetForegroundWindow(target[0])
+    return external_window(user.GetForegroundWindow())
+
+
+def show_passive(window):
+    """Some Tk builds activate a Toplevel while mapping its native wrapper."""
+    before = external_window(user.GetForegroundWindow())
+    if not passive(window):
         return False
-    if owner == launched_pid:
-        return True
-    class Process(C.Structure):
-        _fields_ = [("size", W.DWORD), ("usage", W.DWORD), ("pid", W.DWORD),
-                    ("heap", C.c_size_t), ("module", W.DWORD), ("threads", W.DWORD),
-                    ("parent", W.DWORD), ("priority", W.LONG), ("flags", W.DWORD),
-                    ("exe", W.WCHAR * 260)]
-    kernel = C.WinDLL("kernel32")
-    kernel.CreateToolhelp32Snapshot.restype = W.HANDLE
-    snapshot = kernel.CreateToolhelp32Snapshot(2, 0)
-    if snapshot == W.HANDLE(-1).value:
-        return False
-    try:
-        proc = Process(C.sizeof(Process))
-        ok = kernel.Process32FirstW(W.HANDLE(snapshot), C.byref(proc))
-        while ok:
-            if proc.pid == owner:
-                return proc.parent == launched_pid and proc.exe.lower() in {"python.exe", "pythonw.exe"}
-            ok = kernel.Process32NextW(W.HANDLE(snapshot), C.byref(proc))
-        return False
-    finally:
-        kernel.CloseHandle(W.HANDLE(snapshot))
-
-
-def demo_complete(path):
-    try:
-        rows = (path / "targets.jsonl").read_text("utf-8").splitlines()
-        last = json.loads(rows[-1])
-        return (isinstance(last, dict) and last.get("kind") == "complete"
-                and last.get("typed") is True and last.get("hits") == 3)
-    except (OSError, ValueError, IndexError):
-        return False
-
-
-def preview_size(width, size, available):
-    w, h = size
-    scale = min(width / w, max(1, available) / h)
-    return max(1, round(w * scale)), max(1, round(h * scale))
+    window.deiconify()
+    ok = passive(window)
+    wrapper = user.GetAncestor(window.winfo_id(), 2)
+    if wrapper and user.GetForegroundWindow() == wrapper:
+        # Repair only focus taken by this particular overlay. If Windows
+        # refuses, let the caller remove the overlay instead of retrying.
+        return bool(give_focus(wrapper, before)) and ok
+    return ok
 
 
 def display_text(value):
@@ -133,143 +116,201 @@ def display_text(value):
 
 
 class Panel:
-    @property
-    def zone(self):
-        alias = (getattr(self, "server", None) or "").lower()
-        if alias == "yellow":
-            return "黄区"
-        return "蓝区" if alias in {"blue", "910b3"} else "远端"
-
-    @property
-    def title(self):
-        return "Skydive NPU · 黄区" if self.zone == "黄区" else "Skydive NPU"
+    title = "Skydive NPU"
 
     def __init__(self, root, args):
         self.root, self.args = root, args
         self.server = getattr(args, "server", None)
-        self.session = self.thread = self.last_foreground = None
+        self.session = self.thread = self.standby = None
+        self.last_foreground = external_window(user.GetForegroundWindow())
+        self.halted = self.pending_draft = False
         self.closing = self.recording = self.connecting = self.failed = False
         self.autostart = bool(args.task or args.mic)
-        self.demo_starting = self.demo_cancelled = self.demo_passed = False
-        self.demo_hwnd = None
+        if args.mic and not args.task:
+            # Withdraw before the first geometry pass. Even a briefly mapped
+            # panel would take focus away from the user's current application.
+            root.withdraw()
         self.messages = queue.SimpleQueue()
-        self.last_preview = None
-        self.latest_text = ""
         self.hud = self.drawing = None
+        self.activity = Activity()
+        self.log_open = False
+        self.feedback = ""
+        self.transcript = ""
+        self.hud_status = "已就绪"
         native_scale = root.winfo_fpixels("1i") / 96
-        self.scale = min(native_scale, (root.winfo_screenheight() - 65) / 536,
-                         (root.winfo_screenwidth() - 28) / 416)
+        self.scale = min(native_scale, (root.winfo_screenheight() - 100) / 540,
+                         (root.winfo_screenwidth() - 28) / 404)
         if self.scale < native_scale:
             root.tk.call("tk", "scaling", self.scale * 96 / 72)
-        self.px = lambda v: round(v * self.scale)
-        self.width = self.px(416)
-        self.icon = logo(self.px(34))
+        self.px = px = lambda v: round(v * self.scale)
+        self.width = px(404)
+        self.icon = logo(px(32))
+        self.icons = {name: glyph(name, color, px(size)) for name, color, size in (
+            ("keyboard", MUTED, 24), ("stop", DANGER, 15), ("settings", MUTED, 17),
+            ("down", MUTED, 13), ("up", BLUE, 13))}
+        self.icons["typing"] = glyph("keyboard", BLUE, px(24))
+        self.dots = {color: glyph("dot", color, px(12)) for color in (MUTED, GREEN, BLUE, DANGER)}
+        self.collapse = tk.BooleanVar(root, value=auto_collapse())
         root.title(self.title)
         root.iconphoto(True, self.icon)
-        root.configure(bg=BG)
+        root.configure(bg=PAPER)
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
-        body = frame(root, padx=self.px(18), pady=self.px(15))
+        self.body = body = frame(root, padx=px(15), pady=px(12))
         body.pack(fill="both", expand=True)
         head = frame(body)
-        head.pack(fill="x", pady=(0, 13))
-        tk.Label(head, image=self.icon, bg=BG, bd=0).pack(side="left")
-        label(head, "Skydive", 15, bold=True).pack(side="left", padx=(9, 4))
-        label(head, "NPU", 9, BLUE, True).pack(side="left", pady=(6, 0))
-        self.connection = label(head, "●  未连接", 9, MUTED, True)
-        self.connection.pack(side="right")
+        head.pack(fill="x", pady=(0, px(10)))
+        self.dot = label(head, "", image=self.dots[MUTED])
+        self.dot.pack(side="left", padx=(px(2), px(5)))
+        self.connection = label(head, "未连接", 10, MUTED, True)
+        self.connection.pack(side="left")
+        self.link_button = button(head, "断开", self.toggle, size=9)
+        self.settings = tk.Menubutton(head, image=self.icons["settings"], text="设置",
+            bg=PAPER, activebackground="#EFF3FA", relief="flat", bd=0, highlightthickness=0,
+            cursor="hand2", takefocus=True, padx=px(5), pady=px(5), direction="below")
+        self.settings.pack(side="right", padx=(px(6), px(4)))
+        self.menu = tk.Menu(self.settings, tearoff=False, font=(FONT, 10))
+        self.settings.configure(menu=self.menu)
+        self.menu.add_checkbutton(label="自动收起", variable=self.collapse,
+                                  command=self.save_settings)
+        self.menu.add_separator()
+        self.menu.add_command(label="连接并共享窗口" if args.hwnd else "连接并共享桌面",
+                              command=self.toggle)
+        self.log_button = button(head, "实时日志 ", self.toggle_log, image=self.icons["down"], size=9)
+        self.log_button.config(compound="right")
+        self.log_button.pack(side="right", padx=px(4))
 
-        net = frame(body)
-        net.pack(fill="x", pady=(0, 10))
-        self.link_button = button(net, "连接", self.toggle, "#E3EBFE", BLUE)
-        self.link_button.pack(side="right", padx=(8, 0))
-        self.relay = tk.Entry(net, font=("Consolas", 11), bg=PAPER, fg=INK, borderwidth=0,
+        self.relay = tk.Entry(body, font=("Consolas", 11), bg=PAPER, fg=INK, bd=0,
                               highlightthickness=1, highlightbackground=LINE, highlightcolor=BLUE)
         self.relay.insert(0, args.relay)
-        self.standby = self.demo = self.demo_window = self.demo_out = None
-        if self.server:
-            label(net, f"{self.zone}  {self.server.upper()}   ·   Qwen4-35B-A3B", 10, INK, True).pack(side="left")
-        else:
-            self.relay.pack(fill="x", expand=True, ipady=6)
         self.key = None
-        if not self.server and not os.getenv("LIVE_KEY", "").strip():
-            entry = frame(body)
-            entry.pack(fill="x", pady=(0, 10))
-            label(entry, "会话密钥", 9, MUTED).pack(side="left")
-            self.key = tk.Entry(entry, show="•", font=("Consolas", 11), bg=PAPER, fg=INK,
-                                bd=0, highlightthickness=1, highlightbackground=LINE,
-                                highlightcolor=BLUE)
-            self.key.pack(fill="x", padx=(8, 0), expand=True, ipady=5)
-        card = frame(body, PAPER, padx=self.px(13), pady=self.px(12),
-                     highlightthickness=1, highlightbackground=LINE)
-        card.pack(fill="x")
-        row = frame(card)
-        row.pack(fill="x")
-        label(row, "桌面指令", 10, bold=True).pack(side="left")
-        label(row, "Enter 发送    Shift + Enter 换行", 8, MUTED).pack(side="right")
-        self.editor = tk.Text(card, width=1, height=4, wrap="char", font=(FONT, 11), undo=True,
+        if not self.server:
+            self.relay.pack(fill="x", ipady=px(5), pady=(0, px(8)))
+            if not os.getenv("LIVE_KEY", "").strip():
+                entry = frame(body)
+                entry.pack(fill="x", pady=(0, px(8)))
+                label(entry, "会话密钥", 9, MUTED).pack(side="left")
+                self.key = tk.Entry(entry, show="•", font=("Consolas", 11), bg=PAPER, fg=INK,
+                                    bd=0, highlightthickness=1, highlightbackground=LINE,
+                                    highlightcolor=BLUE)
+                self.key.pack(fill="x", padx=(px(8), 0), expand=True, ipady=px(5))
+
+        controls = frame(body)
+        controls.pack(fill="x")
+        actions = frame(controls)
+        actions.pack(fill="x")
+        self.mic = Microphone(actions, px, self.toggle_mic)
+        self.mic.pack(side="left", fill="x", expand=True)
+        self.keyboard_open = False
+        self.keyboard_button = button(actions, "文字输入", self.toggle_keyboard, image=self.icons["keyboard"])
+        self.keyboard_button.config(compound="none", padx=px(8), pady=px(8))
+        self.keyboard_button.pack(side="right", padx=(px(10), 0))
+        self.halt = button(actions, " 停止", self.stop, color=DANGER, image=self.icons["stop"])
+
+        self.keyboard = frame(controls)
+        card, focus = composer(self.keyboard, px)
+        self.editor = tk.Text(card, width=1, height=3, wrap="char", font=(FONT, 11), undo=True,
                               fg=INK, bg=PAPER, insertbackground=BLUE, bd=0, relief="flat",
-                              highlightthickness=0, spacing2=3)
-        self.editor.pack(fill="x", pady=(10, 12))
+                              highlightthickness=0, spacing2=px(2))
+        self.editor.pack(fill="x", pady=(px(2), px(10)))
         self.editor.bind("<Return>", self.enter)
         self.editor.bind("<Control-a>", self.select_all)
         self.editor.bind("<FocusIn>", self.remove_hint)
         self.editor.bind("<FocusOut>", self.hint)
+        self.editor.bind("<FocusIn>", lambda _: focus(True), add="+")
+        self.editor.bind("<FocusOut>", lambda _: focus(False), add="+")
         self.placeholder = False
         self.hint()
-        actions = frame(card)
-        actions.pack(fill="x")
-        self.mic = button(actions, "开启麦克风", self.toggle_mic, "#EAF4F2", GREEN)
-        self.mic.pack(side="left")
-        self.go = button(actions, "发送指令", self.send, BLUE, PAPER)
+        self.go = primary(card, px, self.send)
         self.go.pack(side="right")
-        self.halt = button(actions, "停止  Esc", self.stop, "#FEEDF0", DANGER)
-        self.halt.pack(side="right", padx=(0, 8))
-        if self.server and not args.hwnd:
-            example = frame(body, "#E3EBFE", padx=self.px(10), pady=self.px(7))
-            example.pack(fill="x", pady=(10, 0))
-            self.demo = button(example, "试一试", self.try_demo, PAPER, BLUE)
-            self.demo.pack(side="right")
-            label(example, "让模型点 3 个红点，再输入中文", 9, BLUE, True).pack(side="left")
-        details = frame(body)
-        details.pack(fill="x", pady=(13, 5))
-        self.status = label(details, "待命", 10, INK, True)
-        self.status.pack(side="left")
-        self.rtt = label(details, "", 9, MUTED)
-        self.rtt.pack(side="right")
-        self.detail = label(body, "发送指令后会连接并共享桌面。请仅使用可信内网。", 9, MUTED,
-                            wraplength=self.px(368), justify="left", height=2)
-        self.detail.pack(fill="x")
-        if self.server:
-            self.detail.config(text="发送后通过 SSH 加密共享桌面。麦克风默认关闭，按 Esc 停止操作。")
-        self.voice = label(body, "", 9, GREEN, wraplength=self.px(368), justify="left")
-        footer = frame(body)
-        footer.pack(fill="x", pady=(7, 0))
-        self.preview = tk.BooleanVar(value=args.preview)
-        self.collapse = tk.BooleanVar(value=True)
-        self.scope = label(footer, self.scope_text(), 9, MUTED)
-        self.scope.pack(side="left")
-        for name, var in (("预览", self.preview), ("自动收起", self.collapse)):
-            tk.Checkbutton(footer, text=name, variable=var, font=(FONT, 9),
-                           bg=BG, fg=MUTED, activebackground=BG, cursor="hand2",
-                           command=self.toggle_preview).pack(side="right")
-        self.picture = tk.Label(body, bg="#1C2A42", fg="#B8C7DC", font=(FONT, 9),
-                                text="连接后显示实时画面", bd=0)
-        self.toggle_preview()
-        root.update_idletasks()
+
+        self.notice = frame(body)
+        self.status = label(self.notice, "", 9, INK, True)
+        self.status.pack(side="left", anchor="n")
+        self.detail = label(self.notice, "", 9, MUTED, wraplength=px(244), justify="left")
+        self.detail.pack(side="left", padx=(px(8), 0), anchor="n")
+        self.log_view = LogView(body, px, self.clear_log)
         self.resize()
-        root.geometry(f"+{max(0, root.winfo_screenwidth() - self.width - self.px(38))}+{self.px(20)}")
-        root.after(100, lambda: exempt(root))
+        root.geometry(f"+{max(0, root.winfo_screenwidth() - self.width - px(36))}+{px(24)}")
+        root.after(80, lambda: exempt(root))
         root.after(40, self.poll)
         self.prepare_gateway()
         if self.autostart:
-            root.after(170, lambda: self.autostart and self.start(args.task, args.mic))
+            root.after_idle(self.begin)
+
+    def begin(self):
+        # show() installs the physical Esc hook before entering the event loop.
+        if self.autostart:
+            self.start(self.args.task, self.args.mic)
+        if not self.session:
+            self.restore()
+
+    def save_settings(self):
+        try:
+            PREFS.parent.mkdir(exist_ok=True, parents=True)
+            PREFS.write_text(json.dumps({"collapse": self.collapse.get()}), encoding="utf8")
+        except OSError:
+            self.status_text("设置未保存", "本次使用仍然生效。", DANGER)
+
+    def set_connection(self, text, color):
+        self.dot.config(image=self.dots[color])
+        self.connection.config(text=text, fg=color)
+
+    def live_controls(self, connected):
+        if connected:
+            self.link_button.pack(side="left", padx=self.px(5))
+            self.halt.pack(side="right", padx=(self.px(10), 0))
+        else:
+            self.link_button.pack_forget()
+            self.halt.pack_forget()
+        self.menu.entryconfigure(2, label="断开连接" if connected else
+                                 "连接并共享窗口" if self.args.hwnd else "连接并共享桌面")
+
+    def toggle_keyboard(self):
+        self.keyboard_open = not self.keyboard_open
+        if self.keyboard_open:
+            self.keyboard.pack(fill="x", pady=(self.px(10), 0))
+        else:
+            self.keyboard_button.focus_set()
+            self.keyboard.pack_forget()
+        self.keyboard_button.config(image=self.icons["typing" if self.keyboard_open else "keyboard"])
+        self.resize()
+        if self.keyboard_open:
+            self.editor.focus_set()
+
+    def toggle_log(self):
+        self.log_open = not self.log_open
+        if self.log_open:
+            self.log_view.pack(fill="both", expand=True)
+            self.log_view.render(self.activity.rows)
+            self.log_view.text.yview_moveto(1)
+        else:
+            self.log_view.pack_forget()
+        self.log_button.config(image=self.icons["up" if self.log_open else "down"],
+                               fg=BLUE if self.log_open else MUTED)
+        self.show_notice()
+
+    def clear_log(self):
+        self.activity.clear()
+        self.transcript = ""
+        self.log_view.render(self.activity.rows)
+        if self.status["text"] in ("完成", "未完成", "回答", "正在听", "已识别"):
+            self.status_text("", "")
+
+    def record(self, event, **fields):
+        if not self.activity.push(event, **fields):
+            return
+        if self.log_open:
+            self.log_view.render(self.activity.rows)
+
+    def line(self, text, source="系统"):
+        self.record("line", source=source, text=text)
 
     def prepare_gateway(self):
         """Warm only the authenticated channel. No QUIC, screen or audio yet."""
         if self.server and not self.closing and not self.standby and not self.session:
             from deploy.windows import Standby
-            self.connection.config(text="●  准备通道", fg=BLUE)
+            self.set_connection("准备中", BLUE)
             self.standby = Standby(self.server, self.post)
 
     def discard_stale_standby(self):
@@ -279,20 +320,18 @@ class Panel:
             self.standby.close()
             self.update("standby", {"source": self.standby, "success": False})
 
-    def scope_text(self):
-        mode = "体验窗口" if self.demo_window else "限定窗口" if self.args.hwnd else "完整桌面"
-        return mode + "  ·  " + "×".join(str(i) for i in self.args.size)
-
     def resize(self):
         self.root.update_idletasks()
-        self.root.geometry(f"{self.width}x{self.root.winfo_reqheight()}")
+        h = self.root.winfo_reqheight()
+        if self.root.winfo_height() != h or self.root.winfo_width() != self.width:
+            self.root.geometry(f"{self.width}x{h}")
 
     def hint(self, event=None):
         if not self.editor.get("1.0", "end-1c").strip():
             self.editor.delete("1.0", "end")
             self.placeholder = True
             self.editor.config(fg="#8390A4")
-            self.editor.insert("1.0", "例如，打开记事本，输入「你好，世界」")
+            self.editor.insert("1.0", "输入指令…")
 
     def remove_hint(self, event=None):
         if self.placeholder:
@@ -311,55 +350,89 @@ class Panel:
         self.send()
         return "break"
 
-    def toggle_preview(self):
-        on = self.preview.get()
-        if self.session:
-            self.session.preview = on
-        if on:
-            self.picture.pack(fill="x", pady=(10, 0))
-        else:
-            self.clear_preview()
-            self.picture.pack_forget()
-        self.resize()
-
-    def clear_preview(self):
-        self.last_preview = self.image = None
-        self.picture.configure(image="", text="连接后显示实时画面")
-
-    def draw_preview(self):
-        image, pointer = self.last_preview
-        self.last_preview = None
-        base = self.root.winfo_reqheight() - self.picture.winfo_reqheight()
-        available = self.root.winfo_screenheight() - base - self.px(108)
-        width, height = preview_size(self.width - self.px(36), self.args.size, available)
-        im = Image.fromarray(image).resize((width, height), Image.Resampling.BILINEAR)
-        if pointer[0] != wire.OFF:
-            x, y = round(pointer[0] / 999 * width), round(pointer[1] / 999 * height)
-            ImageDraw.Draw(im).ellipse((x - 4, y - 4, x + 4, y + 4), "#F44455", PAPER, 1)
-        self.image = ImageTk.PhotoImage(im)
-        self.picture.configure(image=self.image)
-        if self.picture.winfo_height() != height:
-            self.resize()
-
-    def status_text(self, title, message, color=INK):
+    def status_text(self, title, message="", color=INK):
         self.status.configure(text=title, fg=color)
-        self.detail.configure(text=display_text(message))
+        self.feedback = " ".join(display_text(message).split())
+        self.show_notice()
+        # The click-through strip always shows a short status only. Never
+        # mirror the transcript, history, or a model answer onto the desktop.
+        if title.startswith("第 "):
+            self.hud_status = f"{title}  ·  {self.feedback}"
+        elif title == "已识别":
+            self.hud_status = "已收到语音指令"
+        elif title != "正在听":
+            self.hud_status = title or ("正在连接" if self.connecting else "已就绪")
         if self.hud:
             self.hud_label.configure(text=self.hud_text())
 
-    def hud_text(self):
-        return ("●  录音中" if self.recording else "Skydive") + "    ·    " + self.status["text"] + "    ·    Esc 停止"
+    def show_notice(self):
+        # Expanded history already contains the action and model reply.
+        title = self.status["text"]
+        if not title or (self.log_open and (title.startswith("第 ") or title in
+                {"完成", "未完成", "回答", "正在听", "已识别", "执行中"})):
+            self.notice.pack_forget()
+        else:
+            text = self.feedback
+            if len(text) > 42:
+                text = text[:41] + "…"
+            self.detail.config(text=text)
+            self.notice.pack(fill="x", pady=(self.px(9), 0),
+                             before=self.log_view if self.log_open else None)
+        self.resize()
 
-    def collapse_panel(self):
-        if self.collapse.get() or self.demo_window:
-            self.root.iconify()
-            self.root.after(180, self.indicator)
-        if self.demo_window:
-            self.session.desk.activate()
-        elif self.args.hwnd and self.args.activate and self.session:
-            self.session.desk.activate()
-        elif self.last_foreground and not self.args.hwnd:
-            user.SetForegroundWindow(self.last_foreground)
+    def hud_text(self):
+        if self.hud_status.startswith("排队中"):
+            return f"{self.hud_status}    ·    Esc 取消"
+        prefix = "●  录音中    ·    " if self.recording else ""
+        hint = "Esc 暂停" if self.halted else "Esc 停止"
+        return f"{prefix}{self.hud_status}    ·    {hint}"
+
+    def wait_for_window(self):
+        if self.pending_draft:
+            hint = "点击窗口后发送，Esc 取消并保留草稿。"
+        elif self.recording:
+            hint = "选好窗口后再说出指令。"
+        else:
+            hint = "点击窗口后继续，Esc 取消。"
+        self.status_text("请切到目标窗口", hint)
+
+    def collapse_panel(self, entry="say"):
+        """Hand off once for an explicit request. The session waits for a valid frame."""
+        if entry not in {"say", "mic", "heard", "connect"}:
+            raise ValueError("unknown handoff entry")
+        if not self.session or self.closing or self.session.over.is_set() or self.session.cancel.is_set():
+            return
+        started = time.perf_counter()
+        focus = user.GetForegroundWindow()
+        mine = bool(focus and pid(focus) == os.getpid())
+        speech = entry == "heard"
+        requested = entry != "connect" and (not speech or (mine and self.recording))
+        draft = requested and speech and not self.placeholder and bool(self.editor.get("1.0", "end-1c").strip())
+        transfer = requested and not draft and self.collapse.get()
+        desk = self.session.desk
+        if transfer and mine:
+            if desk.hwnd:
+                if (self.args.activate and desk.belongs(desk.hwnd)
+                        and user.GetForegroundWindow() == focus):
+                    desk.activate()
+            else:
+                # Try while our panel still has foreground rights, before
+                # minimizing it. A user switching away wins the race.
+                give_focus(focus, self.last_foreground)
+        if transfer and self.root.state() == "normal":
+            self.root.withdraw()
+            self.indicator()
+        elif self.root.state() == "withdrawn" and not self.hud:
+            self.indicator()
+        actual = external_window(user.GetForegroundWindow())
+        ok = bool(actual and (not desk.hwnd or desk.belongs(actual[0])))
+        self.session.handoff(entry, mine, ok, round((time.perf_counter() - started) * 1000, 3))
+        if ok:
+            self.last_foreground = actual
+        elif draft:
+            self.status_text("请切到目标窗口", "正在编辑的指令已保留。要继续语音操作，请点击目标窗口。")
+        elif requested:
+            self.wait_for_window()
 
     def indicator(self):
         if self.hud or not self.session or self.root.state() == "normal":
@@ -369,175 +442,67 @@ class Panel:
         hud.overrideredirect(True)
         hud.attributes("-topmost", True)
         hud.attributes("-alpha", .96)
-        hud.configure(bg=INK)
+        hud.configure(bg="#17243B")
         self.hud_label = label(hud, self.hud_text(), 9, PAPER, True, padx=15, pady=7)
         self.hud_label.pack()
         hud.geometry(f"+{self.px(22)}+{max(10, self.root.winfo_screenheight() - self.px(108))}")
-        if passive(hud):
-            hud.deiconify()
-            passive(hud)
-        else:
+        if not show_passive(hud):
             hud.destroy()
             self.hud = None
+            # Never leave a live microphone behind an invisible window.
+            self.failed = True
+            self.session.close()
+            self.status_text("悬浮条不可用", "请检查桌面权限。", DANGER)
+            self.restore()
 
     def restore(self):
         if self.hud:
             self.hud.destroy()
             self.hud = None
-        if self.root.state() == "iconic":
+        if self.root.state() in ("iconic", "withdrawn"):
             self.root.deiconify()
 
-    def try_demo(self):
-        if self.session or self.demo_window or self.demo_starting or self.closing:
-            return
-        self.autostart = self.demo_cancelled = self.demo_passed = False
-        self.demo_starting = True
-        self.demo_hwnd = None
-        self.demo.config(state="disabled")
-        self.demo_out = ROOT / "runs" / f"demo-{time.time_ns()}"
-        try:
-            self.demo_out.mkdir(parents=True, exist_ok=False)
-            self.demo_window = subprocess.Popen(
-                [sys.executable, "-m", "bench.targets", "--count", "3", "--out", str(self.demo_out),
-                 "--demo-site", self.zone],
-                cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                creationflags=subprocess.CREATE_NO_WINDOW,
-                env={k:v for k,v in os.environ.items() if k != "LIVE_KEY"})
-        except OSError:
-            self.demo.config(state="normal")
-            self.status_text("体验窗口启动失败", "请检查程序及运行目录权限后重试。", DANGER)
-            return
-        finally:
-            self.demo_starting = False
-        self.scope.config(text=self.scope_text())
-        for control in (self.go, self.mic, self.link_button):
-            control.config(state="disabled")
-        self.status_text("正在打开体验窗口", "只在新窗口里操作。按 Esc 随时中止。", BLUE)
-        self.root.after(80, self.demo_ready, self.demo_window, 120)
-
-    def demo_ready(self, proc, remaining):
-        if proc is not self.demo_window:
-            return
-        p = self.demo_out / "hwnd"
-        if self.demo_cancelled or self.closing:
-            # Wait briefly for the redirector's child HWND so we can close the
-            # actual window even if Esc was pressed before Tk finished starting.
-            if remaining and proc.poll() is None:
-                try:
-                    hwnd = int(p.read_text("ascii"))
-                except (OSError, ValueError):
-                    hwnd = 0
-                if not 0 < hwnd < 2**64 or not demo_owner(hwnd, proc.pid):
-                    self.root.after(80, self.demo_ready, proc, remaining - 1)
-                    return
-                self.demo_hwnd = hwnd
-            self.finish_demo()
-            self.status_text("体验已停止", "没有共享桌面。")
-            return
-        if remaining <= 0 or proc.poll() is not None:
-            self.finish_demo()
-            self.status_text("体验窗口启动失败", "请重试。", DANGER)
-            return
-        try:
-            hwnd = int(p.read_text("ascii"))
-        except (OSError, ValueError):
-            self.root.after(80, self.demo_ready, proc, remaining - 1)
-            return
-        if not 0 < hwnd < 2**64 or not demo_owner(hwnd, proc.pid):
-            self.finish_demo()
-            self.status_text("无法核实体验窗口", "已取消体验，未共享桌面。", DANGER)
-            return
-        self.demo_hwnd = hwnd
-        self.start(f"逐个点击红色圆点，直到全部命中。然后在输入框里输入{self.zone}联调成功。",
-                   demo_hwnd=hwnd)
-
-    def finish_demo(self):
-        if not self.demo_window:
-            return False
-        proc = self.demo_window
-        passed = self.demo_passed or demo_complete(self.demo_out)
-        # Terminating only a venv redirector can leave the real Tk child behind.
-        if proc.poll() is None:
-            try:
-                hwnd = self.demo_hwnd or int((self.demo_out / "hwnd").read_text("ascii"))
-                if 0 < hwnd < 2**64 and demo_owner(hwnd, proc.pid):
-                    user.PostMessageW(W.HWND(hwnd), 0x10, 0, 0)
-                    proc.wait(timeout=.35)
-            except (OSError, ValueError, subprocess.TimeoutExpired):
-                pass
-            if proc.poll() is None:
-                try:
-                    proc.terminate()
-                    proc.wait(timeout=.5)
-                except (OSError, subprocess.TimeoutExpired):
-                    pass
-        self.demo_window = None
-        self.demo_hwnd = None
-        self.demo_out = None
-        self.scope.config(text=self.scope_text())
-        for control in (self.demo, self.go, self.mic, self.link_button):
-            control.config(state="normal")
-        return passed
-
-    def start(self, task="", mic=False, demo_hwnd=None):
+    def start(self, task="", mic=False):
         self.autostart = False
         if self.session is not None or self.closing:
-            return
-        if self.demo_window and (not demo_hwnd or demo_hwnd != self.demo_hwnd):
             return
         self.discard_stale_standby()
         if self.key is not None:
             os.environ["LIVE_KEY"] = self.key.get().strip()
         if not self.server and not os.getenv("LIVE_KEY", "").strip():
-            self.status_text("缺少会话密钥", "请填写与服务端相同的 LIVE_KEY。", DANGER)
+            self.status_text("缺少会话密钥", "请填写会话密钥。", DANGER)
             return
         try:
-            desk = Desk(demo_hwnd if demo_hwnd is not None else self.args.hwnd, self.args.size)
-            if demo_hwnd and (not self.demo_window or not demo_owner(desk.hwnd, self.demo_window.pid)):
-                raise ValueError("demo window changed")
+            desk = Desk(self.args.hwnd, self.args.size)
         except (ValueError, OSError):
-            self.finish_demo()
-            self.status_text("目标窗口不可用", "请确认窗口仍在当前桌面。", DANGER)
+            self.status_text("目标窗口不可用", "请选择当前桌面的窗口。", DANGER)
             return
         try:
             self.session = Session(self.relay.get(), desk, task=task, mic=mic, notify=self.session_event,
-                                   preview=self.preview.get(), timeout=self.args.timeout or (120 if demo_hwnd else 0),
-                                   once=bool(demo_hwnd), out=self.demo_out if demo_hwnd else self.args.out)
+                                   timeout=self.args.timeout or 0, out=self.args.out)
         except ValueError:
-            self.finish_demo()
-            self.status_text("无法启动会话", "请将 SKYDIVE_SETTLE_MS 设为 0 至 2000 的整数，或清除此环境变量。", DANGER)
+            self.status_text("无法启动会话", "请检查 SKYDIVE_SETTLE_MS 设置。", DANGER)
             return
-        self.failed = False
+        self.failed = self.halted = False
         self.connecting = True
-        if demo_hwnd and self.demo_cancelled:
-            self.session.close()
-            self.session = None
-            self.connecting = False
-            self.finish_demo()
-            self.status_text("体验已停止", "没有共享桌面。")
-            return
-        if self.demo:
-            self.demo.config(state="disabled")
-        if demo_hwnd:
-            self.go.config(state="disabled")
-            self.mic.config(state="disabled")
         standby, self.standby = self.standby, None
         self.thread = threading.Thread(target=self.work, args=(self.session, standby), daemon=True)
-        self.link_button.config(text="取消连接", state="normal")
+        self.live_controls(True)
+        self.link_button.config(text="取消", state="normal")
         self.relay.config(state="disabled")
         if self.key is not None:
             self.key.config(state="disabled")
-        self.connection.config(text="●  连接中", fg=BLUE)
-        self.status_text("正在连接", f"正在建立{self.zone}加密通道，首次连接可能需要数十秒。" if self.server
-                         else "正在与 FlashCUA 服务协商画面尺寸。", BLUE)
-        if task or mic:
-            self.collapse_panel()
+        self.set_connection("连接中", BLUE)
+        self.status_text("", "")
+        self.collapse_panel("say" if task else "mic" if mic else "connect")
         self.thread.start()
 
     def session_event(self, event, **fields):
         # Publish "closed" only after run_session has restored LIVE_KEY.
         if event == "error" and self.connecting and self.session and self.session.over.is_set():
             return
+        if event == "heard" and self.session:
+            fields.setdefault("stop_time", self.session.stop_time)
         if event != "closed":
             self.post(event, **fields)
 
@@ -559,13 +524,13 @@ class Panel:
             self.start()
 
     def toggle_mic(self):
-        if self.demo_window or self.disconnecting():
+        if self.disconnecting():
             return
         if self.session is None:
             self.start(mic=True)
         else:
             if not self.recording:
-                self.collapse_panel()
+                self.collapse_panel("mic")
             self.session.listen(not self.recording)
 
     def disconnecting(self):
@@ -575,7 +540,7 @@ class Panel:
         return False
 
     def send(self):
-        if self.demo_window or self.disconnecting():
+        if self.disconnecting():
             return
         if self.placeholder:
             self.editor.focus_set()
@@ -584,15 +549,21 @@ class Panel:
         if not task:
             self.editor.focus_set()
             return
+        if self.pending_draft:
+            self.status_text("等待发送", "请切到目标窗口，或按 Esc 取消上一条待发指令。")
+            return
+        # Keep the draft until the worker has an eligible frame and has sent
+        # SAY. If the user edits it meanwhile, keep their new text as well.
+        self.pending_draft = True
+        self.editor.edit_modified(False)
         if self.session is None:
             self.start(task=task)
             if not self.session:
+                self.pending_draft = False
                 return
         else:
-            self.collapse_panel()
+            self.collapse_panel("say")
             self.session.say(task)
-        self.editor.delete("1.0", "end")
-        self.editor.edit_reset()
 
     def stop(self):
         # May be called on the global keyboard hook thread. No Tk here.
@@ -604,8 +575,23 @@ class Panel:
                 self.post("cancelling", source=current)
             else:
                 current.stop()
-        elif self.demo_window or self.demo_starting:
-            self.demo_cancelled = True
+
+    def pause(self):
+        """Physical Esc. The hook thread may interrupt startup or an active task."""
+        self.autostart = False
+        current = self.session
+        if current is None:
+            self.post("idle_pause")
+        elif self.connecting:
+            current.close()
+            self.post("cancelling", source=current)
+        else:
+            paused = current.suspended.is_set() and not current.cancel.is_set()
+            current.suspend()
+            if paused:
+                # A second Esc can cancel a queued resume before it reaches
+                # the worker. There won't be another suspended notification.
+                self.post("cancel_resume", source=current)
 
     def close(self):
         self.closing = True
@@ -615,170 +601,210 @@ class Panel:
         if self.session:
             self.session.close()
             self.status_text("正在退出", "正在释放控制并关闭麦克风。")
-        elif self.demo_window:
-            self.demo_cancelled = True
-            self.status_text("正在退出", "正在关闭体验窗口。")
         else:
             self.root.destroy()
 
     def post(self, event, **fields):
-        if event == "preview":
-            self.last_preview = fields["image"], fields["pointer"]
-        else:
-            self.messages.put((event, fields))
+        self.messages.put((event, fields))
 
     def poll(self):
         while not self.messages.empty():
             event, data = self.messages.get_nowait()
             self.update(event, data)
-        if self.closing and not self.session and not self.demo_window:
+        if self.closing and not self.session:
             self.root.destroy()
             return
         self.discard_stale_standby()
-        if self.demo_window and self.session and not self.demo_cancelled and not self.demo_passed:
-            if self.demo_window.poll() is not None:
-                self.demo_cancelled = True
-                self.session.close()
-            elif demo_complete(self.demo_out):
-                # The target confirmed its actual text and all three hits.
-                # Do not wait for a speculative model "done" or the 120 s timeout.
-                self.demo_passed = True
-                self.session.stop()
-        focus = user.GetForegroundWindow()
-        if focus and pid(focus) != os.getpid():
+        focus = external_window(user.GetForegroundWindow())
+        if focus:
             self.last_foreground = focus
         if self.hud and self.root.state() == "normal":
             self.hud.destroy()
             self.hud = None
-        if self.last_preview and self.preview.get() and self.root.state() == "normal":
-            self.draw_preview()
         self.root.after(50, self.poll)
 
     def update(self, event, d):
+        if event == "idle_pause":
+            # Esc can land between begin() and publishing the new session.
+            if self.connecting:
+                self.pause()
+            elif not self.closing:
+                self.restore()
+            return
+        if event == "cancel_resume":
+            if self.session is d["source"] and self.session.suspended.is_set() and not self.closing:
+                self.pending_draft = False
+                self.restore()
+            return
+        if (event in ("heard", "words", "drawing", "step", "ready", "resumed", "paused")
+                and self.session and self.session.suspended.is_set()):
+            # A queued pre-Esc transcript must not hide the newly opened panel.
+            return
+        if event == "heard" and (not self.session or
+                ("stop_time" in d and d["stop_time"] != self.session.stop_time)):
+            return
+        if event in ("words", "heard", "step", "result", "stopped", "closed",
+                     "mic", "mic_error", "asr_error", "guarded", "connecting"):
+            self.record(event, **d)
         if event == "standby" and not self.session and self.standby is d.get("source"):
             if d["success"]:
-                self.connection.config(text=f"●  {self.zone}待命", fg=GREEN)
-                if not self.demo_window and not self.demo_passed:
-                    self.status_text("尚未共享桌面", "加密通道已准备好。发送指令后共享桌面，或点击“试一试”只操作体验窗口。")
+                self.set_connection("就绪", GREEN)
             else:
                 self.standby = None
-                self.connection.config(text="●  未连接", fg=MUTED)
-                self.status_text(f"{self.zone}暂未就绪", "尚未共享桌面。可点击连接重试。", DANGER)
-        elif event == "cancelling" and self.session is d["source"]:
-            self.status_text("已取消连接", "正在关闭通道，不会继续执行本次指令。")
+                self.set_connection("未连接", MUTED)
+                self.status_text("连接暂不可用", "发送指令时会重试。", DANGER)
+        elif event == "queued" and self.connecting and self.session and not self.session.over.is_set():
+            status = f"排队中 · 第 {d['position']} 位"
+            self.set_connection(status, BLUE)
+            self.status_text(status, "Esc 取消排队", BLUE)
+            self.line(status)
+        elif event == "resend":
+            self.pending_draft = False
+            self.status_text("已轮到你", "请确认目标窗口并重新发送指令。", BLUE)
             self.restore()
-        elif event == "ready":
+        elif event == "cancelling" and self.session is d["source"]:
+            self.status_text("已取消连接", "")
+            self.restore()
+        elif event == "suspended":
+            self.pending_draft = False
+            self.halted = True
+            self.transcript = ""
+            self.clear_drawing()
+            self.record("stopped")
+            self.line("已暂停")
+            self.set_connection("已暂停", MUTED)
+            self.halt.pack_forget()
+            self.status_text("", "")
+            if not self.closing:
+                self.restore()
+        elif event in ("ready", "resumed"):
             if not self.session or self.session.over.is_set():
                 return
+            if event == "resumed":
+                self.halted = False
+                self.live_controls(True)
+            opening = self.connecting
             self.connecting = False
             self.link_button.config(text="断开")
-            self.connection.config(text="●  已连接", fg=GREEN)
-            self.status_text("已就绪", "仅共享体验窗口，麦克风关闭。" if self.demo_window
-                             else "正在共享画面，输入指令或开启麦克风即可操作。", GREEN)
+            scope = "共享窗口中" if self.args.hwnd else "共享桌面中"
+            self.set_connection(scope, GREEN)
+            if opening or event == "resumed":
+                self.line(scope)
+            if not self.halted:
+                self.status_text("", "")
         elif event == "sent":
-            self.status_text("执行中", "已发送指令，按 Esc 可随时停止。", BLUE)
-        elif event == "paused":
-            self.status_text("已暂停", "请切回指定窗口，恢复后将重新采集画面。")
-        elif event == "rtt":
-            self.rtt.config(text=f"往返 {d['value']:.1f} ms")
-        elif event == "step":
-            self.status_text(f"第 {d['n']} 步  ·  {STEPS.get(d['name'], '操作')}",
-                             f"从源帧采集到本次操作耗时 {d['elapsed']} ms。", BLUE)
-        elif event == "result":
-            self.status_text(STEPS[d["status"]], d["text"] or "任务已结束，可继续发送指令。",
-                             DANGER if d["status"] == "fail" else GREEN)
-            if not self.recording and not self.demo_window:
-                self.restore()
-        elif event == "reject":
-            self.status_text("已拒绝该操作", "坐标、焦点或输入校验未通过，正在等待新画面。", DANGER)
-        elif event == "stopped":
-            self.clear_drawing()
-            if self.demo_window:
-                self.status_text("体验完成" if self.demo_passed else "体验已停止",
-                                 "正在关闭体验窗口。", GREEN)
+            if self.pending_draft and not self.editor.edit_modified() and not self.placeholder:
+                self.editor.delete("1.0", "end")
+                self.editor.edit_reset()
+                if self.keyboard_open:
+                    self.toggle_keyboard()
+            self.pending_draft = self.halted = False
+            self.line("已发送", "指令")
+            self.status_text("执行中", "", BLUE)
+        elif event == "paused" and not self.halted:
+            if d.get("reason") == "user":
+                self.status_text("等待手动操作结束", "")
             else:
-                self.status_text("已停止", "已释放输入。仍在共享画面，可继续下达指令。", GREEN)
+                self.wait_for_window()
+        elif event == "step" and d["name"] not in ("done", "fail", "answer"):
+            self.status_text(f"第 {d['n']} 步", STEPS.get(d["name"], "操作"), BLUE)
+        elif event == "result":
+            self.halted = True
+            self.status_text(STEPS[d["status"]], d["text"],
+                             DANGER if d["status"] == "fail" else GREEN)
+        elif event == "reject" and not self.halted:
+            title, detail = REJECTIONS.get(d.get("reason"), ("已跳过本次操作", "正在等待新画面。"))
+            self.line(title, "提示")
+            self.status_text(title, detail, BLUE if d.get("reason") in ("focus", "stale") else DANGER)
+        elif event == "guarded":
+            self.halted = True
+            self.clear_drawing()
+            why, detail = GUARDS.get(d.get("reason"), ("操作受限", "请重新下达指令。"))
+            self.line("已停止 · " + why, "提示")
+            self.status_text(f"已自动停止 · {why}", detail, DANGER)
+            if not self.hud and self.root.state() == "iconic":
+                hwnd = user.GetAncestor(self.root.winfo_id(), 2)
+                if hwnd:
+                    user.FlashWindow(W.HWND(hwnd), True)
+        elif event == "stopped":
+            self.halted = True
+            self.pending_draft = False
+            self.transcript = ""
+            self.clear_drawing()
+            if not d.get("reason"):
+                self.line("已停止")
+                self.status_text("已停止", "麦克风仍开启" if self.recording else "", GREEN)
                 self.restore()
         elif event == "drawing":
             self.draw(d)
         elif event == "mic":
             self.recording = d["enabled"]
             self.root.title(("● 录音中   " if self.recording else "") + self.title)
-            self.mic.config(text="●  关闭麦克风" if self.recording else "开启麦克风",
-                            bg=GREEN if self.recording else "#EAF4F2",
-                            fg=PAPER if self.recording else GREEN)
-            if self.recording:
-                self.voice.config(text="●  录音中，等待语音指令")
-                self.voice.pack(fill="x", after=self.detail, pady=4)
-            else:
-                self.latest_text = ""
-                self.voice.pack_forget()
-                self.voice.config(text="")
-            self.resize()
+            self.mic.set_live(self.recording)
+            self.line("麦克风开启" if self.recording else "麦克风关闭")
+            if self.recording and not self.collapse.get() and pid(user.GetForegroundWindow()) == os.getpid():
+                self.wait_for_window()
+            if not self.recording:
+                self.transcript = ""
+                if self.status["text"] == "正在听":
+                    self.status_text("", "")
             if self.hud:
                 self.hud_label.configure(text=self.hud_text())
         elif event in {"words", "heard"}:
-            self.latest_text = display_text(d["text"] if event == "heard" else self.latest_text + d["text"])[-60:]
-            self.voice.config(text=("已识别    " if event == "heard" else "正在听    ") + self.latest_text[-60:])
             if event == "heard":
-                self.latest_text = ""
-                self.status_text("已收到语音指令", "正在等待下一步操作。", BLUE)
-            self.resize()
+                self.halted = False
+                self.transcript = ""
+                self.status_text("已识别", d["text"], GREEN)
+                self.collapse_panel("heard")
+            else:
+                self.transcript = (self.transcript + display_text(d["text"]))[-40:]
+                self.status_text("正在听", self.transcript, GREEN)
         elif event in {"asr_error", "mic_error"}:
             msg = "语音服务未就绪" if event == "asr_error" else "麦克风不可用"
-            self.status_text(msg, "可继续使用文字指令。请检查语音服务及麦克风权限。", DANGER)
+            self.line(msg, "提示")
+            self.status_text(msg, "可继续用文字操作。", DANGER)
             self.restore()
         elif event in {"error", "stuck", "server_error", "release_error"}:
             self.failed = True
             msg = {
-                "ConnectionError":"检查地址、密钥、TCP 会合及 UDP 网络。",
-                "NotReady":f"{self.zone}模型尚未就绪。预热完成后请重新连接。",
-                "SSHException":f"无法建立{self.zone} SSH 通道。请检查连接配置与网络。",
-                "SSHConfigError":f"请核对本机 SSH 配置中的{self.zone}站点和凭据路径。",
-                "AuthenticationException":f"{self.zone}登录失败，请检查本机连接配置。",
-                "HostKeyError":f"{self.zone}主机公钥缺失或不符。请向管理员核对后再连接。",
-                "BadHostKeyException":f"主机密钥发生变化，已停止连接。请核对{self.zone}主机身份。",
-                "RuntimeError":f"暂时无法连接{self.zone}。请确认网络可达后重试。",
-                "FileNotFoundError":"找不到 livenet.dll，请先构建传输库。",
-                "TimeoutError":"服务未在 30 秒内就绪，请检查模型加载进度。",
-                "ValueError":"请填写可信内网地址及端口，并核对窗口参数。",
-                "gaierror":"无法解析服务地址，请检查主机名。",
-            }.get(d.get("code"), "请检查服务状态和当前 Windows 桌面。")
+                "ConnectionError":"请检查网络和会话密钥。",
+                "NotReady":"模型正在准备，请稍后重试。",
+                "UpgradeRequired":"请先将服务和 SSH 网关更新到 v2。",
+                "SSHException":"请检查连接配置和网络。",
+                "SSHConfigError":"请检查连接配置和凭据路径。",
+                "AuthenticationException":"登录失败，请检查连接配置。",
+                "HostKeyError":"主机公钥缺失或不符，请核对主机身份。",
+                "BadHostKeyException":"主机密钥发生变化，连接已停止。",
+                "RuntimeError":"服务暂不可用，请稍后重试。",
+                "FileNotFoundError":"找不到传输库，请先完成安装。",
+                "TimeoutError":"连接超时，请稍后重试。",
+                "ValueError":"请检查地址、密钥和窗口参数。",
+                "gaierror":"无法解析服务地址。",
+            }.get(d.get("code"), "请检查服务状态和桌面权限。")
             if event == "release_error":
-                msg = "系统拒绝了按键释放，请手动检查修饰键和鼠标。"
+                msg = "按键释放失败，请手动检查修饰键和鼠标。"
+            self.line(msg, "提示")
             self.status_text("操作异常", msg, DANGER)
             self.restore()
         elif event == "closed":
-            self.connecting = False
-            demo = self.demo_window is not None
-            passed = self.finish_demo()
-            if self.demo:
-                self.demo.config(state="normal")
-                self.go.config(state="normal")
-                self.mic.config(state="normal")
+            self.connecting = self.pending_draft = False
             self.clear_drawing()
-            self.clear_preview()
             self.session = None
-            self.latest_text = ""
+            self.transcript = ""
             if self.recording:
                 self.update("mic", {"enabled": False})
-            self.link_button.config(text="重新连接", state="normal")
+            self.live_controls(False)
             self.relay.config(state="normal")
             if self.key is not None:
                 self.key.config(state="normal")
-            self.rtt.config(text="")
-            self.connection.config(text="●  未连接", fg=MUTED)
-            if demo and passed and not self.failed:
-                self.status_text("体验完成", "3 个目标已命中，中文输入正确。仅共享了体验窗口，现已断开。", GREEN)
-                self.prepare_gateway()
-            elif demo and not self.failed:
-                self.status_text("体验已结束", "未完成全部目标。可点击“试一试”重试。")
-            elif d["status"] == "stopped" and not self.failed:
-                self.status_text("已停止", "本次连接已取消。需要继续时请重新发送指令。")
+            self.set_connection("未连接", MUTED)
+            reason = {"full": "排队已满，请稍后重试", "idle": "空闲已让出，点击麦克风重新连接"}.get(d["status"])
+            self.line(reason or "已断开")
+            if reason:
+                self.status_text(reason, "", MUTED)
             elif not self.failed:
-                self.status_text("已断开", "重新连接后需下达新指令，旧指令不会继续执行。")
+                self.status_text("已取消" if d["status"] == "stopped" else "已断开", "")
             self.restore()
-            self.resize()
 
     def clear_drawing(self):
         if self.drawing:
@@ -813,11 +839,9 @@ class Panel:
         else:
             item = canvas.create_text(p, q, text=display_text(args[2]), fill=PAPER, font=(FONT, 12, "bold"))
             canvas.tag_lower(canvas.create_rectangle(*canvas.bbox(item), fill=INK))
-        if passive(overlay):
-            overlay.deiconify()
+        if show_passive(overlay):
             hwnd = user.GetAncestor(overlay.winfo_id(), 2)
             user.SetWindowPos(W.HWND(hwnd), W.HWND(-1), x, y, w, h, 0x10)
-            passive(overlay)
             if name != "note":
                 overlay.after(5000, self.clear_drawing)
         else:
@@ -828,7 +852,7 @@ def show(args):
     root = tk.Tk()
     panel = Panel(root, args)
     try:
-        with Escape(panel.stop):
+        with Escape(panel.pause):
             root.mainloop()
     except OSError:
         # pythonw has no diagnostic console. Never start without the stop hook.

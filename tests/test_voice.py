@@ -78,20 +78,22 @@ def test_no_audio_until_frame_and_no_say(replay, tmp_path):
         assert [struct.unpack_from("<Id", d) for d in blocks] == [(0, 1020.), (1, 1040.)]
         assert all(d[12:] == b"a" * 640 for d in blocks)
         heard(s, now[0], "private transcript")
+        assert s._capture()  # First eligible frame after the end of this utterance.
         now[0] = 1110
-        s.on_act(1, 0, True, "«click!63,45»", now[0])
+        s.on_act(1, s.n - 1, True, "«click!63,45»", now[0])
         s._commands()
         assert s.current == "009"
         now[0] = 1250
-        s.on_act(2, 0, True, '«done!"private reply"»', now[0])
+        s.on_act(2, s.n - 1, True, '«done!"private reply"»', now[0])
         s._commands()
         assert s.current == "011" and not s.ending
         now[0] = 1300
         s._commands()
         heard(s, now[0], "private transcript")
+        assert s._capture()
         now[0] = 1330
-        s.on_act(3, 0, True, '«type!"private content"»', now[0])
-        s.on_act(4, 0, True, '«done!"private reply"»', now[0])
+        s.on_act(3, s.n - 1, True, '«type!"private content"»', now[0])
+        s.on_act(4, s.n - 1, True, '«done!"private reply"»', now[0])
         assert s.ending == "done" and not s.mic and not s.pending
         s.log("closed", errors=0, status=s.ending, audio_packets=s.pieces)
     events = (tmp_path / "client/events.jsonl").read_text("utf-8")
@@ -124,9 +126,10 @@ def test_voice_observation_does_not_intercept_or_confirm(replay, tmp_path):
         s._commands()
         heard(s, now[0], "another arbitrary sentence")
         assert s.active and not s.cancel.is_set() and s.result is None
+        assert s._capture()
         now[0] += 20
-        s.on_act(1, 0, True, "«click!63,45»", now[0])
-        s.on_act(2, 0, True, "«done!»", now[0])
+        s.on_act(1, s.n - 1, True, "«click!63,45»", now[0])
+        s.on_act(2, s.n - 1, True, "«done!»", now[0])
         s.log("closed", errors=0, status=s.ending, audio_packets=s.pieces)
     assert all(k != wire.SAY and not (k == wire.CTRL and "stop" in json.loads(d))
                for k, d in s.link.rows)

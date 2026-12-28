@@ -2,22 +2,45 @@
 
 在已授权的 910 单机容器内使用，工作目录为项目根目录。主进程仅加载一个 vLLM 引擎。ASR 使用同一容器中的独立进程，共享 `--run` 目录和已分配的设备。原版 TCP 会合会明文传密钥，且 QUIC 客户端不校验服务证书。只在可信内网或已有认证加密网络中运行，使用独立的非空 `LIVE_KEY`，禁止把它拼入命令行、提交或记录。
 
+## v2 多人轮流使用
+
+一套服务运行 1 个桌面会话，最多 4 个连接等待，按到达顺序交接。引擎保持 `--max-num-seqs 1`。不支持多台桌面同时推理和执行。v2 就绪文件带 `admission: fifo-v2`，便携客户端要求服务和 SSH 网关都支持该标记。服务内直接加载 vLLM 引擎，无需额外 HTTP 端点。部署使用[四卡手册](../docs/Yellow_910B4.md)的固定镜像，无需自行修改 vLLM-Ascend。
+
+- 等待期间只处理握手配置和心跳，客户端不采集画面和音频，不为排队者创建推理会话、图像解码器或 ASR 流。客户端 Esc 可退出排队。队满拒绝新连接，`--check` 遇忙立即返回 3。
+- 当前使用者断开后，服务先结束输入、推理和语音流，再接入队首。有人持续等待时，当前会话若约 120 秒没有 `say`、`heard` 或 `did` 事件，会让出服务。心跳、桌面帧、静音音频不刷新计时。没有排队者时不按此规则回收。
+- 个人包的 SSH 登录授权可独立撤销。客户端进程可通过网关获取服务共享密钥，分发范围仅限受信人员。部署账号和接入账号分开，网关权限见 [SSH 配置](../deploy/SSH.md)。
+
+### 多台桌面同时操作还需要哪些改动
+
+v2 的连接已各自持有传输链路。[推理层](model.py)的会话历史、画面和请求 ID 也可以按连接隔离。并发的限制在另外三处。
+
+| 位置 | v2 的行为 | 双人并发验证要做的工作 |
+| --- | --- | --- |
+| [接入](live.py) | 一个活动会话，其余排队 | 同时管理两套会话生命周期，保留超额排队。关闭、超时和取消只影响该连接 |
+| [语音](asr/__main__.py) | 一次处理一条流，VAD 有状态 | 按流隔离 VAD、转写缓存和结束信号，验证交错语音和一方中断 |
+| [推理启动](../deploy/service.sh) | 调度上限为 1，默认 MTP 预测 3 个 token，单请求解码图大小为 4 | 先用 2 条序列和 eager 验证，再评估 MTP 图、显存、KV 缓存和排队时间 |
+
+建议分别用两台电脑执行不同的点击、文字及语音任务，核对动作回到各自的屏幕。中途只让一方按 Esc，检查另一方能否继续。记录任务成功率、P95 首动作时间、显存和超时，再决定能否扩至 4–5 人。以上属于后续验证计划。
+
 ## 启动与排障
 
-已部署目录使用 [deploy/service.sh](../deploy/service.sh) 管理进程。下列命令在宿主机执行，路径按现场挂载确认。先启动 ASR 并检查 `ears.ready` 中的实际设备与峰值分配，再加载桌面决策模型。实际设备分配和服务参数以部署脚本及每次运行记录为准。切换镜像或调整 TP 前先检查 `npu-smi info` 与可用主存。
+已部署目录使用 [deploy/service.sh](../deploy/service.sh) 管理进程。下列命令针对黄区 910B4，在宿主机执行。每个新终端均需 `export PROFILE=q4 TP=4`，蓝区双卡改为 `TP=2`。首次安装、等待时限和激活检查见[部署手册](../docs/Yellow_910B4.md)。先启动 ASR 并检查 `ears.ready` 中的实际设备与峰值分配，再加载桌面决策模型。实际设备分配和服务参数以部署脚本及每次运行记录为准。切换镜像或调整 TP 前先检查 `npu-smi info` 与可用主存。
 
 ```bash
 cd /opt/skydive-stage1
-bash deploy/service.sh asr
+export PROFILE=q4 TP=4
 bash deploy/service.sh status
+# 确认未运行后启动
+bash deploy/service.sh asr
+# 等待语音预热成功后再继续
 cat runs/q4/ears.ready
-bash deploy/service.sh model
+test -S runs/q4/ears.sock && bash deploy/service.sh model
 bash deploy/service.sh status
 tail -n 20 runs/q4/probes.jsonl
-tail -n 10 runs/q4/events.jsonl
+tail -n 10 runs/q4/events.jsonl  # 连接后才有记录
 ```
 
-`ready` 表示预热已结束并接受会话。每次启动都要检查本轮 `probes.jsonl` 的 `passed`。新版启动逻辑在合成图定位失败时退出，避免把未通过定位的模型用于桌面输入。启动参数增加 `--wait-go` 时先监听探测，直到创建 `<run>/go` 后才加载模型。就绪前会拒绝客户端连接，避免在数分钟后执行先前输入。运行中新的认证连接接管服务，旧会话被清理，新会话等待全帧和新指令。正常退出清除 `ready`、`active`，ASR 退出时清除 `ears.sock` 和 `ears.ready`。强制终止可能遗留标记，需结合进程检查。
+`ready` 表示预热已结束并接受会话。每次启动都要检查本轮 `probes.jsonl` 的 `passed`。新版启动逻辑在合成图定位失败时退出，避免把未通过定位的模型用于桌面输入。启动参数增加 `--wait-go` 时先监听探测，直到创建 `<run>/go` 后才加载模型。就绪前会拒绝客户端连接，避免在数分钟后执行先前输入。新连接不能抢占已有会话。交接后需接收全帧和新指令。正常退出清除 `ready`、`active`，ASR 退出时清除 `ears.sock` 和 `ears.ready`。强制终止可能遗留标记，需结合进程检查。
 
 ```bash
 bash deploy/service.sh stop model
@@ -26,7 +49,7 @@ bash deploy/service.sh status
 npu-smi info
 ```
 
-快速回退到固定靶窗回放可运行 `bash deploy/service.sh targets`。完成后运行 `bash deploy/service.sh stop targets`。该模式只根据纯色圆发点击，固定输出测试文字。它用来验证输入、画面、传输与回执，不能用于判断模型成绩。回退到先前的 vLLM 环境时停止本套服务，确认资源释放，再沿用原容器的启动命令。
+固定到 `q4` 的个人包无权切到测试服务。开发人员需使用独立授权和源码客户端。快速回退到固定靶窗回放可运行 `bash deploy/service.sh targets`。完成后运行 `bash deploy/service.sh stop targets`。该模式只根据纯色圆发点击，固定输出测试文字。它用来验证输入、画面、传输与回执，不能用于判断模型成绩。回退到先前的 vLLM 环境时停止本套服务，确认资源释放，再沿用原容器的启动命令。
 
 ### 单独验证原版链路
 
@@ -54,8 +77,20 @@ python -m server.check_model /app/Qwen4-35B-A3B-w4a8-mtp
 1. [check_model.Encoding](check_model.py) 验证 7 个标记各自是唯一的单 token，核对模型的图像占位和视觉起止 ID。兼容 tokenizer 使用 `add_special_tokens=False`。原生 Qwen4 依赖 tiktoken，按[上游 tokcheck](https://github.com/Pranjal2041/FlashCUA/blob/963db43d376a270ca5e14d1bdd87da684d288d15/q4/tokcheck_remote.py) 探测 `allow_special_tokens=True`，对用户输入中的特殊标记采用普通文本编码。自检另外对合成提示查看原生模板关闭思考时的首尾是否匹配，输出三档图片的 processor 网格与视觉 token 数。当前 [Eco-Tech 配置](https://www.modelscope.cn/models/Eco-Tech/Qwen4-35B-A3B-w4a8-mtp/resolve/1bd1127b155d8448acddf6c94430667c32418738/config.json) 的图像 token 为 248056，视觉起止为 248053、248054。引擎保留模型 EOS，另显式停止在会话的 `<|im_end|>`。
 2. [model.Session](model.py) 继承 FlashCUA 的 Session 和 Context，使用 Qwen4 的双 system 与 tool 历史消息，替换 Windows 快捷键示例。保留 `run`、`_generate_turn`、`_send`、`heard` 和 `_say`。原生 renderer 接收已构造的 token ID 和每张图的一个占位，避免外层再套一次聊天模板。昇腾 [Qwen4 注册](https://github.com/vllm-project/vllm-ascend/blob/4ec488863837a0b4562a6217c302c3fa96652d9f/vllm_ascend/models/qwen4_exp/model.py) 使用 [AscendQwen3_5VLProcessor](https://github.com/vllm-project/vllm-ascend/blob/4ec488863837a0b4562a6217c302c3fa96652d9f/vllm_ascend/models/qwen3_5_vl.py)，沿用 [Qwen3VL](https://github.com/vllm-project/vllm/blob/4cc0dd4cb95e7cbe783e2532778520cfda95b914/vllm/model_executor/models/qwen3_vl.py) 的占位展开逻辑，视觉 token 数由实际网格和 merge size 决定。
 3. [frames.Decoder](frames.py) 每连接只保留最新传输基帧。KEY1、RTD1、空更新都检查尺寸或基帧号。解码异常触发 LOG.resync，等待新的全帧。模型仅在需要推理时构造 PIL 图像，使用会话内的画面版本标识和缩略图标识请求原生缓存。没有移植 CUDA 预编码、私有帧缓存或全套 vllm.patch。
-4. 基线使用关闭思考、单事件 RIL、贪心、最多 128 输出 token、历史缩图 448×256、共两张图。调试单图时在 `runs/q4/options.json` 写入 `{"shots":1}` 后建立新会话。可独立试验 `{"prime":true}` 或 `{"ahead":true}`，显存和图数限制需与引擎参数一致。关闭 `dump`，客户端不能用 CTRL.options 重新启用。
+4. Windows 实时会话默认使用 Qwen4 的 `effort=low`、最多 512 输出 token、单事件 RIL、贪心、历史缩图 448×256、共两张图。启动探针保持原来的关闭思考和 128 token。服务端在新连接时读取 `runs/q4/options.json`，同名配置优先于实时会话默认值。启动探针单独固定 `effort=off`、`words=false` 和 `max_tokens=128`。如需对比直接输出 RIL，在该文件设置 `{"effort":"off","max_tokens":128}`，保留站点其他配置后重连。调试单图可用 `{"shots":1}`。可独立试验 `{"prime":true}` 或 `{"ahead":true}`，显存和图数限制需与引擎参数一致。关闭 `dump`，客户端不能用 CTRL.options 重新启用。
 5. 预热使用 [probe.py](../probe.py) 的合成图和命中判分，分别验证 448×448 和 1280×736 的左右目标，再将左图与上一回合的右图缩略图一起送入。诊断坐标固定 0–999。实际客户端使用 CTRL.options 指定尺寸，以 LOG.units 的上界逆映射。
+
+## Windows 输入回执与选帧
+
+Windows 客户端默认开启 `CTRL.after_action`。[服务端选帧](model.py) 对点击、拖拽、鼠标松开、按键组合和文本输入核对以下条件。收到的截图帧号必须比动作源帧新，`FRAME.acted` 必须覆盖该动作，并且有对应的 `CTRL.did` 或 `CTRL.error`。分段输入可能有多次回执，有完成时间时以客户端的最后完成时间为准，截图不能早于该时间。服务端不跨机器比较时钟。
+
+等待回执期间，新的完整语句先入队。取得有效截图后可以立即处理该语句。普通输入沿用客户端指定的 `settle_ms`。Win 组合键、Alt+Tab 和 Enter 后，如果截图仍与源画面完全相同，最多等到动作结束后 1 秒再观察。若已换图、操作被拒绝或有新语句，跳过这项额外检查。收到 Esc 对应的 `CTRL.stop` 会取消等待。切窗、打开浏览器和处理对话框依赖模型核对前台和可见结果，画面变化本身无法证明操作成功。
+
+从动作结束起，缺少有效截图或回执达到 1.5 秒时请求一次 `LOG.resync`，记录 `receipt_resync`。到 3 秒仍缺失则暂停任务，记录 `receipt_timeout`，通过同一条 `LOG.stuck` 和 `LOG.error` 通知客户端停止并释放输入。恢复后需要重新下达指令。客户端拒绝原因按固定类别反馈给模型，不将错误原文写入上下文或日志。以上检查不额外调用模型。
+
+空闲时收到完整语音，先通知面板让出前台，再等采集时间不早于句尾的截图。停止时丢弃本连接未完成的 ASR 语句，麦克风保持原开关状态。取消旧推理期间进入的新指令单独排队。对被客户端判定为过期的结束动作，服务端会等待新画面再判断。
+
+在默认双图配置下，Alt+Tab 前的画面以原分辨率占用原有的历史图位置，方便在切回后识别小字。其他历史图继续缩小。只有当前指令内已执行且收到回图的 Tab 和 Alt+Tab 才触发焦点提示。客户端不会把窗口标题、控件树或标注答案发送给模型。见[模拟推理回归](../tests/test_server_model.py)和[Windows 实测](../docs/Stage1_Focus_Result.md)。
 
 ## 独立流式 ASR
 
@@ -95,7 +130,7 @@ PYTHONPATH=/app/ears-deps python -m server.asr.probe --run runs/q4 --wav /app/sp
 
 ## 测试及隐私
 
-运行 `python -m pytest tests/test_server.py tests/test_server_model.py tests/test_asr.py -q`。脚本引擎测试用锁定的 FlashCUA Session 验证增量、历史、改口和中止，不能代替 NPU 或真人麦克风验收。
+在安装 pytest 的测试环境运行 `python -m pytest tests/test_server.py tests/test_server_model.py tests/test_asr.py tests/test_admission.py -q`。服务镜像无需安装 pytest。脚本引擎测试用锁定的 FlashCUA Session 验证增量、历史、改口和中止，不能代替 NPU 或真人麦克风验收。
 
 [commands.tsv](asr/commands.tsv) 定义 100 条参考转写、意图、关键参数和场景，含 20 条发声停止、10 条连续改口、5 条短停顿。按编号从 001 开始循环安排 S1–S4，每四条在安静和办公室噪声间交替。短停顿在动词后停约 100 ms。停止分别覆盖生成、排队、拖拽且旧任务需仍在进行。另测静音、重连、显式停止，单独报告。表中仅有参考语料和计划分层，真实说话人、录音及判分需有现场证据。
 

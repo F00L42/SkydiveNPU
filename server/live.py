@@ -8,7 +8,7 @@ import signal
 import threading
 from pathlib import Path
 
-from .connection import connected
+from .connection import client_options, connected
 from .frames import now, wire
 from .replay import Replay
 
@@ -72,6 +72,121 @@ def loading(net, listener, enabled):
         worker.join()
 
 
+class Waiting:
+    """Buffer handshake metadata only. Never queue a task or desktop input."""
+    def __init__(self, link):
+        self.link = link
+        self.joined = now()
+        self.ping = None
+        self.reported = self.position = 0
+        self.initial = []
+
+    def report(self, position):
+        if self.position != position or now() - self.reported >= 2000:
+            self.link.send(wire.LOG, wire.ctrl(queue=position))
+            self.position, self.reported = position, now()
+
+    def poll(self):
+        # recv(0) is nonblocking in liblivenet. Bound each poll so a noisy
+        # peer cannot starve the current session or leave a pre-grant backlog.
+        for _ in range(32):
+            msg = self.link.recv(0)
+            if msg is None:
+                return now() - (self.ping or self.joined) < 15000
+            kind, data = msg
+            if kind != wire.CTRL or len(data) > 8192:
+                return False
+            m = json.loads(data)
+            if not isinstance(m, dict):
+                return False
+            if m.keys() == {"ping"}:
+                self.ping = now()
+            elif len(self.initial) < 2 and m.keys() == {"options"}:
+                self.initial.append(dict(options=client_options(m["options"])))
+            elif len(self.initial) < 2 and m.keys() == {"after_action", "settle_ms"}:
+                self.initial.append(m)
+            else:
+                return False
+        return False
+
+
+async def reject(link, message):
+    try:
+        with contextlib.suppress(ConnectionError):
+            link.send(wire.LOG, wire.ctrl(error=message))
+            await asyncio.sleep(.15)
+    finally:
+        await asyncio.to_thread(link.close)
+
+
+class Admission:
+    """One active inference session. FIFO peers have no decoder or ASR stream."""
+    def __init__(self, run, factory):
+        self.run, self.factory = run, factory
+        self.active = run / "active"
+        self.owner = self.task = None
+        self.waiters = []
+
+    def touch(self):
+        self.last_use = now()
+
+    def grant(self, link, initial=()):
+        self.touch()
+        self.owner = link
+        self.task = asyncio.create_task(connected(
+            link, self.run, self.factory, initial=initial, activity=self.touch))
+        self.active.touch()
+
+    async def release(self, reason=None):
+        if self.task:
+            if not self.task.done():
+                self.task.cancel(reason)
+            # Wait for input, ASR and inference cleanup before reusing the engine.
+            await asyncio.gather(self.task, return_exceptions=True)
+            self.owner = self.task = None
+            self.active.unlink(missing_ok=True)
+
+    async def update(self, link=None):
+        for peer in self.waiters.copy():
+            try:
+                if peer.poll():
+                    continue
+            except (ConnectionError, ValueError, TypeError, KeyError, RecursionError):
+                pass
+            self.waiters.remove(peer)
+            await asyncio.to_thread(peer.link.close)
+
+        if self.task and self.task.done():
+            await self.release()
+        # --check opens a link but never sends pings. It cannot evict an
+        # idle owner. Do not expire any owner when no one else wants the slot.
+        if (self.task and now() - self.last_use >= 120000
+                and any(p.ping is not None and p.ping - p.joined >= 2000 for p in self.waiters)):
+            await self.release("idle timeout")
+
+        if not self.task and self.waiters:
+            head = self.waiters.pop(0)
+            self.grant(head.link, head.initial)
+        if link:
+            if not self.task:
+                self.grant(link)
+            elif len(self.waiters) < 4:
+                self.waiters.append(Waiting(link))
+            else:
+                await reject(link, "queue full")
+        for peer in self.waiters.copy():
+            try:
+                peer.report(self.waiters.index(peer) + 1)
+            except ConnectionError:
+                self.waiters.remove(peer)
+                await asyncio.to_thread(peer.link.close)
+
+    async def close(self):
+        await self.release()
+        await asyncio.gather(*(asyncio.to_thread(p.link.close) for p in self.waiters))
+        self.waiters.clear()
+
+
 async def serve(a):
     if not os.environ.get("LIVE_KEY", "").strip():
         raise SystemExit("Set a non-empty LIVE_KEY in the process environment.")
@@ -101,33 +216,26 @@ async def serve(a):
                 def factory(link, record):
                     return Replay(link, record, a.script, a.target_rgb, a.count)
                 mode = "replay"
-        readiness = dict(mode=mode, pid=os.getpid(), port=a.port, startup_ms=round(now() - start))
+        readiness = dict(mode=mode, pid=os.getpid(), port=a.port, startup_ms=round(now() - start),
+                         admission="fifo-v2")
         ready.write_text(json.dumps(readiness), encoding="utf-8")
         print("ready", json.dumps(readiness), flush=True)
-        task = None
+        admission = Admission(a.run, factory)
         check_at = 0
         try:
             while True:
                 link = await asyncio.to_thread(net.accept, listener, 200)
-                if task and (link or task.done()):
-                    task.cancel()
-                    await asyncio.gather(task, return_exceptions=True)
-                    active.unlink(missing_ok=True)
-                    task = None
-                if link:
-                    task = asyncio.create_task(connected(link, a.run, factory))
-                if link or now() >= check_at:
+                await admission.update(link)
+                if now() >= check_at:
                     check_at = now() + 5000
-                    if task:
+                    if admission.task:
                         active.touch()
                     if getattr(factory, "check_health", None):
                         await factory.check_health()
         finally:
             ready.unlink(missing_ok=True)
             active.unlink(missing_ok=True)
-            if task:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+            await admission.close()
 
 
 async def main():

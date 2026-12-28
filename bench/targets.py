@@ -33,7 +33,7 @@ def main():
     ap.add_argument("--count", type=int, default=30, choices=range(1, 501))
     ap.add_argument("--close-after", type=int, default=0, help="ms after success")
     ap.add_argument("--blind-entry", action="store_true", help="hide expected text during AUDIO evaluation")
-    ap.add_argument("--demo-site", choices=("蓝区", "黄区", "远端"), help="site name in panel demos")
+    ap.add_argument("--demo-site", choices=("蓝区", "黄区", "远端", "窗口"), help="trial text prefix")
     args = ap.parse_args()
     expected = f"{args.demo_site}联调成功" if args.demo_site else EXPECTED
     args.out.mkdir(parents=True, exist_ok=True)

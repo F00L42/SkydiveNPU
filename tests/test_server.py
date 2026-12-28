@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from server.connection import Ears, client_options, connected
+from server.connection import Ears, client_options, connected, receive
 from server.frames import Decoder, now, wire
 from server.live import arguments
 
@@ -180,5 +180,46 @@ def test_audio_packet_and_sentence(monkeypatch, tmp_path):
         await asyncio.sleep(.01)
         assert heard == [sentence]
         await e.close()
+
+    asyncio.run(go())
+
+
+def test_stop_discards_old_recognizer_and_reopens_on_next_audio(monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    async def go():
+        opened = []
+        async def connect(path):
+            reader, writer = asyncio.StreamReader(), Mock()
+            writer.transport.get_write_buffer_size.return_value = 0
+            opened.append((reader, writer))
+            return reader, writer
+
+        monkeypatch.setattr(asyncio, "open_unix_connection", connect, raising=False)
+        session = Mock(link=Link())
+        ears = Ears(tmp_path, session)
+        task = asyncio.create_task(receive(session, ears))
+        chunk = struct.pack("<Idh", 2, 17., 1)
+        try:
+            for packet in [(wire.AUDIO, chunk), (wire.CTRL, wire.ctrl(stop=True)),
+                           (wire.AUDIO, chunk), (wire.CTRL, wire.ctrl(ping=123))]:
+                session.link.rx.put(packet)
+            async with asyncio.timeout(2):
+                while session._control.call_count < 2:
+                    await asyncio.sleep(.01)
+            (first, closed), (second, current) = opened
+            closed.close.assert_called_once()
+            assert current.write.call_args_list[0].args == (bytes(4),)
+            first.feed_data(wire.ctrl(sentence="old", last=11, end=13) + b"\n")
+            fresh = dict(sentence="new", last=17, end=20)
+            second.feed_data(wire.ctrl(**fresh) + b"\n")
+            async with asyncio.timeout(2):
+                while not session.heard.called:
+                    await asyncio.sleep(.01)
+            session.heard.assert_called_once_with(fresh)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await ears.close()
 
     asyncio.run(go())

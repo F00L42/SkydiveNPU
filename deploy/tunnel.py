@@ -55,6 +55,7 @@ def _status(data, request):
         raise NotReady("服务配置不匹配。")
     # Only send fields produced by server.live, never arbitrary file contents.
     return {"mode": status["mode"], "port": status["port"],
+            **({"admission": "fifo-v2"} if status.get("admission") == "fifo-v2" else {}),
             **{k: status[k] for k in ("pid", "startup_ms") if type(status.get(k)) is int}}
 
 

@@ -125,24 +125,39 @@ async def receive(s, ears):
             if "did" in m:
                 s.record("did", action=int(m["did"]))
             s._control(t, m)
+            if "stop" in m:
+                # The separate recognizer can still have part of a sentence
+                # queued. Retire this reader before forwarding any new audio.
+                # The microphone stays on and the next packet starts a stream.
+                await ears.close()
 
 
-async def connected(link, run, factory):
+async def connected(link, run, factory, *, initial=(), activity=None):
     session_id = f"live{int(now()*1000):x}"
     with (run / "events.jsonl").open("a", encoding="utf-8", buffering=1) as log:
         def record(kind, **fields):
+            # Captures, audio packets, heartbeats and passive status checks
+            # do not extend a turn while another user is waiting.
+            if activity and kind in ("say", "heard", "did"):
+                activity()
             row = dict(session=session_id, at=round(now(), 3), kind=kind, **fields)
             log.write(json.dumps(row) + "\n")
 
         record("connect", rtt_ms=link.rtt())
         tasks, ears = [], None
+        idle = False
         try:
             s = factory(link, record)
+            for options in initial:
+                s._control(now(), options)
             ears = Ears(run / "ears.sock", s)
             tasks = [asyncio.create_task(receive(s, ears)), asyncio.create_task(s.run())]
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 task.result()
+        except asyncio.CancelledError as exc:
+            idle = exc.args == ("idle timeout",)
+            raise
         except ConnectionError:
             pass
         except Exception as e:
@@ -156,5 +171,11 @@ async def connected(link, run, factory):
             await asyncio.gather(*tasks, return_exceptions=True)
             if ears:
                 await ears.close()
+            if idle:
+                record("idle_timeout")
+                with contextlib.suppress(ConnectionError):
+                    link.send(wire.LOG, wire.ctrl(error="idle timeout"))
+                    # Flush only AFTER stopping input, ASR and generation.
+                    await asyncio.sleep(.15)
             await asyncio.to_thread(link.close)
             record("disconnect")

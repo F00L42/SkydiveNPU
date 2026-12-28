@@ -86,6 +86,13 @@ try {
     $flags = @('--locked','--release')
     if ($Offline) { $flags += '--offline' }
     Set-BuildEnv CARGO_TARGET_DIR "$tools\win-target"
+    # Rust panic locations can include the developer's absolute Cargo cache path.
+    # Use Cargo's encoded flag so workspaces with spaces remain one argument.
+    $savedFlags = $env:CARGO_ENCODED_RUSTFLAGS
+    $flagsPrefix = if ($savedFlags) { $savedFlags + [char]31 }
+                   elseif ($env:RUSTFLAGS) { ($env:RUSTFLAGS.Trim() -replace '\s+', [char]31) + [char]31 }
+                   else { '' }
+    Set-BuildEnv CARGO_ENCODED_RUSTFLAGS "${flagsPrefix}--remap-path-prefix=$tools=toolchain"
     $winFlags = $flags + @('--manifest-path',"$src/Cargo.toml")
     Invoke-CheckedBuild cargo.exe (@('build','--lib') + $winFlags)
     Invoke-CheckedBuild cargo.exe (@('test','--test','loopback') + $winFlags)

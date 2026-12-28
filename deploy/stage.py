@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 from pathlib import Path
+import re
 import tarfile
 import tempfile
 
@@ -19,13 +20,14 @@ def build_package(package, lib=None, tests=False):
         "server/asr/__main__.py", "server/asr/probe.py", "server/asr/score.py",
         "server/asr/stream.py", "server/asr/commands.tsv", "probe.py",
         "deploy/tunnel.py", "deploy/weights.py", "deploy/weights.json", "deploy/asr-requirements.txt",
-        "deploy/bootstrap.sh", "deploy/service.sh", "deploy/prepare.py",
+        "deploy/bootstrap.sh", "deploy/service.sh", "deploy/prepare.py", "deploy/provision.py",
         "third_party/FlashCUA/LICENSE", "third_party/FlashCUA/NOTICE", "third_party/README.md",
     )]
     for f in ("prompt.txt", "session.py", "wire.py"):
         files.append(Path("upstream/FlashCUA/live") / f)
     if tests:
-        files.extend(Path("tests") / f for f in ("test_server.py", "test_server_model.py", "test_asr.py"))
+        files.extend(Path("tests") / f for f in ("test_server.py", "test_server_model.py",
+                                                 "test_admission.py", "test_asr.py"))
         files.append(Path("upstream/FlashCUA/ril/frame_codec.py"))
     with tarfile.open(fileobj=package, mode="w:gz") as archive:
         for f in files:
@@ -71,9 +73,12 @@ def main():
     if a.bundle:
         if a.start:
             p.error("--bundle cannot start a remote service")
+        library = a.lib or LIB
+        if library.is_file() and re.search(rb"(?i)[a-z]:[\\/]users[\\/]", library.read_bytes()):
+            raise ValueError("Library contains a personal Windows path. Rebuild with transport/build.ps1")
         a.bundle.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryFile() as package:
-            build_package(package, a.lib or LIB, a.tests)
+            build_package(package, library, a.tests)
             package.seek(0)
             data = package.read()
         with a.bundle.open("xb") as archive:

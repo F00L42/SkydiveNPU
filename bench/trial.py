@@ -22,7 +22,7 @@ def wait_for(path, child, timeout=12):
 
 
 def trial(relay=None, count=30, task=None, mic=False, size="1280x736"):
-    from client.panel import demo_owner, user
+    from bench.panel import demo_owner, user
     from ctypes import wintypes
 
     folder = Path("runs") / time.strftime("trial-%Y%m%d-%H%M%S")

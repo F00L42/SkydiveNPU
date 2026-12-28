@@ -1,0 +1,77 @@
+{
+  "platform": "Windows x64, 5 EXE processes on one desktop",
+  "server": "910B3 TP2",
+  "model": "Qwen4",
+  "probes": 5,
+  "packaged_client_sha256": "56120b888faa1157514aafd593383fc693a2e72cb362116506e47fedae4ff7a1",
+  "busy_check_exit": 3,
+  "separate_microphone_handoff": {
+    "processes": 2,
+    "audio_packets": [1718, 243],
+    "server_asr_connections": [1, 1],
+    "started_mic_while_waiting": false,
+    "spoken_command_accuracy_tested": false
+  },
+  "target": {
+    "hits": 3,
+    "first": 3,
+    "typed": true
+  },
+  "owner": {
+    "frames": 1152,
+    "errors": 0,
+    "steps": 5,
+    "status": "idle"
+  },
+  "idle_seconds_after_last_action": 120.6,
+  "peers": [
+    {
+      "queue": [
+        1
+      ],
+      "status": "disconnected",
+      "frames_before_admission": 0,
+      "mic_enabled_before_admission": false,
+      "sent_text": 0,
+      "input_steps": 0,
+      "admitted_after_owner_ms": 22
+    },
+    {
+      "queue": [
+        2
+      ],
+      "status": "stopped",
+      "frames_before_admission": 0,
+      "mic_enabled_before_admission": false,
+      "sent_text": 0,
+      "input_steps": 0
+    },
+    {
+      "queue": [
+        3,
+        2,
+        1
+      ],
+      "status": "disconnected",
+      "frames_before_admission": 0,
+      "mic_enabled_before_admission": false,
+      "sent_text": 0,
+      "input_steps": 0,
+      "admitted_after_owner_ms": 1432
+    },
+    {
+      "queue": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "status": "disconnected",
+      "frames_before_admission": 0,
+      "mic_enabled_before_admission": false,
+      "sent_text": 0,
+      "input_steps": 0,
+      "admitted_after_owner_ms": 2434
+    }
+  ]
+}

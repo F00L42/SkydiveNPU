@@ -1,16 +1,22 @@
 # SkydiveNPU · Windows 客户端
 
-**黄区交付**　[四卡 910B4 部署与验收](docs/Yellow_910B4.md) · [SSH 站点配置](deploy/SSH.md) · [上游来源与变更](third_party/README.md)。黄区采用 TP4。此前实机运行记录来自蓝区 910B3 TP2，黄区结果需现场验证。
+[下载 v2](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v2) · [黄区四卡 910B4 部署、升级和分发](docs/Yellow_910B4.md) · [速查](docs/Yellow_Quick.md) · [SSH 配置](deploy/SSH.md) · [上游来源与变更](third_party/README.md)
 
-**已有环境**　双击 [Skydive.cmd](Skydive.cmd)，确认目标站点后点击「试一试」。Qwen4 会在独立窗口逐个点击 3 个红点并输入中文。窗口自动关闭并显示结果。启动后只预连 SSH，试用时只发送测试窗口区域，麦克风默认关闭。首次部署请按上方四卡手册构建，蓝区双卡部署见[实测记录](docs/Stage1_Result.md)。
+**同事体验**　请向管理员领取个人 ZIP，完整解压到可写目录。先收起所有显示器上的敏感内容，再双击 `Skydive\Skydive.exe`。无需安装 Python、Git 或 Rust。轮到自己后自动开启麦克风并共享完整桌面，看到悬浮条「录音中」即可说话。个人包包含专用私钥，请勿转发。
 
-在「桌面指令」输入任务后按 Enter，或点「开启麦克风」说出指令。常规连接会共享完整桌面，先收起敏感内容。操作时可以按实体 **Esc** 或点「停止」中断当前任务。请用「断开」结束共享和收音。语音“停止”需要识别和模型处理，急停请用 Esc。
+**轮流使用**　一套服务支持 1 人操作和 4 人按顺序等待。排队时不采集，按实体 Esc 可取消。使用中按实体 **Esc** 则中止任务，暂停收音和画面发送并打开主面板。点麦克风恢复。「停止」只中止任务。用完请点「断开」，下一位自动接入。有人等待且当前会话空闲约 120 秒时自动让出。`--check` 遇忙退出，不抢占。
+
+**管理员交付**　GitHub Release 含 Linux ARM64 运行包和 Windows x64 无凭据基础包。按手册部署服务、核验 SSH 主机公钥，再用 [provision.py](deploy/provision.py) 为每人生成独立授权和个人包。`server.live` 直接加载 vLLM 引擎，客户端只需连 SSH。黄区采用 TP4，尚待现场验证。已有实机运行记录来自蓝区 910B3 TP2。
+
+**文字和日志**　点键盘图标展开输入框和发送按钮，再点一次收起。展开「实时日志」可回看语音转写、动作和结果。便携版运行 `.\Skydive.exe --standby` 可先预连 SSH、打开主面板。
+
+使用源码开发时按[客户端说明](client/README.md)构建并配置站点，然后双击 [Skydive.cmd](Skydive.cmd) 启动语音。也可从终端直接发送一次指令。
 
 ~~~powershell
-.\Skydive.ps1 --server 910b3 --task "打开记事本，新建一个空白标签页，输入蓝区联调成功，不要保存。"
+.\Skydive.ps1 --server 910b3 --task "打开记事本，新建一个空白标签页，输入联调成功，不要保存。"
 ~~~
 
-[部署、实测与限制](docs/Stage1_Result.md) · [面板和命令行](client/README.md) · [传输构建](transport/README.md) · [服务端](server/README.md)
+[浏览器、跨窗口和重复动作实测](docs/Stage1_Focus_Result.md) · [部署、实测与限制](docs/Stage1_Result.md) · [面板和命令行](client/README.md) · [传输构建](transport/README.md) · [服务端](server/README.md)
 
 ## 第一阶段范围与验收口径
 
@@ -25,7 +31,7 @@
 
 **首个闭环**　Windows 发送测试窗和指令 → 服务端还原图像并生成点击 → Windows 执行并回传带 acted 的下一帧 → 服务确认界面已变化。直接复用 FlashCUA 协议。HTTP 探针仅用于隔离模型问题，客户端无需实现另一套通信路径。
 
-## 1. 本地起点
+## 1. 源码开发环境
 
 在项目根目录运行 PowerShell。脚本检查三个仓库的 HEAD，缺失时克隆，已有版本不符时停止，不覆盖本地开发。源码和虚拟环境由脚本重建，不纳入父仓。
 
@@ -41,13 +47,15 @@
 
 完整提交号见 [setup.ps1](setup.ps1)。本机 Python 3.12，依赖见 [requirements-win.lock](requirements-win.lock)。[本地测试](tests/test_reference.py) 用独立解码逻辑检查 32×32 分块的零变化、两角变化、全帧变化，覆盖三档桌面尺寸。另测累计文本的分段解析、中文、协议和上游坐标缺陷。[探针测试](tests/test_probe.py) 只测图片构造和判分。未执行上游完整 Torch/CUDA 测试。离线测试和模型探针无需 DLL。真实闭环须准备 Cargo、MSVC 和 Windows SDK，构建原版兼容的 Windows DLL 与 Linux liblivenet.so。
 
-## 2. 一套服务，按可用资源启动
+## 2. 其他开发环境的设备与版本选择
+
+**v2 交付使用[四卡手册](docs/Yellow_910B4.md)附录 A 锁定的镜像 digest 和权重清单。** 无需修改或自行编译 vLLM-Ascend。下面是最初开发时的候选组合，供选择其他环境时参考。
 
 910B 最多 4 张，910C 最多 2 张。两者是可替换资源，主要根据空闲卡和可用显存选择。任一台能满足容量和性能即可在该机完成优化、验收和实际服务。无需等另一台、对比两种硬件或同时部署。设备差异收敛到启动配置，复用同一份服务代码。
 
 先检查获配设备、占用、逻辑 ID 与物理卡映射、HBM、主机内存和已有权重。只用空闲且获配的卡，不干扰其他作业。优先采用现成可运行的组合。单机合设、DP1，满足容量时可从 TP2 + EP 起步，按拓扑和模型约束调整。卡不够就换可用机器，保留同一套联调与验收流程。
 
-**版本选择依据**　[Dockerfile](https://github.com/vllm-project/vllm-ascend/blob/4ec488863837a0b4562a6217c302c3fa96652d9f/Dockerfile) 和 [Dockerfile.a3](https://github.com/vllm-project/vllm-ascend/blob/4ec488863837a0b4562a6217c302c3fa96652d9f/Dockerfile.a3) 均指定 vLLM v0.35.0。[官方教程 §3–5](https://github.com/vllm-project/vllm-ascend/blob/4ec488863837a0b4562a6217c302c3fa96652d9f/docs/source/tutorials/models/Qwen4-35B-A3B.md) 给出了两种硬件的合设方法。首选以下组合，现场记录镜像 digest 和模型 revision。只有拿到旧版配套 W4A8 才回到原对话的 0.34 专用首发镜像。不能将其与新版权重混搭。
+**版本选择依据**　[Dockerfile](https://github.com/vllm-project/vllm-ascend/blob/4ec488863837a0b4562a6217c302c3fa96652d9f/Dockerfile) 和 [Dockerfile.a3](https://github.com/vllm-project/vllm-ascend/blob/4ec488863837a0b4562a6217c302c3fa96652d9f/Dockerfile.a3) 均指定 vLLM v0.35.0。[官方教程 §3–5](https://github.com/vllm-project/vllm-ascend/blob/4ec488863837a0b4562a6217c302c3fa96652d9f/docs/source/tutorials/models/Qwen4-35B-A3B.md) 给出了两种硬件的合设方法。测试候选组合时请记录镜像 digest 和模型 revision。旧版 0.34 专用镜像需配套 W4A8 权重，不能与新版本混搭。
 
 | 设备 | 镜像候选 | 模型仓 |
 |---|---|---|
@@ -80,7 +88,7 @@ if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { 
 
 ## 4. 实际服务验收
 
-**语音操作是第一阶段必交能力。** 文字闭环后，Windows 通过原版 AUDIO 发送麦克风音频。910 服务端优先评估 X2Streaming-ASR-4B，与 Qwen4 共享已分配的卡。若迁移代价过高，采用已支持昇腾的中文流式 ASR，保持协议和会话接口不变。按 [任务书第二部分](docs/Stage1_Task.md) 验收中文识别、断句、语音打断及共卡性能影响。点击时延与语音端到端时延分开报告。
+**语音操作是第一阶段必交能力。** 文字闭环后，Windows 通过原版 AUDIO 发送麦克风音频。v2 已选用独立的流式 Paraformer，与 Qwen4 共用逻辑卡 0，保持协议和会话接口不变。按 [任务书第二部分](docs/Stage1_Task.md) 验收中文识别、断句、语音打断及共卡性能影响。点击时延与语音端到端时延分开报告。
 
 **单变量实验**　固定采样、提示词、输入序列和网络路径，单会话从 1280×736、16k 上下文、并发 1 起测，容量不足则记录降低后的值。先在选定的空闲设备上建立关闭 MTP、关闭空闲预填的基线。根据瓶颈选择实验，候选项包括三档分辨率、关闭思考与短 RIL、APC 开关、历史缩图、视觉缓存、空闲预填、eager 对 FULL_DECODE_ONLY、MTP 0/1/3。每项先独立对照，最后组合复验。硬件或模型不支持的项记录失败原因。额外比较单图、历史命中和历史失效，禁止把网络差分节省计成 ViT 节省。
 

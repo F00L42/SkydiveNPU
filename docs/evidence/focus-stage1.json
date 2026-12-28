@@ -1,0 +1,373 @@
+{
+  "old_voice": {
+    "entry": "audio_after_stop",
+    "opened": false,
+    "new_window": false,
+    "fixture_blocks": 0,
+    "stop": true,
+    "replay": true,
+    "end": "repeated_reject",
+    "elapsed_s": 9.12,
+    "steps": [
+      "noop",
+      "noop"
+    ],
+    "heard": 1,
+    "rejects": [
+      "client has focus",
+      "client has focus",
+      "client has focus"
+    ],
+    "say": 0,
+    "passed": false
+  },
+  "v1_voice": {
+    "entry": "audio_after_stop",
+    "opened": true,
+    "new_window": true,
+    "fixture_blocks": 0,
+    "from_fixture": true,
+    "panel_foreground": true,
+    "stop": true,
+    "replay": true,
+    "run_dialog": true,
+    "submitted": true,
+    "end": "foreground_edge",
+    "elapsed_s": 9.64,
+    "steps": [
+      "noop",
+      "key",
+      "key"
+    ],
+    "heard": 1,
+    "rejects": [
+      "stale"
+    ],
+    "say": 0,
+    "passed": true
+  },
+  "v2_text": {
+    "entry": "text",
+    "opened": true,
+    "new_window": true,
+    "fixture_blocks": 0,
+    "from_fixture": true,
+    "panel_foreground": true,
+    "requested_run": true,
+    "run_dialog": true,
+    "cleared": true,
+    "submitted": true,
+    "end": "foreground_edge",
+    "elapsed_s": 5.51,
+    "steps": [
+      "key",
+      "type",
+      "type",
+      "key"
+    ],
+    "heard": 0,
+    "rejects": [],
+    "say": 1,
+    "passed": true
+  },
+  "v2_voice": {
+    "entry": "audio_after_stop",
+    "opened": true,
+    "new_window": true,
+    "fixture_blocks": 0,
+    "from_fixture": true,
+    "panel_foreground": true,
+    "stop": true,
+    "replay": true,
+    "self_before_audio": true,
+    "requested_run": true,
+    "run_dialog": true,
+    "cleared": true,
+    "submitted": true,
+    "end": "foreground_edge",
+    "elapsed_s": 8.42,
+    "steps": [
+      "key",
+      "type",
+      "type",
+      "key"
+    ],
+    "heard": 1,
+    "rejects": [],
+    "say": 0,
+    "passed": true
+  },
+  "v3_text": {
+    "entry": "text",
+    "opened": true,
+    "new_window": true,
+    "fixture_blocks": 0,
+    "from_fixture": true,
+    "panel_foreground": true,
+    "requested_run": true,
+    "run_dialog": true,
+    "cleared": true,
+    "submitted": true,
+    "foreground_s": 5.77,
+    "end": "verified_done",
+    "elapsed_s": 8.58,
+    "steps": [
+      "key",
+      "type",
+      "key",
+      "done"
+    ],
+    "heard": 0,
+    "rejects": [
+      "stale"
+    ],
+    "say": 1,
+    "handoffs": [
+      {
+        "entry": "say",
+        "own_foreground": true,
+        "external_ready": true,
+        "elapsed_ms": 11.26
+      }
+    ],
+    "passed": true
+  },
+  "v3_voice": {
+    "entry": "audio_after_stop",
+    "opened": true,
+    "new_window": true,
+    "fixture_blocks": 0,
+    "from_fixture": true,
+    "panel_foreground": true,
+    "stop": true,
+    "replay": true,
+    "self_before_audio": true,
+    "requested_run": true,
+    "run_dialog": true,
+    "cleared": true,
+    "submitted": true,
+    "foreground_s": 9.17,
+    "end": "verified_done",
+    "elapsed_s": 12.42,
+    "steps": [
+      "key",
+      "type",
+      "type",
+      "key",
+      "done"
+    ],
+    "heard": 1,
+    "rejects": [
+      "stale"
+    ],
+    "say": 0,
+    "handoffs": [
+      {
+        "entry": "mic",
+        "own_foreground": true,
+        "external_ready": true,
+        "elapsed_ms": 11.94
+      },
+      {
+        "entry": "heard",
+        "own_foreground": true,
+        "external_ready": true,
+        "elapsed_ms": 10.63
+      }
+    ],
+    "passed": true
+  },
+  "fixed_ril_repeat": {
+    "source": "fixed_ril_win32",
+    "static": [
+      1,
+      1,
+      2,
+      2
+    ],
+    "stopped": true,
+    "after_double": 4,
+    "changing": [
+      5,
+      6,
+      7
+    ],
+    "released": true,
+    "passed": true
+  },
+  "fixed_ril_keys": {
+    "vk_with_scan": {
+      "K1": true,
+      "K2": true,
+      "K3_switch_only": true,
+      "K4_switch_only": true
+    },
+    "scan_only": {
+      "K1": true,
+      "K2": true,
+      "K3_switch_only": true,
+      "K4_switch_only": true
+    }
+  },
+  "model_repeat": {
+    "status": "goal",
+    "rounds": 2,
+    "duration_s": 18.799,
+    "steps": 12,
+    "hits": 12,
+    "misses": 0,
+    "first_hits": 12,
+    "mean_ms": 1429.3448083400726,
+    "p95_ms": 2326.62299990654,
+    "duplicate_packets": 602,
+    "injected_packets": 183,
+    "delayed_duplicates": 10,
+    "duplicate_attempts": 0,
+    "duplicate_inputs": 0,
+    "unconfirmed": 0,
+    "unexpected_inputs": 0,
+    "errors": 0,
+    "silent_mic": false,
+    "explicit_stop": true,
+    "recovery_checked": true,
+    "requested_run_complete": true,
+    "endurance_thresholds": false,
+    "missing_predecessor": "separate_offline_test",
+    "server_asr_verification_required": true
+  },
+  "panel": {
+    "passed": true,
+    "panel": [
+      623,
+      652
+    ],
+    "standby": true,
+    "before_button_s": 14.218,
+    "display": [
+      1920,
+      1200
+    ],
+    "restricted": true,
+    "errors": 0,
+    "audio_packets": 0,
+    "first_hits": 3,
+    "hits": 3,
+    "typed": true,
+    "frames": 62,
+    "run": "demo-1798427919249983200",
+    "status": "体验完成",
+    "elapsed_s": 22.3,
+    "button_to_result_s": 8.08
+  },
+  "cross_window_trials": {
+    "keys": [
+      {
+        "id": "K3",
+        "status": "fail",
+        "steps": 16,
+        "switched": true,
+        "observed": false,
+        "errors": 1,
+        "elapsed_ms": 29734.0
+      },
+      {
+        "id": "K4",
+        "status": "fail",
+        "steps": 4,
+        "switched": true,
+        "observed": false,
+        "errors": 1,
+        "elapsed_ms": 8937.0
+      }
+    ],
+    "flow": [
+      {
+        "id": "K4",
+        "status": "fail",
+        "steps": 4,
+        "switched": true,
+        "observed": false,
+        "errors": 1,
+        "elapsed_ms": 10594.0
+      },
+      {
+        "id": "K3",
+        "status": "fail",
+        "steps": 4,
+        "switched": true,
+        "observed": false,
+        "errors": 1,
+        "elapsed_ms": 9407.0
+      }
+    ],
+    "words": [
+      {
+        "id": "K3",
+        "status": "fail",
+        "steps": 5,
+        "switched": false,
+        "observed": false,
+        "errors": 0,
+        "elapsed_ms": 13625.0
+      },
+      {
+        "id": "K4",
+        "status": "fail",
+        "steps": 4,
+        "switched": true,
+        "observed": false,
+        "errors": 1,
+        "elapsed_ms": 10437.0
+      }
+    ],
+    "low": [
+      {
+        "id": "K4",
+        "status": "pass",
+        "steps": 4,
+        "switched": true,
+        "observed": true,
+        "errors": 0,
+        "elapsed_ms": 9204.0
+      },
+      {
+        "id": "K3",
+        "status": "pass",
+        "steps": 4,
+        "switched": true,
+        "observed": true,
+        "errors": 0,
+        "elapsed_ms": 10438.0
+      }
+    ],
+    "recheck": [
+      {
+        "id": "T4",
+        "status": "pass",
+        "steps": 5,
+        "switched": false,
+        "observed": true,
+        "errors": 0,
+        "elapsed_ms": 8703.0
+      },
+      {
+        "id": "K3",
+        "status": "pass",
+        "steps": 4,
+        "switched": true,
+        "observed": true,
+        "errors": 0,
+        "elapsed_ms": 9234.0
+      },
+      {
+        "id": "K4",
+        "status": "pass",
+        "steps": 4,
+        "switched": true,
+        "observed": true,
+        "errors": 0,
+        "elapsed_ms": 8093.0
+      }
+    ]
+  }
+}

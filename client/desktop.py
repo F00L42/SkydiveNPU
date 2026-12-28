@@ -11,14 +11,28 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image
 
+from . import escape
 from .reference import MODIFIERS, character, problem, wire
 
 
 class Refused(Exception):
-    """Safe error code only. These messages can be sent back to the model."""
+    """Only the reason code is returned to the caller."""
+    reason = "invalid"
 
 
-class Paused(Refused):
+class FocusChanged(Refused):
+    reason = "focus"
+
+
+class Blocked(Refused):
+    reason = "blocked"
+
+
+class Takeover(Refused):
+    reason = "user"
+
+
+class Paused(FocusChanged):
     """Do not capture a restricted window while another application has focus."""
 
 
@@ -176,7 +190,8 @@ class Desk:
 
     def current(self):
         fg = user.GetForegroundWindow()
-        if not fg or not self.belongs(fg):
+        process = pid(fg) if fg else 0
+        if process in (0, os.getpid()) or not self.belongs(fg):
             if self.previous is not None:
                 self.previous = None
                 self.generation += 1
@@ -192,7 +207,7 @@ class Desk:
         if min(box[2:]) <= 0:
             raise Paused("empty desktop")
         dpi = user.GetDpiForWindow(fg)
-        signature = box, fg, dpi
+        signature = box, fg, process, dpi
         if signature != self.previous:
             self.previous = signature
             self.generation += 1
@@ -200,9 +215,9 @@ class Desk:
 
     def check(self, view):
         if self.current() != view:
-            raise Refused("window changed; use the new screen")
+            raise FocusChanged("window changed; use the new screen")
         if pid(view.foreground) == os.getpid():
-            raise Refused("client has focus")
+            raise FocusChanged("client has focus")
 
     def target(self, view, point):
         if view.pointer(point)[0] == wire.OFF:
@@ -211,7 +226,7 @@ class Desk:
         hwnd = user.WindowFromPoint(p)
         if (not user.MonitorFromPoint(p, 0) or not hwnd or not self.belongs(hwnd)
                 or pid(hwnd) == os.getpid()):
-            raise Refused("point outside allowed windows")
+            raise Blocked("point outside allowed windows")
 
     def pointer(self):
         p = W.POINT()
@@ -304,16 +319,20 @@ class Hands:
         self.keys = []
         self.buttons = []
         self.view = None
+        self.armed_at = None
+        self.scan_only = os.getenv("SKYDIVE_SCAN_ONLY") == "1"
 
     @staticmethod
     def _send(*events):
         buf = (Input * len(events))(*events)
         if user.SendInput(len(buf), buf, C.sizeof(Input)) != len(buf):
-            raise Refused("SendInput blocked")
+            raise Blocked("SendInput blocked")
 
     def _guard(self, delay=0):
         if self.cancel.wait(delay):
             raise Interrupted
+        if self.armed_at is not None and escape.last_input() > self.armed_at:
+            raise Takeover()
         self.desk.check(self.view)
 
     def _key(self, vk, down):
@@ -325,7 +344,10 @@ class Hands:
         # Browser KeyboardEvent.code depends on the physical scan code.
         # Keep virtual-key semantics and supply the matching scan on release too.
         scan = user.MapVirtualKeyW(vk, 0)
-        self._send(Input(1, Body(key=Key(vk, scan, ext | (0 if down else 2)))))
+        flags = ext | (0 if down else 2)
+        if self.scan_only and scan:
+            flags |= 8  # KEYEVENTF_SCANCODE. Keep VK fallback for unmapped keys.
+        self._send(Input(1, Body(key=Key(0 if flags & 8 else vk, scan, flags))))
         (self.keys.append if down else self.keys.remove)(vk)
 
     def _button(self, flag, down):
@@ -387,7 +409,7 @@ class Hands:
             self._send(Input(0, Body(mouse=data)))
         self._guard(.002)
         if self.desk.pointer() != target:
-            raise Refused("pointer moved unexpectedly")
+            raise Blocked("pointer moved unexpectedly")
 
     def _mouse(self, name, args, coords):
         for xy in coords or [self.desk.pointer()]:
@@ -417,7 +439,7 @@ class Hands:
                 if i:
                     self._guard(.035)
                 if coords and self.desk.pointer() != coords[0]:
-                    raise Refused("pointer moved unexpectedly")
+                    raise Blocked("pointer moved unexpectedly")
                 self._button(flag, True)
                 time.sleep(.005)
                 self._button(flag, False)

@@ -1,7 +1,44 @@
 """An emergency stop independent of model-issued Esc and the Tk event loop."""
 import ctypes as C
 import threading
+import time
 from ctypes import wintypes as W
+
+
+_last_input = float("-inf")
+
+
+def last_input():
+    """Local monotonic timestamp only. Never store physical keys or clicks."""
+    return _last_input
+
+
+def _mark_input():
+    global _last_input
+    _last_input = time.perf_counter() * 1000
+
+
+def _keyboard(message, vk, flags, stop):
+    if message not in (0x100, 0x104) or flags & 0x10:  # LLKHF_INJECTED
+        return
+    if vk == 0x1B:
+        stop()
+    else:
+        _mark_input()
+
+
+def _mouse(message, flags, x, y, anchor):
+    if flags & 1:  # LLMHF_INJECTED
+        return (x, y) if message == 0x200 else anchor
+    if message == 0x200:  # Ignore jitter. Keep a single transient reference point.
+        if anchor is None:
+            return x, y
+        if max(abs(x - anchor[0]), abs(y - anchor[1])) < 16:
+            return anchor
+    elif message not in (0x201, 0x204, 0x207, 0x20A, 0x20B, 0x20E):
+        return anchor
+    _mark_input()
+    return x, y
 
 
 class Escape:
@@ -39,16 +76,28 @@ class Escape:
             if code == 0 and message in (0x100, 0x104):
                 # KBDLLHOOKSTRUCT { vkCode, scanCode, flags, ... }.
                 data = (W.DWORD * 3).from_address(addr)
-                if data[0] == 0x1B and not data[2] & 0x10:  # skip LLKHF_INJECTED
-                    self.callback()
+                _keyboard(message, data[0], data[2], self.callback)
             return user.CallNextHookEx(None, code, message, addr)
 
-        handle = user.SetWindowsHookExW(13, hook, kernel.GetModuleHandleW(None), 0)
-        self.ok = bool(handle)
-        self.ready.set()
-        if not handle:
-            return
+        anchor = None
+
+        @procedure
+        def mouse(code, message, addr):
+            nonlocal anchor
+            if code == 0:
+                # MSLLHOOKSTRUCT { POINT pt, DWORD mouseData, DWORD flags, ... }
+                data = (W.LONG * 4).from_address(addr)
+                anchor = _mouse(message, data[3], data[0], data[1], anchor)
+            return user.CallNextHookEx(None, code, message, addr)
+
+        module = kernel.GetModuleHandleW(None)
+        keys = user.SetWindowsHookExW(13, hook, module, 0)
+        pointer = user.SetWindowsHookExW(14, mouse, module, 0)
         try:
+            self.ok = bool(keys and pointer)
+            self.ready.set()
+            if not self.ok:
+                return
             message = W.MSG()
             while not self.quit.is_set():
                 # Wait for keyboard messages OR periodically check for shutdown.
@@ -57,4 +106,6 @@ class Escape:
                     user.TranslateMessage(C.byref(message))
                     user.DispatchMessageW(C.byref(message))
         finally:
-            user.UnhookWindowsHookEx(handle)
+            for handle in (keys, pointer):
+                if handle:
+                    user.UnhookWindowsHookEx(handle)

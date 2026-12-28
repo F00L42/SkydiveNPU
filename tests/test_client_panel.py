@@ -14,12 +14,18 @@ from deploy import windows
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Win32 panel")
 if sys.platform == "win32":
+    from bench import panel as trial
     from client import panel
 
 
 def fake_session():
     return SimpleNamespace(over=threading.Event(), cancel=threading.Event(),
                            run=Mock(), notify=Mock(), stop=Mock(), close=Mock())
+
+
+def mock_connection(p):
+    p.connection, p.dot, p.record, p.line = Mock(), Mock(), Mock(), Mock()
+    p.dots = {color: None for color in (panel.GREEN, panel.BLUE, panel.DANGER, panel.MUTED)}
 
 
 def test_panel_evidence_requires_matching_closed_session(tmp_path):
@@ -108,54 +114,105 @@ def test_no_console_with_pythonw_and_unicode(monkeypatch):
     with monkeypatch.context() as scoped:
         scoped.setattr(sys, "stdout", None)
         console("ready")
-        console("words", text="蓝区")
+        console("words", text="中文")
     assert panel.display_text("中\0文\ud800") == "中文?"
-    assert panel.preview_size(380, (1280, 736), 600) == (380, 218)
-    assert panel.preview_size(570, (1280, 736), 138) == (240, 138)
 
 
-@pytest.mark.parametrize("server,zone,title", [
-    ("910b3", "蓝区", "Skydive NPU"),
-    ("yellow", "黄区", "Skydive NPU · 黄区"),
-    ("custom", "远端", "Skydive NPU"),
-])
-def test_site_labels_standby_and_demo_match(tmp_path, monkeypatch, server, zone, title):
+@pytest.mark.parametrize("server", ["910b3", "yellow", "custom"])
+def test_panel_title_and_messages_are_site_independent(server):
     p = object.__new__(panel.Panel)
     p.server = server
-    p.session = p.demo_window = None
-    p.demo_passed = p.demo_starting = p.closing = False
-    p.status_text, p.connection, p.restore, p.standby = Mock(), Mock(), Mock(), Mock()
-    assert p.title == title
+    p.session = None
+    p.closing = False
+    mock_connection(p)
+    p.status_text, p.restore, p.standby = Mock(), Mock(), Mock()
+    assert p.title == "Skydive NPU"
+    assert not hasattr(p, "try_demo")
     p.update("standby", dict(source=p.standby, success=True))
-    assert p.connection.config.call_args.kwargs["text"] == f"●  {zone}待命"
+    p.connection.config.assert_called_with(text="就绪", fg=panel.GREEN)
     p.update("error", dict(code="HostKeyError"))
-    assert zone in p.status_text.call_args.args[1]
-    p.root, p.demo, p.scope = Mock(), Mock(), Mock()
-    p.go, p.mic, p.link_button = Mock(), Mock(), Mock()
-    p.scope_text, p.start = Mock(), Mock()
+    assert p.failed
+    assert all(s not in str(p.status_text.call_args_list) for s in ("蓝区", "黄区", server))
+
+
+@pytest.fixture
+def demo(tmp_path, monkeypatch):
+    p = object.__new__(trial.TrialPanel)
+    p.args = SimpleNamespace(hwnd=None, activate=False, out=None)
+    p.session = p.demo_window = p.demo_hwnd = p.demo_out = None
+    p.demo_passed = p.demo_cancelled = p.closing = p.close_after_demo = False
+    p.root = Mock()
+    monkeypatch.setattr(trial, "ROOT", tmp_path)
+    monkeypatch.setattr(trial, "demo_owner", lambda hwnd, pid: hwnd == 123)
+    return p
+
+
+def test_trial_collapse_override_does_not_modify_user_settings(monkeypatch):
+    def setup(p, root, args):
+        p.collapse, p.save_settings = Mock(), Mock()
+        p.settings, p.mic, p.go, p.editor = Mock(), Mock(), Mock(), Mock()
+        p.keyboard_button = Mock()
+
+    monkeypatch.setattr(panel.Panel, "__init__", setup)
+    p = trial.TrialPanel(Mock(), SimpleNamespace())
+    p.collapse.set.assert_called_once_with(True)
+    p.save_settings.assert_not_called()
+    for widget in (p.settings, p.mic, p.go, p.editor, p.keyboard_button):
+        widget.config.assert_called_once_with(state="disabled")
+
+
+def test_demo_uses_only_owned_window_and_neutral_text(demo, monkeypatch):
+    p = demo
     proc = Mock()
     proc.poll.return_value = None
     launch = Mock(return_value=proc)
-    monkeypatch.setattr(panel, "ROOT", tmp_path)
-    monkeypatch.setattr(panel.subprocess, "Popen", launch)
-    monkeypatch.setattr(panel, "demo_owner", lambda hwnd, pid: hwnd == 123)
+    monkeypatch.setattr(trial.subprocess, "Popen", launch)
+    monkeypatch.setenv("LIVE_KEY", "test")
+    start = Mock(side_effect=lambda **kw: setattr(p, "session", fake_session()))
+    monkeypatch.setattr(panel.Panel, "start", start)
+    p.start()
+    p.start(task=trial.TASK)
+    start.assert_not_called()
     p.try_demo()
-    assert launch.call_args.args[0][-2:] == ["--demo-site", zone]
+    assert launch.call_args.args[0][-2:] == ["--demo-site", "窗口"]
+    assert "LIVE_KEY" not in launch.call_args.kwargs["env"]
     (p.demo_out / "hwnd").write_text("123", "ascii")
     p.demo_ready(proc, 10)
-    assert f"{zone}联调成功" in p.start.call_args.args[0]
+    assert p.args.hwnd == 123 and p.args.activate and p.args.out == p.demo_out
+    start.assert_called_once_with(task=trial.TASK)
+    assert "窗口联调成功" in trial.TASK
 
 
-def test_demo_must_not_fall_back_to_desktop(tmp_path, monkeypatch):
-    p = object.__new__(panel.Panel)
+def test_demo_worker_rechecks_owner_before_connecting(demo, monkeypatch):
+    p = demo
+    p.post = Mock()
+    p.demo_window = Mock()
+    p.demo_window.poll.return_value = None
+    p.demo_hwnd = 123
+    worker = Mock()
+    monkeypatch.setattr(panel.Panel, "work", worker)
+    s = fake_session()
+    standby = Mock()
+    s.desk = SimpleNamespace(hwnd=123)
+    p.work(s, standby)
+    assert s.once
+    worker.assert_called_once_with(s, standby)
+    worker.reset_mock()
+    monkeypatch.setattr(trial, "demo_owner", lambda *_: False)
+    p.work(s, standby)
+    worker.assert_not_called()
+    standby.close.assert_called_once()
+    s.close.assert_called_once()
+    p.post.assert_called_once_with("closed", status="stopped")
+
+
+def test_demo_must_not_fall_back_to_desktop(demo, tmp_path):
+    p = demo
     p.demo_window = Mock()
     p.demo_window.poll.return_value = None
     p.demo_out = tmp_path
-    p.demo_cancelled = p.closing = False
     p.finish_demo = Mock()
-    p.status_text = Mock()
     p.start = Mock()
-    monkeypatch.setattr(panel, "demo_owner", lambda *_: False)
     for value in ("0", "-1", "42"):
         (tmp_path / "hwnd").write_text(value, "ascii")
         p.demo_ready(p.demo_window, 120)
@@ -163,23 +220,39 @@ def test_demo_must_not_fall_back_to_desktop(tmp_path, monkeypatch):
     assert p.finish_demo.call_count == 3
 
 
-def test_stop_while_demo_loading_prevents_start(tmp_path, monkeypatch):
-    p = object.__new__(panel.Panel)
+def test_stop_while_demo_loading_prevents_start(demo, tmp_path):
+    p = demo
     p.demo_window = Mock()
     p.demo_window.poll.return_value = None
     p.demo_out = tmp_path
-    p.session = None
-    p.closing = False
     p.finish_demo = Mock()
-    p.status_text = Mock()
     p.start = Mock()
-    monkeypatch.setattr(panel, "demo_owner", lambda hwnd, pid: hwnd == 123)
     (tmp_path / "hwnd").write_text("123", "ascii")
     p.stop()
     assert p.demo_cancelled
     p.demo_ready(p.demo_window, 120)
     assert not p.start.called
     p.finish_demo.assert_called_once()
+
+
+def test_close_while_demo_loading_waits_for_owned_window(demo, tmp_path, monkeypatch):
+    proc = demo.demo_window = Mock()
+    proc.poll.return_value = None
+    demo.demo_out = tmp_path
+    demo.finish_demo = Mock()
+    demo.start = Mock()
+    close = Mock()
+    monkeypatch.setattr(panel.Panel, "close", close)
+    demo.close()
+    assert demo.demo_cancelled and demo.close_after_demo
+    demo.demo_ready(proc, 5)
+    close.assert_not_called()
+    demo.finish_demo.assert_not_called()
+    (tmp_path / "hwnd").write_text("123", "ascii")
+    demo.demo_ready(proc, 4)
+    demo.start.assert_not_called()
+    demo.finish_demo.assert_called_once()
+    close.assert_called_once()
 
 
 @pytest.mark.parametrize("fault", ["ssh", "pool"])
@@ -198,7 +271,8 @@ def test_only_unused_ssh_can_be_discarded(monkeypatch, fault):
             closed.set()
     monkeypatch.setattr(windows, "gateway", gateway)
     p = object.__new__(panel.Panel)
-    p.connection = p.status_text = Mock()
+    mock_connection(p)
+    p.status_text = Mock()
     p.session = None
     link = p.standby = windows.Standby("test")
     try:
@@ -220,7 +294,6 @@ def test_only_unused_ssh_can_be_discarded(monkeypatch, fault):
 
 def test_preserve_draft_during_disconnect():
     p = object.__new__(panel.Panel)
-    p.demo_window = None
     p.closing = False
     p.session = s = fake_session()
     s.over.set()
@@ -233,24 +306,18 @@ def test_preserve_draft_during_disconnect():
     p.editor.delete.assert_not_called()
 
 
-def test_cancel_during_popen_waits_for_owned_hwnd(tmp_path, monkeypatch):
-    p = object.__new__(panel.Panel)
-    p.session = p.demo_window = None
-    p.demo_starting = p.closing = False
-    p.root, p.demo, p.scope = Mock(), Mock(), Mock()
-    p.go, p.mic, p.link_button = Mock(), Mock(), Mock()
-    p.scope_text, p.status_text, p.start = Mock(), Mock(), Mock()
+def test_cancel_during_popen_waits_for_owned_hwnd(demo, monkeypatch):
+    p = demo
+    p.start = Mock()
     proc = Mock()
     proc.poll.return_value = None
     def launch(*args, **kwargs):
         p.stop()
         return proc
-    monkeypatch.setattr(panel, "ROOT", tmp_path)
-    monkeypatch.setattr(panel.subprocess, "Popen", launch)
-    monkeypatch.setattr(panel, "demo_owner", lambda hwnd, pid: hwnd == 123)
+    monkeypatch.setattr(trial.subprocess, "Popen", launch)
     p.finish_demo = Mock()
     p.try_demo()
-    assert p.demo_cancelled and not p.demo_starting
+    assert p.demo_cancelled
     path = p.demo_out / "hwnd"
     for value in ("", "0", "1"):
         path.write_text(value, "ascii")
@@ -264,23 +331,21 @@ def test_cancel_during_popen_waits_for_owned_hwnd(tmp_path, monkeypatch):
     p.start.assert_not_called()
 
 
-def test_demo_requires_valid_event_and_reaps_own_window(tmp_path, monkeypatch):
-    p = object.__new__(panel.Panel)
+def test_demo_requires_valid_event_and_reaps_own_window(demo, tmp_path, monkeypatch):
+    p = demo
     path = tmp_path / "targets.jsonl"
-    assert not panel.demo_complete(tmp_path)
+    assert not trial.demo_complete(tmp_path)
     for msg in ('{"kind":"complete"', '{"kind":"entry","hits":3,"typed":true}',
                 '{"kind":"complete","hits":2,"typed":true}', 'null'):
         path.write_text(msg, "utf8")
-        assert not panel.demo_complete(tmp_path)
+        assert not trial.demo_complete(tmp_path)
     path.write_text('{"kind":"complete","hits":3,"typed":true}\n', "utf8")
     p.demo_window = proc = Mock()
     proc.poll.side_effect = [None, 0]
     p.demo_hwnd, p.demo_out, p.demo_passed = 321, tmp_path, False
-    p.scope_text = Mock()
-    p.scope = p.demo = p.go = p.mic = p.link_button = Mock()
     api = Mock()
-    monkeypatch.setattr(panel, "user", api)
-    monkeypatch.setattr(panel, "demo_owner", lambda hwnd, pid: hwnd == 321)
+    monkeypatch.setattr(trial, "user", api)
+    monkeypatch.setattr(trial, "demo_owner", lambda hwnd, pid: hwnd == 321)
     assert p.finish_demo()
     api.PostMessageW.assert_called_once()
     proc.wait.assert_called_once()
@@ -302,23 +367,16 @@ def test_explicit_stop_during_connection_versus_active_session():
 
 
 @pytest.mark.parametrize("closed", [True, False])
-def test_demo_poll_ends_session_without_model_done(tmp_path, monkeypatch, closed):
-    api = Mock()
-    api.GetForegroundWindow.return_value = None
-    monkeypatch.setattr(panel, "user", api)
-    p = object.__new__(panel.Panel)
-    p.messages = queue.SimpleQueue()
-    p.root = Mock()
-    p.hud = p.last_preview = None
+def test_demo_poll_ends_session_without_model_done(demo, tmp_path, closed):
+    p = demo
     p.session = s = fake_session()
     p.demo_window = proc = Mock()
     p.demo_out = tmp_path
-    p.demo_cancelled = p.demo_passed = p.closing = False
     proc.poll.return_value = 0 if closed else None
     if not closed:
         (tmp_path / "targets.jsonl").write_text('{"kind":"complete","hits":3,"typed":true}\n', "utf8")
-    p.poll()
-    p.poll()
+    p.poll_demo()
+    p.poll_demo()
     if closed:
         s.close.assert_called_once()
         s.stop.assert_not_called()

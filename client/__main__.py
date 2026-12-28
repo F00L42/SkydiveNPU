@@ -22,8 +22,8 @@ def size(value):
 def console(event, **fields):
     if sys.stdout is None:  # pythonw.exe has no attached console.
         return
-    if event in {"connecting", "ready", "sent", "stopped", "paused", "closed",
-                 "error", "reject", "release_error", "mic", "mic_error", "asr_error",
+    if event in {"connecting", "queued", "ready", "sent", "stopped", "paused", "closed",
+                 "error", "reject", "guarded", "release_error", "mic", "mic_error", "asr_error",
                  "stuck", "server_error", "step"}:
         print(event, *fields.values(), flush=True)
     if event in {"words", "heard", "result"} and sys.stdout.isatty():
@@ -41,14 +41,20 @@ def main(argv=None, server=None):
     parser.add_argument("--mic", action="store_true", help="listen continuously to the default microphone")
     parser.add_argument("--out", type=Path, help="folder for sanitized events.jsonl")
     parser.add_argument("--gui", action="store_true", help="interactive control panel")
-    parser.add_argument("--preview", action="store_true", help="open GUI with live preview expanded")
+    parser.add_argument("--standby", action="store_true",
+                        help="show the panel without starting audio or desktop sharing")
+    parser.add_argument("--preview", action="store_true", dest="gui", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     args.server = server
     if args.activate and not args.hwnd:
         parser.error("--activate requires --hwnd")
+    if args.standby and (args.mic or args.task):
+        parser.error("--standby cannot be combined with --mic or --task")
     enable_dpi()
-    if args.gui or args.preview or not (args.task or args.mic):
+    if args.gui or not (args.task or args.mic):
         from .panel import show
+        if not args.task and not args.standby:
+            args.mic = True
         return show(args)
     if not server and not os.environ.get("LIVE_KEY", "").strip():
         parser.error("Set LIVE_KEY in the environment before connecting")
@@ -58,7 +64,8 @@ def main(argv=None, server=None):
     session = Session(args.relay, desk, task=args.task, mic=args.mic, once=True,
                       timeout=args.timeout if args.timeout is not None else 300,
                       out=args.out, notify=console)
-    print("Physical Esc stops input globally. Metrics:", session.out, flush=True)
+    if sys.stdout is not None:
+        print("Physical Esc stops input globally. Metrics:", session.out, flush=True)
     try:
         with Escape(session.stop):
             status = run_session(session, server)
