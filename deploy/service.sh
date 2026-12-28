@@ -7,6 +7,8 @@ profile=${PROFILE:-$(cat active-profile 2>/dev/null || echo q4)}
 # The B4 host serves the same q4 endpoint and run directory. Set TP=4
 # in the host shell for bootstrap, all start/status operations and teardown.
 tp=${TP:-2}
+clients=${CLIENTS-4}
+[[ $clients =~ ^[1-5]$ ]] || { echo "CLIENTS must be 1..5" >&2; exit 2; }
 case "$tp" in
   2) default_container=skydive-b3; visible=0,1 ;;
   4) default_container=skydive-b4; visible=0,1,2,3 ;;
@@ -26,21 +28,29 @@ case "$profile" in
     container=${CONTAINER:-skydive-graph}
     port=19972
     dir=runs/graph
-    accel=(--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":[1]}')
     ;;
   *) exit 2 ;;
 esac
 run=runs/$profile
-# Three-token MTP is the tested q4 default. MTP=0 selects the eager baseline.
+# Capture decode sizes for each batch of active requests, not just batch 1.
+decode_sizes() {
+  local step=$1 i
+  printf '%s' "$step"
+  for ((i=2; i<=clients; i++)); do printf ',%s' "$((i*step))"; done
+}
+# Each q4 MTP sequence decodes one anchor plus three speculative tokens.
 if [[ ${MTP:-0} == 1 ]]; then
-  capture='{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":[4]}'
+  sizes=$(decode_sizes 4)
+  capture='{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":['"$sizes"']}'
   if [[ ${PREFILL_GRAPH:-0} == 1 ]]; then
-    capture='{"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":[4,1152,1664,2048]}'
+    capture='{"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":['"$sizes"',1152,1664,2048]}'
   fi
   accel=(--compilation-config "$capture"
          --speculative-config '{"method":"mtp","num_speculative_tokens":3}')
 elif [[ ${PREFILL_GRAPH:-0} == 1 ]]; then
-  accel=(--compilation-config '{"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":[1,1152,1664,2048]}')
+  accel=(--compilation-config '{"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":['"$(decode_sizes 1)"',1152,1664,2048]}')
+elif [[ $profile == graph ]]; then
+  accel=(--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":['"$(decode_sizes 1)"']}')
 fi
 if [[ $1 == targets || $1 == _targets || ${2:-} == targets ]]; then dir=runs; fi
 case "$1" in
@@ -70,7 +80,7 @@ if insufficient:
 ' "$tp" "$utilization"
     fi
     docker exec -d -e ASCEND_RT_VISIBLE_DEVICES="$visible" -e TP="$tp" -e HBM_UTILIZATION="$utilization" \
-      -e PROFILE="$profile" -e MTP="${MTP:-0}" \
+      -e PROFILE="$profile" -e MTP="${MTP:-0}" -e CLIENTS="$clients" \
       -e PREFILL_GRAPH="${PREFILL_GRAPH:-0}" \
       -e ASR_DEVICE="${ASR_DEVICE:-npu:0}" -e ASR_FRAMES="${ASR_FRAMES:-10}" \
       -e ASR_VAD="${ASR_VAD:-silero}" -e VAD_THRESHOLD="${VAD_THRESHOLD:-0.90}" \
@@ -90,30 +100,48 @@ if insufficient:
     if [[ "$mode" == asr ]]; then
       export ASR_MODEL=/app/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online
       export ASR_DIR=/app/ears-deps
-      exec python -u -m server.asr --run "$run" --device "${ASR_DEVICE:-npu:0}" --frames "${ASR_FRAMES:-10}" \
+      exec python -u -m server.asr --run "$run" --clients "$clients" --device "${ASR_DEVICE:-npu:0}" --frames "${ASR_FRAMES:-10}" \
         --vad "${ASR_VAD:-silero}" --vad-threshold "${VAD_THRESHOLD:-0.5}" \
         --vad-start-frames "${VAD_FRAMES:-3}" --silence-ms 200
     fi
     LIVE_KEY=$(cat live.key)
     export LIVE_KEY
     if [[ "$mode" == targets ]]; then
-      exec python -u -m server.live --run runs/targets --target-rgb ff5064 --port 19971
+      exec python -u -m server.live --run runs/targets --clients "$clients" --target-rgb ff5064 --port 19971
     fi
     export HCCL_BUFFSIZE=1024 VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=3000
     export VLLM_WORKER_MULTIPROC_METHOD=spawn
     export HCCL_OP_EXPANSION_MODE=AIV PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
     export OMP_PROC_BIND=false TASK_QUEUE_ENABLE=1 VLLM_NO_USAGE_STATS=1
     export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
-    exec python -u -m server.live --run "$run" --port "$port" --model /app/Qwen4-35B-A3B-w4a8-mtp -- \
+    exec python -u -m server.live --run "$run" --port "$port" --clients "$clients" --model /app/Qwen4-35B-A3B-w4a8-mtp -- \
       --quantization ascend --trust-remote-code --data-parallel-size 1 \
       --tensor-parallel-size "$tp" --enable-expert-parallel --max-model-len 16384 \
-      --max-num-seqs 1 --max-num-batched-tokens 4096 --gpu-memory-utilization "$utilization" \
+      --max-num-seqs "$clients" --max-num-batched-tokens 4096 --gpu-memory-utilization "$utilization" \
       --enable-prefix-caching "${accel[@]}" --engram-config '{"cpu_offload":true,"dp_shared_memory":false}' \
       --additional-config '{"enable_cpu_binding":true,"multistream_overlap_shared_expert":false,"enable_shared_expert_dp":true}' \
       --limit-mm-per-prompt '{"image":{"count":2,"width":1280,"height":736},"video":0}'
     ;;
   activate)
     test -s "$run/ready" && test -s "$run/ears.ready" && test -S "$run/ears.sock" || exit 3
+    python3 - "$run" "$clients" "$port" "$dir" <<'PY'
+import json, sys
+from pathlib import Path
+for name, mode in (("ready", "model"), ("ears.ready", "asr")):
+    data = json.loads((Path(sys.argv[1]) / name).read_text())
+    if not isinstance(data, dict):
+        raise SystemExit(f"Invalid readiness file: {name}")
+    # v2 had FIFO but no capacity field. Only CLIENTS=1 can reuse it.
+    capacity = data.get("clients", 1)
+    if type(capacity) is not int or capacity != int(sys.argv[2]):
+        raise SystemExit(f"CLIENTS does not match {name}. Start ASR and model with the same capacity.")
+    pid = int((Path(sys.argv[4]) / (mode + ".pid")).read_text())
+    if type(data.get("pid")) is not int or data["pid"] != pid:
+        raise SystemExit(f"Stale PID in {name}. Check the running processes.")
+    if mode == "model" and (data.get("mode") != "qwen4" or data.get("admission") != "fifo-v2"
+                            or type(data.get("port")) is not int or data["port"] != int(sys.argv[3])):
+        raise SystemExit("Model profile or FIFO protocol mismatch.")
+PY
     for mode in model asr; do
       docker exec "$container" grep -Fqxz "$run" "/proc/$(cat "$dir/$mode.pid")/cmdline"
     done
@@ -121,7 +149,7 @@ if insufficient:
     mv -f active-profile.new active-profile
     ;;
   status)
-    echo "$container ($profile)"
+    echo "$container ($profile, requested CLIENTS=$clients)"
     for mode in model asr targets; do
       printf '\n%s ' "$mode"
       if test -f "$dir/$mode.pid"; then

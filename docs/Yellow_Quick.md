@@ -1,50 +1,94 @@
-## v2 速查 · 黄区 4 卡 910B4
+## v3 速查 · 黄区 4 卡 910B4
 
-[下载成品](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v2) · [部署与验收手册](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/docs/Yellow_910B4.md) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/deploy/SSH.md)
+[发布包](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [完整手册](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/Yellow_910B4.md) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/SSH.md) · [910B3 实测](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/Concurrent.md)
 
-**同事体验**　向管理员领自己的个人 ZIP，完整解压到可写目录。收起所有显示器上的敏感内容，双击 `Skydive\Skydive.exe`。轮到自己后会自动共享桌面并开麦，等「录音中」再说指令。实体 Esc 暂停，点键盘可发文字，点麦克风恢复。用完请按 Esc 后点「断开」。不能转发个人包。
+**给同事**　领取自己的个人 ZIP，完整解压到本人可写目录。收起所有显示器的敏感内容，双击 `Skydive\Skydive.exe`。接入后自动共享完整桌面并开麦，等「录音中」再说话。按实体 Esc 暂停，点键盘可发文字，点麦克风继续，用完点「断开」。个人包有未加密的专用私钥，严禁转发。
 
-**轮流使用**　1 人操作，最多 4 人按顺序等待。排队时不采集，Esc 可退出排队。有人等待且当前会话空闲约 120 秒时自动交接。无需重复打开客户端。不会同时操作多人桌面。
+**默认 4 人并发，另有 4 个等待位。** 每台电脑各开一个客户端。第 5 人开始排队，等候时不采集画面或麦克风。轮到自己时自动接入，离开前按 Esc 取消排队。有人等时，空闲约 120 秒的会话会让出名额。没人在等时不因这条规则断开。
 
-**管理员首装**　GitHub 上的 `Skydive-Windows-x64-v2.zip` 无凭据。连同 `skydive-b4-v2.tar.gz` 和 `SHA256SUMS` 下载，按手册第 1–6 步部署，离线备料看附录 A。v1 升级看第 8 步，网关、服务和客户端一起更新。`server.live` 在进程内加载 vLLM，独立 Paraformer 共用逻辑卡 0，Windows 只需访问 SSH。910B3 双卡有实测记录，黄区 TP4 仍待现场验收。
+### 首装与升级
 
-**已部署的服务**　每次新开终端先在宿主机核对卡号、容器和状态。不要重复启动或停止别人的作业。
+下载 `skydive-b4-v3.tar.gz`、`Skydive-Windows-x64-v3.zip`、`Yellow_910B4.md` 和 `SHA256SUMS`。在已导入的可信目录校验两个包和手册。GitHub 上的 Windows ZIP 是无凭据基础包，不能直接登录。
+
+```bash
+cd /data/incoming/skydive
+sha256sum -c SHA256SUMS
+```
+
+- 首次安装依照完整手册第 1–6 步及附录 A，另备固定镜像、两份权重、语音依赖。Windows 只连 SSH。容器内 `server.live` 直接加载 vLLM，独立 ASR 与模型共用逻辑卡 0。没有额外 HTTP 模型服务。
+- v1 或 v2 升级按手册第 8 步备份并更新服务、ASR、SSH 网关和客户端。v3 继续使用 `fifo-v2` 协议。原受限账号和入口未变时，已批准的 `skydive-v2-*` 个人授权可保留，旧用户只迁移自己的 `.local` 配置。另发个人包时使用新编号。
+
+### 日常检查与重启
+
+**宿主机 Bash。** 每个新终端都要设置这三个参数。`TP` 决定模型卡数，`CLIENTS` 同时设置最大活动会话、ASR 流数和 vLLM 序列数。默认四路同时工作，设为 `CLIENTS=1` 即轮流体验。允许 1–5。调整容量需要重启模型和语音两个进程。
 
 ```bash
 cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
+export PROFILE=q4 TP=4 CLIENTS=4
 npu-smi info
 docker inspect skydive-b4 --format '{{.State.Status}} {{range .HostConfig.Devices}}{{println .PathOnHost}}{{end}}'
 bash deploy/service.sh status
 ```
 
-容器已停时，先确认四卡仍获配且空闲，再 `docker start skydive-b4`。服务已就绪可直接验收。需要重启时，先让所有人断开，按手册第 7 步停服务，按第 5 步先语音后模型。核对 `ears.ready` 为 `npu:0`、200 ms，`ears.sock` 存在，`ready` 为 `qwen4` 和 `fifo-v2`，本轮探针 5/5，PID 正确后再激活。**【按现场替换】** 将 `operator` 换成专用受限账号。重启会重建文件，需要重设 ACL。
+服务在运行且就绪时跳过重启。容器已停时，先确认映射的四张卡仍获配且空闲，再 `docker start skydive-b4`。如需切换，先让所有同事退出，确认进程归属后依次执行 `bash deploy/service.sh stop model`、`bash deploy/service.sh stop asr`。只停止本项目仍存活的进程，等锁和 NPU 任务释放，确认 `docker top skydive-b4 -eo pid,comm` 只剩保活进程。
+
+**先语音，后模型。** 每段等上一步成功再执行。核对 `ears.ready` 的 `clients=4`、`device=npu:0`、`silence_ms=200` 和套接字。
 
 ```bash
-cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
-bash deploy/service.sh activate
-setfacl -m u:operator:--x . deploy runs runs/q4
-setfacl -m u:operator:r-- deploy/tunnel.py runs/q4/ready live.key
+bash deploy/service.sh asr
+for i in {1..60}; do
+  if test -s runs/q4/ears.ready && test -S runs/q4/ears.sock; then break; fi
+  sleep 2
+done
+cat runs/q4/ears.ready
+test -S runs/q4/ears.sock && echo "ears socket OK"
 ```
 
-**给新同事发包**　按手册第 6 步先核实 SSH 主机指纹。**【按现场替换】** 下例使用 SSH 入口和端口、受限账号、独立编号和仅管理员可读的输出目录。
+```bash
+bash deploy/service.sh model
+for i in {1..180}; do
+  if test -s runs/q4/ready; then break; fi
+  sleep 5
+done
+bash deploy/service.sh status
+grep -E '"kind": "(probe|history_probe|parallel_warmup)"' runs/q4/probes.jsonl | tail -n 7
+npu-smi info
+```
+
+**激活前检查**　核对两个就绪文件的 `clients` 和实际 PID，首行 `requested CLIENTS` 仅表示本终端请求值。`ready` 应有 `qwen4`、`19970`、`fifo-v2`。四路默认启用 3 token MTP 和 `FULL_DECODE_ONLY`，捕获大小为 4、8、12、16。确认本轮串行探针 5/5，接着两批 `parallel_warmup` 命中 2/2、4/4。单路只做串行探针。未全中时不要开放体验，按手册第 5.3 步逐项复核，检查 `runs/asr.log` 与 `runs/model.log`。
+
+**【按现场替换】** 将 `operator` 换成受限专用账号。激活成功后给新生成的就绪文件重设 ACL。
+
+```bash
+(
+  set -eu
+  bash deploy/service.sh activate
+  setfacl -m u:operator:--x . deploy runs runs/q4
+  setfacl -m u:operator:r-- deploy/tunnel.py runs/q4/ready live.key
+)
+```
+
+### 新同事发包与验收
+
+**【按现场替换】** 先独立核验 SSH 主机公钥。`known_hosts` 需有对应入口的明文主机记录，非 22 端口填写 `[主机名]:端口`。命令中的 `--host` 只填主机名或 IPv4。每人使用新编号，输出目录仅管理员可读。
 
 ```bash
 cd /opt/skydive-stage1
 python3 deploy/provision.py \
-  --client /data/incoming/skydive/Skydive-Windows-x64-v2.zip \
+  --client /data/incoming/skydive/Skydive-Windows-x64-v3.zip \
   --host ssh.example.invalid --port 22 --user operator \
   --known-hosts /data/incoming/skydive/known_hosts \
   --name user01 --out /data/skydive-users
 ```
 
-将 `user01.pub` **整行**追加到受限账号的 `authorized_keys`，保留 `restrict,command=...`。`user01.zip` 含个人未加密私钥，仅安全交付给本人。入口和授权不变时，重启服务无需重发。
+将 `user01.pub` **整行**追加到专用账号的 `authorized_keys`，保留 `restrict`、固定 `--gateway q4` 命令和 `skydive-v3-user01` 注释。仅通过受控渠道把 `user01.zip` 交给本人。授权、撤销与回退详见手册第 6、8 步。
 
-**Windows 验收**　个人包的 `Skydive.exe` 所在目录执行。返回 0 且 `ready` 表示握手成功，3 且 `busy` 表示正在使用，检查立即退出且不抢占。离线自测把 `--check` 换为 `--self-test`，查看 `runs\self-test.json`。最后用真人语音和两台机器验证实际操作和交接。
+**Windows PowerShell。** 在个人包的 exe 所在目录检查。返回 0 且 `ready` 表示有空位、握手通过。返回 3 且 `busy` 表示没有空位，检查立即退出，不抢占。离线自测用 `--self-test`，查看 `runs\self-test.json`。
 
 ```powershell
 $p = Start-Process -FilePath .\Skydive.exe -ArgumentList '--check' -Wait -PassThru -WindowStyle Hidden
 $p.ExitCode
 Get-Content -Raw -Encoding UTF8 .\runs\check.json
 ```
+
+**现场验收**　四台电脑分别发出不同语音和文字任务，检查各自转写及操作结果。让一人暂停，确认其他人继续。第五台排队，第一台断开后第五台应自动接入且不执行前人的任务。现有实测来自 910B3 双卡和同一台 Windows 上的独立进程。黄区 910B4 TP4、四台独立电脑和真人语音仍需现场验证。

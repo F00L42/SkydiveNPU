@@ -72,7 +72,7 @@ def provision(client, host, port, user, known_hosts, name, out):
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         key = Path(tmp) / "id_ed25519"
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C",
-                        "skydive-v2-" + name, "-f", str(key)], check=True)
+                        "skydive-v3-" + name, "-f", str(key)], check=True)
         entry = f'restrict,command="{FORCED}" ' + key.with_suffix(".pub").read_text("ascii")
         package = Path(tmp) / archive.name
         with package.open("xb") as stream, client.open("rb") as source:

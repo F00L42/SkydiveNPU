@@ -1,12 +1,14 @@
 # SkydiveNPU · Windows 客户端
 
-[下载 v2](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v2) · [黄区四卡 910B4 部署、升级和分发](docs/Yellow_910B4.md) · [速查](docs/Yellow_Quick.md) · [SSH 配置](deploy/SSH.md) · [上游来源与变更](third_party/README.md)
+[下载 v3](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [黄区 4 卡 910B4 部署指南](https://github.com/F00L42/SkydiveNPU/discussions/1) · [离线手册](docs/Yellow_910B4.md) · [速查](docs/Yellow_Quick.md) · [并发验收](docs/Concurrent.md) · [上游来源与变更](third_party/README.md)
 
-**同事体验**　请向管理员领取个人 ZIP，完整解压到可写目录。先收起所有显示器上的敏感内容，再双击 `Skydive\Skydive.exe`。无需安装 Python、Git 或 Rust。轮到自己后自动开启麦克风并共享完整桌面，看到悬浮条「录音中」即可说话。个人包包含专用私钥，请勿转发。
+**同事体验**　请向管理员领取自己的个人 ZIP，完整解压到可写目录。先收起所有显示器上的敏感内容，再双击 `Skydive\Skydive.exe`。接入后自动共享桌面、开启麦克风。看到悬浮条「录音中」即可说话。无需安装 Python、Git 或 Rust。个人包内含专用私钥，请勿转发。
 
-**轮流使用**　一套服务支持 1 人操作和 4 人按顺序等待。排队时不采集，按实体 Esc 可取消。使用中按实体 **Esc** 则中止任务，暂停收音和画面发送并打开主面板。点麦克风恢复。「停止」只中止任务。用完请点「断开」，下一位自动接入。有人等待且当前会话空闲约 120 秒时自动让出。`--check` 遇忙退出，不抢占。
+**四人同时使用**　v3 默认允许 4 台电脑各自操作，另有 4 个等待位。每台电脑只打开一个普通客户端。用实体 **Esc** 暂停本机的任务、收音和画面共享，点麦克风恢复。用完点「断开」释放席位。排队期间不采集画面和音频，Esc 可退出排队。有人持续等待时，服务会按需回收空闲约 120 秒的席位。
 
-**管理员交付**　GitHub Release 含 Linux ARM64 运行包和 Windows x64 无凭据基础包。按手册部署服务、核验 SSH 主机公钥，再用 [provision.py](deploy/provision.py) 为每人生成独立授权和个人包。`server.live` 直接加载 vLLM 引擎，客户端只需连 SSH。黄区采用 TP4，尚待现场验证。已有实机运行记录来自蓝区 910B3 TP2。
+**管理员交付**　部署一套 Linux ARM64 服务，按手册另备镜像、权重与语音依赖。四卡环境设 `PROFILE=q4 TP=4 CLIENTS=4`。FlashCUA 进程直接加载原版 vLLM-Ascend 引擎，ASR 独立运行。Windows 只连接 SSH。用 [provision.py](deploy/provision.py) 将无凭据基础包配置成每人独立的 ZIP，在服务端安装对应的受限公钥。详见 [SSH 配置](deploy/SSH.md) 和 [服务端容量调整](server/README.md#切换并发数)。
+
+**验证范围**　Windows 打包客户端已在双卡 910B3 上验证 1、2、4、5 路，四人语音首击中位数为 3.14 秒。黄区 4 卡 910B4 的时延和真人多机操作需在现场验收。升级前仍在使用 v2 时，查阅 [v2 归档手册](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/docs/Yellow_910B4.md)。
 
 **文字和日志**　点键盘图标展开输入框和发送按钮，再点一次收起。展开「实时日志」可回看语音转写、动作和结果。便携版运行 `.\Skydive.exe --standby` 可先预连 SSH、打开主面板。
 
@@ -49,7 +51,7 @@
 
 ## 2. 其他开发环境的设备与版本选择
 
-**v2 交付使用[四卡手册](docs/Yellow_910B4.md)附录 A 锁定的镜像 digest 和权重清单。** 无需修改或自行编译 vLLM-Ascend。下面是最初开发时的候选组合，供选择其他环境时参考。
+**v3 交付使用[四卡手册](docs/Yellow_910B4.md)附录 A 锁定的镜像 digest 和权重清单。** 无需修改或自行编译 vLLM-Ascend。下面是最初开发时的候选组合，供选择其他环境时参考。
 
 910B 最多 4 张，910C 最多 2 张。两者是可替换资源，主要根据空闲卡和可用显存选择。任一台能满足容量和性能即可在该机完成优化、验收和实际服务。无需等另一台、对比两种硬件或同时部署。设备差异收敛到启动配置，复用同一份服务代码。
 
@@ -88,7 +90,7 @@ if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { 
 
 ## 4. 实际服务验收
 
-**语音操作是第一阶段必交能力。** 文字闭环后，Windows 通过原版 AUDIO 发送麦克风音频。v2 已选用独立的流式 Paraformer，与 Qwen4 共用逻辑卡 0，保持协议和会话接口不变。按 [任务书第二部分](docs/Stage1_Task.md) 验收中文识别、断句、语音打断及共卡性能影响。点击时延与语音端到端时延分开报告。
+**语音操作是第一阶段必交能力。** 文字闭环后，Windows 通过原版 AUDIO 发送麦克风音频。v3 使用独立的流式 Paraformer，与 Qwen4 共用逻辑卡 0，保持协议和会话接口不变。按 [任务书第二部分](docs/Stage1_Task.md) 验收中文识别、断句、语音打断及共卡性能影响。点击时延与语音端到端时延分开报告。
 
 **单变量实验**　固定采样、提示词、输入序列和网络路径，单会话从 1280×736、16k 上下文、并发 1 起测，容量不足则记录降低后的值。先在选定的空闲设备上建立关闭 MTP、关闭空闲预填的基线。根据瓶颈选择实验，候选项包括三档分辨率、关闭思考与短 RIL、APC 开关、历史缩图、视觉缓存、空闲预填、eager 对 FULL_DECODE_ONLY、MTP 0/1/3。每项先独立对照，最后组合复验。硬件或模型不支持的项记录失败原因。额外比较单图、历史命中和历史失效，禁止把网络差分节省计成 ViT 节省。
 

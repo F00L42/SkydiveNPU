@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import paramiko
 import pytest
@@ -66,6 +66,46 @@ def test_yellow_alias_and_key_login(config, monkeypatch):
     monkeypatch.setitem(sys.modules, "client.__main__", entry)
     assert windows.main() == 0
     entry.main.assert_called_once_with(["--gui"], server="yellow")
+
+
+def test_initial_tcp_timeout_retries_same_pinned_endpoint_once(config):
+    _, client, _ = config
+    sock = Mock()
+    tcp = blue.socket.create_connection
+    tcp.side_effect = [TimeoutError("site.invalid"), sock]
+    assert blue.connect("yellow") is client
+    assert tcp.call_args_list == [call(("site.invalid", 2222), timeout=6)] * 2
+    assert isinstance(client._policy, paramiko.RejectPolicy)
+    client.connect.assert_called_once()
+    assert client.connect.call_args.kwargs["sock"] is sock
+    client.get_transport.return_value.set_keepalive.assert_called_once_with(20)
+
+
+@pytest.mark.parametrize("failures", [
+    (TimeoutError, TimeoutError), (TimeoutError, ConnectionRefusedError),
+    (ConnectionRefusedError,), (ConnectionResetError,), (OSError,), (blue.socket.gaierror,),
+])
+def test_tcp_failure_bounded_and_sanitized(config, failures):
+    _, client, _ = config
+    tcp = blue.socket.create_connection
+    tcp.side_effect = [error("site.invalid") for error in failures]
+    with pytest.raises(RuntimeError) as exc:
+        blue.connect("yellow")
+    assert str(exc.value) == f"TCP {failures[-1].__name__}, authentication not attempted"
+    assert tcp.call_args_list == [call(("site.invalid", 2222), timeout=6)] * len(failures)
+    client.connect.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [TimeoutError, paramiko.AuthenticationException])
+def test_ssh_failure_never_retries_connection_or_authentication(config, error):
+    _, client, _ = config
+    client.connect.side_effect = error("site.invalid")
+    with pytest.raises(paramiko.SSHException) as exc:
+        blue.connect("yellow")
+    assert "site.invalid" not in str(exc.value)
+    blue.socket.create_connection.assert_called_once()
+    client.connect.assert_called_once()
+    blue.socket.create_connection.return_value.close.assert_called_once()
 
 
 def test_inventory_selection_and_legacy_password_reference(config, monkeypatch):

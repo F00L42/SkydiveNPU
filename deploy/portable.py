@@ -29,6 +29,7 @@ EXAMPLE = {
 PACKAGES = ("bcrypt", "cffi", "cryptography", "invoke", "mss", "numpy", "paramiko",
             "pillow", "pycparser", "pynacl", "typing-extensions")
 MODULES = {
+    "bench": ("__init__", "parallel"),
     "client": ("__init__", "__main__", "activity", "audio", "desktop", "escape",
                "guard", "panel", "panel_widgets", "reference", "session"),
     "deploy": ("__init__", "blue", "portable_entry", "tunnel", "windows"),

@@ -1,6 +1,8 @@
+from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
+import queue
 import socket
 import struct
 import threading
@@ -9,7 +11,7 @@ import wave
 import numpy as np
 import pytest
 
-from server.asr.__main__ import handle
+from server.asr.__main__ import handle, multiplex
 from server.asr.stream import Paraformer, SileroOnset, Stream
 
 
@@ -292,6 +294,170 @@ def test_fun_asr_streaming_cache():
     assert [c["is_final"] for c in calls] == [False, True]
     assert calls[0]["cache"] is calls[1]["cache"] and calls[1]["chunk_size"] == [0, 8, 4]
     assert calls[0]["input"].dtype == np.float32
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_shared_backend_does_not_retain_the_last_stream(fail):
+    class Backend:
+        kwargs = {"device": "npu:0"}
+
+        def generate(self, **kwargs):
+            assert "cache" not in self.kwargs
+            self.kwargs["cache"] = kwargs["cache"]
+            self.kwargs["cache"]["frontend"] = {"waveforms": kwargs["input"]}
+            if fail:
+                raise ValueError
+            return [{"text": "ok"}]
+
+    recognizer = Paraformer.__new__(Paraformer)
+    recognizer.model, recognizer.chunk = Backend(), [0, 8, 4]
+    caches = [{}, {}]
+    for i, cache in enumerate(caches):
+        pcm = np.full(128, i, np.float32)
+        if fail:
+            with pytest.raises(ValueError):
+                recognizer.generate(pcm, cache, False)
+        else:
+            assert recognizer.generate(pcm, cache, False) == "ok"
+        assert recognizer.model.kwargs == {"device": "npu:0"}
+        assert cache["frontend"]["waveforms"] is pcm
+    assert caches[0]["frontend"] is not caches[1]["frontend"]
+
+
+class TaggedEngine:
+    stride = 7680  # 480 ms
+
+    def __init__(self):
+        self.threads = set()
+        self.calls = []
+
+    def generate(self, pcm, cache, final):
+        self.threads.add(threading.get_ident())
+        tag = cache.setdefault("tag", round(float(np.max(pcm)) * 8))
+        # Each socket sends its own constant level plus silence.
+        assert tag and set(pcm * 8) <= {0, tag}
+        self.calls.append((tag, cache, final))
+        return str(tag)
+
+    def peak(self):
+        return 0
+
+
+@contextmanager
+def audio_clients(engine, onsets):
+    """Exercise the real selector on Windows too, without a TCP listener."""
+    pending = queue.SimpleQueue()
+    errors = []
+
+    class StopServer(Exception):
+        pass
+
+    class Listener:
+        def fileno(self):
+            return notify.fileno()
+
+        def setblocking(self, flag):
+            notify.setblocking(flag)
+
+        def accept(self):
+            if notify.recv(1) == b"X":
+                raise StopServer
+            return pending.get_nowait(), None
+
+    def serve():
+        try:
+            multiplex(Listener(), engine, 200, onsets)
+        except StopServer:
+            pass
+        except BaseException as exc:
+            errors.append(exc)
+
+    def connect():
+        peer, client = socket.socketpair()
+        sockets.enter_context(client)
+        client.settimeout(3)
+        pending.put(peer)
+        wake.sendall(b"C")
+        reader = sockets.enter_context(client.makefile("rb"))
+        return client, lambda: json.loads(reader.readline())
+
+    notify, wake = socket.socketpair()
+    with notify, wake:
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        try:
+            with ExitStack() as sockets:
+                yield connect
+        finally:
+            wake.sendall(b"X")
+            thread.join(5)
+            assert not thread.is_alive()
+            if errors:
+                raise errors[0]
+
+
+def test_five_live_streams_share_one_inference_thread_and_isolate_stop():
+    engine = TaggedEngine()
+    with audio_clients(engine, [None] * 5) as connect:
+        streams = [connect() for _ in range(5)]
+        # A partial length field on one stream cannot stall the other four.
+        stalled, receive = streams[0]
+        stalled.sendall(bytes(2))
+        for i, (client, _) in enumerate(streams[1:], 2):
+            client.sendall(bytes(4) + audio(480, 480, i * 4096))
+        for i, (_, read) in enumerate(streams[1:], 2):
+            assert read()["words"] == str(i)
+        stalled.sendall(bytes(2) + audio(480, 480, 4096))
+        assert receive()["words"] == "1"
+        # Stop stream 1 before finalization. A replacement must not inherit
+        # the first client's partial transcript, timestamp or inference cache.
+        stalled.shutdown(socket.SHUT_RDWR)
+        replacement, new_read = connect()
+        replacement.sendall(bytes(4) + audio(1480, 480, 6 * 4096) + audio(1680, 200, 0))
+        assert [new_read()["words"], new_read()["words"]] == ["6", "6"]
+        assert new_read()["sentence"] == "66"
+        for i, (client, read) in enumerate(streams[1:], 2):
+            client.sendall(audio(680, 200, 0))
+            assert read()["words"] == str(i)
+            result = read()
+            assert (result["sentence"], result["last"], result["end"]) == (str(i) * 2, 480, 680)
+        assert len(engine.threads) == 1 and len(engine.calls) == 11
+        assert len({id(cache) for _, cache, _ in engine.calls}) == 6
+        assert not any(tag == 1 and final for tag, _, final in engine.calls)
+
+
+def test_partial_vad_reset_and_malformed_connection_do_not_affect_other_client():
+    engine = TaggedEngine()
+    two_windows = threading.Event()
+
+    def gate():
+        scores = []
+
+        def probability(block):
+            scores.append(1)
+            if len(scores) == 2:
+                two_windows.set()
+            return float(np.mean(block) > .05)
+
+        return SileroOnset(probability, scores.clear)
+
+    with audio_clients(engine, [gate(), gate()]) as connect:
+        a, read_a = connect()
+        b, read_b = connect()
+        a.sendall(bytes(4) + audio(70, 70, 4096))
+        assert two_windows.wait(3)
+        # Reset, then disconnect B mid-command with an invalid length.
+        b.sendall(bytes(4) + audio(70, 70, 8192) + bytes(4) + audio(550, 480, 8192))
+        assert read_b()["words"] == "2"
+        b.sendall(struct.pack("<I", 9))
+        assert b.recv(1) == b""
+        # A needs only one more Silero window. No onset would be confirmed
+        # within the remaining 30 ms if B had reset A's hidden state.
+        a.sendall(audio(100, 30, 4096) + audio(300, 200, 0))
+        a.shutdown(socket.SHUT_WR)
+        assert read_a()["words"] == "1"
+        assert read_a()["sentence"] == "1"
+        assert [tag for tag, _, _ in engine.calls] == [2, 1]
 
 
 @pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="Linux service uses Unix sockets")

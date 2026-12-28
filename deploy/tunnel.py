@@ -53,10 +53,15 @@ def _status(data, request):
             or not any((status.get("mode"), status["port"]) == SERVICES[p]
                        for p in _profiles(request))):
         raise NotReady("服务配置不匹配。")
+    # A v2 gateway/ready file may omit capacity. Do not infer a v3 default
+    # for it, or silently downgrade a malformed v3 capacity to legacy v2.
+    if "clients" in status and (type(status["clients"]) is not int
+                                 or not 1 <= status["clients"] <= 5):
+        raise NotReady("服务并发数无效。")
     # Only send fields produced by server.live, never arbitrary file contents.
     return {"mode": status["mode"], "port": status["port"],
             **({"admission": "fifo-v2"} if status.get("admission") == "fifo-v2" else {}),
-            **{k: status[k] for k in ("pid", "startup_ms") if type(status.get(k)) is int}}
+            **{k: status[k] for k in ("clients", "pid", "startup_ms") if type(status.get(k)) is int}}
 
 
 def _file(path, limit):

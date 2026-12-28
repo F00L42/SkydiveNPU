@@ -43,7 +43,7 @@ def test_personal_package_and_restricted_key(inputs, tmp_path, monkeypatch):
         "[demo.test]:2222", "ssh-ed25519", pins["[demo.test]:2222"]["ssh-ed25519"].get_base64()]
     key = paramiko.Ed25519Key.from_private_key_file(blue._auth(inv, target)["key_filename"])
     assert public.read_text().strip() == (
-        f'restrict,command="{provision.FORCED}" ssh-ed25519 {key.get_base64()} skydive-v2-user01')
+        f'restrict,command="{provision.FORCED}" ssh-ed25519 {key.get_base64()} skydive-v3-user01')
     with pytest.raises(FileExistsError):
         provision.provision(**inputs)
     with pytest.raises(ValueError, match="unconfigured"):

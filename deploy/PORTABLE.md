@@ -1,30 +1,42 @@
-# Windows x64 客户端
+# Windows x64 客户端 · v3
 
-完整解压到可写目录，保留 Skydive.exe 和 runtime 的相对位置。无需安装 Python、Git 或 Rust。
+从管理员处领取个人 ZIP。电脑需要能访问指定的 SSH 入口，无需安装 Python、Git、OpenSSH 或开发工具。
 
-启动时会自动连接、共享全部显示器并使用麦克风。请先收起敏感窗口，准备好后双击 Skydive.exe。等悬浮条显示「录音中」再下达指令。按实体 Esc 暂停。点击麦克风继续，点键盘图标可发送文字，点「断开」让下一位使用。
+1. 完整解压到本人可写的新目录，保留 Skydive.exe、runtime 和 .local 的相对位置。个人包内有未加密的专用登录私钥，禁止转发、公开上传或存入共享目录。
+2. 先收起所有显示器上的敏感内容，允许 Windows 桌面应用访问默认麦克风。双击 Skydive 文件夹里的 Skydive.exe，连接成功后自动共享整个桌面并开麦。每台电脑只开一个普通客户端。
+3. 看到「录音中」再说指令。按实体 Esc 暂停并打开面板，点麦克风继续，点键盘图标可发文字。离开时点「断开」释放席位。
 
-公共包无凭据。请使用部署人员单独配置的版本。请勿转发个人包或上传 .local 和 runs 目录。
+四席部署可同时使用四台电脑，满席时按顺序排队。等待期间不采集画面或音频。轮到自己后语音模式会自动开始，临时离开请按 Esc 取消排队。
 
-## 分发前
+若提示缺少 .local/ssh.json，请向管理员领取配置好的个人包。不要发送 .local 或 runs 目录给他人。
 
-将 .local/ssh.example.json 复制为 .local/ssh.json，填写实际 SSH 入口、端口、受限账号。把经过独立核验的主机公钥记录放进 .local/known_hosts。每人使用独立授权私钥，默认位置为 .local/id_ed25519。也可以让配置指向本人的已有私钥。不得使用服务器的管理私钥或共享服务密钥。使用 v2 网关。
+## 管理员分发
+
+使用 stage1-910b4-v3 的 Skydive-Windows-x64-v3.zip 基础包，先依发布清单核验 SHA256。该包无凭据。按同版 docs/Yellow_910B4.md 第 6 步，在部署机上用 deploy/provision.py 离线生成每人独立的 ZIP 和 .pub 文件。把 .pub 完整受限授权行安装到专用网关账号，仅将个人 ZIP 经受控渠道交给对应同事。
 
 ## 管理员自测
 
-PowerShell 执行以下命令会等待自测结束。查看 runs/self-test.json 和 runs/check.json。第一项无需配置，不会连接服务。第二项需要本站点的个人配置，服务忙时退出码为 3。现场需要仅打开面板时，使用 --standby。
+在 Skydive.exe 所在目录打开 PowerShell。用管理员自己的个人包执行以下两项检查。两项均不共享桌面或使用麦克风。
 
 ~~~powershell
-Start-Process -FilePath .\Skydive.exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
-Start-Process -FilePath .\Skydive.exe -ArgumentList '--check' -WindowStyle Hidden -Wait -PassThru
+$p = Start-Process -FilePath .\Skydive.exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+$p.ExitCode
+Get-Content -LiteralPath .\runs\self-test.json -Raw -Encoding UTF8
+$p = Start-Process -FilePath .\Skydive.exe -ArgumentList '--check' -WindowStyle Hidden -Wait -PassThru
+$p.ExitCode
+Get-Content -LiteralPath .\runs\check.json -Raw -Encoding UTF8
 ~~~
+
+- --self-test 离线加载依赖，基础包也能执行。预期退出码 0，ok 为 true。
+- --check 使用本站点个人配置检查 SSH 和服务握手。有空席时退出码 0，状态 ready。满席或队满时退出码 3，状态 busy，立即退出，不抢占。失败时先核对本次报告更新时间、配置与网关授权。
+- 仅打开主面板并预连 SSH，可运行 .\Skydive.exe --standby。握手通过后仍需用多台电脑验收语音、桌面执行和席位数。
 
 ## 从源码构建
 
-在 Windows x64 仓库根目录运行。开发环境使用 uv 提供的 CPython 3.12。产物必须使用新文件名，构建会在含空格和中文的目录验证可搬移性。
+仅重新构建基础包时需要这一步。在已备好 Git、uv 和源码的 Windows x64 开发机仓库根目录运行。首次获取依赖需要联网，使用 uv 提供的 CPython 3.12。构建不会覆盖同名输出，并会在含空格和中文的目录离线检查启动器、依赖加载和缺少配置时的拒绝连接行为。
 
 ~~~powershell
 .\setup.ps1 -RuntimeOnly
-.\transport\build.ps1 -Bootstrap
-.\.venv\Scripts\python.exe -m deploy.portable --out runs\Skydive-Windows-x64-v2.zip
+.\transport\build.ps1 -Bootstrap -NoInstall
+.\.venv\Scripts\python.exe -m deploy.portable --out runs\Skydive-Windows-x64-v3.zip
 ~~~

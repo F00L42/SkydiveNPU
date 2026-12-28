@@ -143,6 +143,10 @@ def test_model_worker_receives_requested_topology(launch, settings, container, t
     assert option(worker, "--data-parallel-size") == "1" and "--enable-expert-parallel" in worker
     assert option(worker, "--gpu-memory-utilization") == "0.78"
     assert option(worker, "--run") == run and option(worker, "--port") == port
+    assert env["CLIENTS"] == option(worker, "--clients") == option(worker, "--max-num-seqs") == "4"
+    graph = json.loads(option(worker, "--compilation-config"))
+    step = 1 if settings.get("PROFILE") == "graph" else 4
+    assert graph["cudagraph_capture_sizes"] == [step * i for i in range(1, 5)]
     assert json.loads(option(worker, "--engram-config")) == dict(cpu_offload=True, dp_shared_memory=False)
     if settings.get("PROFILE") == "graph":
         assert "--speculative-config" not in worker
@@ -158,10 +162,65 @@ def test_four_card_asr_and_eager_use_same_container_and_run_directory(launch):
     ears, = launch("deploy/service.sh", "_asr", SKYDIVE_TP="4", **docker_environment(asr))
     worker, = launch("deploy/service.sh", "_model", SKYDIVE_TP="4", **docker_environment(model))
     assert option(ears, "--run") == option(worker, "--run") == "runs/q4"
+    assert option(ears, "--clients") == option(worker, "--clients") == "4"
     assert option(ears, "--device") == "npu:0" and option(ears, "--silence-ms") == "200"
     assert option(ears, "--vad-threshold") == "0.90" and option(ears, "--vad-start-frames") == "5"
     assert "--enforce-eager" in worker and "--speculative-config" not in worker
     assert option(worker, "--gpu-memory-utilization") == check[-1] == "0.76"
+
+
+@pytest.mark.parametrize("clients", [1, 2, 3, 4, 5])
+def test_client_capacity_propagates_to_graph_and_speech(launch, clients):
+    n = str(clients)
+    workers = {}
+    for mode in ("asr", "model"):
+        cmd, = launch("deploy/service.sh", mode, CLIENTS=n)
+        env = docker_environment(cmd)
+        assert env["CLIENTS"] == n
+        worker, = launch("deploy/service.sh", "_" + mode, **env)
+        assert option(worker, "--clients") == n
+        workers[mode] = worker
+    model = workers["model"]
+    assert option(model, "--max-num-seqs") == n
+    assert model.index("--clients") < model.index("--") < model.index("--max-num-seqs")
+    graph = json.loads(option(model, "--compilation-config"))
+    assert graph["cudagraph_capture_sizes"] == [4 * i for i in range(1, clients + 1)]
+
+
+@pytest.mark.parametrize("clients", ["", "0", "-1", "2.5", "6", "02", "1,2"])
+def test_invalid_capacity_fails_before_launch(launch, clients):
+    assert not launch("deploy/service.sh", "model", CLIENTS=clients, expected=2)
+
+
+def test_activate_checks_model_asr_pids_and_legacy_capacity(tmp_path, monkeypatch):
+    # Run the actual activation check without a container or Unix socket.
+    script = (DEPLOY / "service.sh").read_text(encoding="utf8")
+    code = script.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+    model = dict(mode="qwen4", port=19970, admission="fifo-v2", pid=11, clients=4)
+    asr = dict(pid=12, clients=4)
+    (tmp_path / "model.pid").write_text("11")
+    (tmp_path / "asr.pid").write_text("12")
+
+    def check(capacity=4):
+        (tmp_path / "ready").write_text(json.dumps(model))
+        (tmp_path / "ears.ready").write_text(json.dumps(asr))
+        monkeypatch.setattr(sys, "argv", ["-", str(tmp_path), str(capacity), "19970", str(tmp_path)])
+        exec(code, {})
+
+    check()
+    for status, key, invalid in ((asr, "clients", 1), (model, "clients", 3),
+                                 (asr, "pid", 55), (model, "pid", 10),
+                                 (model, "port", 19972), (model, "port", 19970.0),
+                                 (model, "admission", "legacy")):
+        original = status[key]
+        status[key] = invalid
+        with pytest.raises(SystemExit):
+            check()
+        status[key] = original
+    del asr["clients"], model["clients"]
+    with pytest.raises(SystemExit, match="CLIENTS"):
+        check()
+    check(1)
 
 
 def test_hbm_check_is_synchronous_and_evaluates_every_npu(launch, monkeypatch):

@@ -3,13 +3,16 @@
 No vllm.patch dependency: hand native RGB images to the registered multimodal
 processor. Keep the original Context, generation/interruption logic and _send.
 """
+import asyncio
 import base64
 import contextlib
 import io
 import json
 import re
 import time
+import uuid
 from dataclasses import replace
+from functools import partial
 from types import SimpleNamespace
 
 from PIL import Image
@@ -277,6 +280,10 @@ class Session(flash.Session):
             done = self.done_at.get(n)
             if not final or n > f.acted or done is None or f.t < done or self.errors.get(n):
                 break
+            if body.startswith("click!") and not switches and f.view != self.source_view:
+                # Confirm input delivery, not success. Let the model check the
+                # actual result and preserve intentional multi-click workflows.
+                return " 已单击一次。请核对当前画面，若目标已选中或该步已完成，不要重复单击。若任务已完成，直接结束。"
             if body == "key!tab»" and not switches:
                 return " Tab was sent before this screenshot. Focus may show only as a caret. If asked to Tab once then type, enter the requested text now."
             if body != "key!alt,tab»":
@@ -405,7 +412,7 @@ class Quiet:
         return 0
 
 
-async def warm(engine, run):
+async def warm(engine, run, clients=1):
     """In-process probes through the same Session and processor as desktop turns."""
     import probe
 
@@ -417,7 +424,7 @@ async def warm(engine, run):
         def record(kind, **fields):
             log.write(json.dumps(dict(kind=kind, **fields)) + "\n")
 
-        def check(s, kind, size, right, box):
+        def check(s, kind, size, right, box, **fields):
             # Evaluate the *model's* completion before FlashCUA can repair
             # incomplete punctuation. Only synthetic numeric output is logged.
             text = s.probe_output if s.ctx.effort == "off" else s.probe_output.partition(s.ctx.mark)[2]
@@ -426,30 +433,85 @@ async def warm(engine, run):
             ok = (probe.hit(text, size, box) and s.acts[-1][2]
                   and s.acts[-1][3].strip() == text)
             record(kind, size=size, right=right, passed=ok, complete=bool(match),
-                   coords=list(map(int, match.groups())) if match else None)
+                   coords=list(map(int, match.groups())) if match else None, **fields)
             print(f"{kind} size={size} right={right} hit={ok}", flush=True)
             return ok
 
-        for size in ("448x448", "1280x736"):
+        samples = {}
+
+        def new(size, report, **overrides):
             w, h = map(int, size.split("x"))
-            for right in (False, True):
-                s = Session(engine, Quiet(), record, {
-                    **o, "units": [1000, 1000], "sizes": [[w, h]], "prime": False,
-                    "ahead": False, "sampling": {"temperature": 0.0},
-                })
+            s = Session(engine, Quiet(), report, {
+                **o, "units": [1000, 1000], "sizes": [[w, h]], "prime": False,
+                "ahead": False, "sampling": {"temperature": 0.0}, **overrides,
+            })
+            # Even consecutive serial probes can share the same wall-clock
+            # tick. Their different pixels must never share an image key.
+            s.name = "warm" + uuid.uuid4().hex
+            return s
+
+        def prepare(s, size, right):
+            w, h = map(int, size.split("x"))
+            if (size, right) not in samples:
                 url, box = probe.sample(size, right)
                 img = Image.open(io.BytesIO(base64.b64decode(url.partition(",")[2]))).convert("RGB")
-                s.frame(Picture(0, 0, w, h, 0, now(), None, img.tobytes(), 1))
-                s._say(now(), 0, "Click the center of the red square. Output only «click!X,Y».")
+                samples[size, right] = img.tobytes(), box
+            pixels, box = samples[size, right]
+            n = s.n
+            s.frame(Picture(n, n, w, h, n, now(), None, pixels, n + 1))
+            side = "right" if right else "left"
+            instruction = (f"Click the center of the new red square on the {side}." if n else
+                           "Click the center of the red square. Output only «click!X,Y».")
+            s._say(now(), n, instruction)
+            return box
+
+        for size in ("448x448", "1280x736"):
+            for right in (False, True):
+                s = new(size, record)
+                box = prepare(s, size, right)
                 await s.turn(s.latest)
                 passed &= check(s, "probe", size, right, box)
         if s.shots != 1:
-            url, box = probe.sample(size, False)
-            img = Image.open(io.BytesIO(base64.b64decode(url.partition(",")[2]))).convert("RGB")
-            s.frame(Picture(1, 1, w, h, 1, now(), None, img.tobytes(), 2))
-            s._say(now(), 1, "Click the center of the new red square on the left.")
+            box = prepare(s, size, False)
             await s.turn(s.latest)
             passed &= check(s, "history_probe", size, False, box)
+        if not passed or clients == 1:
+            return passed
+
+        # The serial probes have already cached their system prefix. Start a
+        # fresh shared prefix here, then reuse it for the full-width batch.
+        system = "You are operating a Windows desktop.\n" + o["system"]
+        sessions = []
+
+        def parallel_record(slot, kind, **fields):
+            record("parallel_" + kind, wave=wave, batch=batch, slot=slot, **fields)
+
+        for wave, batch in enumerate((2, clients), 1):
+            while len(sessions) < batch:
+                s = new(size, partial(parallel_record, len(sessions) + 1), system=system)
+                sessions.append(s)
+            checks = []
+            for slot, s in enumerate(sessions, 1):
+                # The first two switch sides in wave 2 with their own previous
+                # image. Other slots issue their first request at the same time.
+                right = bool((slot - 1) % 2) != bool(s.n)
+                checks.append((s, right, prepare(s, size, right)))
+            start = now()
+            tasks = [asyncio.create_task(s.turn(s.latest)) for s in sessions]
+            try:
+                await asyncio.gather(*tasks)
+            except BaseException:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                raise
+            # Only the original serial checks gate visual accuracy. Runtime
+            # errors still abort startup, even if another slot completed.
+            hits = sum(check(s, "parallel_probe", size, right, box, wave=wave,
+                             batch=batch, slot=slot, history=s.n > 1 and s.shots != 1)
+                       for slot, (s, right, box) in enumerate(checks, 1))
+            record("parallel_warmup", wave=wave, batch=batch, hits=hits,
+                   elapsed_ms=round(now() - start, 3))
     return passed
 
 
@@ -463,13 +525,19 @@ async def load(a):
         from vllm.entrypoints.openai.api_server import build_async_engine_client_from_engine_args
 
     parser = AsyncEngineArgs.add_cli_args(FlexibleArgumentParser())
+    # Match the service.sh scheduler budget for direct server.live launches,
+    # but respect explicit vLLM tuning, including the old single-sequence path.
+    parser.set_defaults(max_num_seqs=a.clients)
     args = AsyncEngineArgs.from_cli_args(parser.parse_args(["--model", a.model, *a.engine_args]))
+    if args.max_num_seqs < a.clients:
+        print(f"vLLM --max-num-seqs={args.max_num_seqs} below --clients={a.clients}; "
+              "some concurrent requests will queue in the engine.", flush=True)
     args.enable_log_requests = False
     async with build_async_engine_client_from_engine_args(args) as engine:
         tokens = Frames(engine).encode
         print("tokenizer", json.dumps(dict(options=tokens.opts, ids=tokens.ids,
                                            template=tokens.template_check())), flush=True)
-        if not await warm(engine, a.run):
+        if not await warm(engine, a.run, a.clients):
             raise RuntimeError("Visual warm-up failed. Inspect probes.jsonl before serving desktop input.")
 
         def new(link, record):

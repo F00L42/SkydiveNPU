@@ -107,6 +107,49 @@ def test_stale_terminal_cannot_finish_new_view(live, end):
     assert not live.active
 
 
+@pytest.mark.parametrize("change", ["none", "pixel", "pointer", "view", "resync",
+                                    "idle", "task", "input", "answer", "fail"])
+def test_delayed_done_requires_current_unchanged_post_click_frame(live, change):
+    act(live, "click!62,45")
+    live.desk.pixels[42:49, 59:66] = 255
+    live._capture()
+    source = live.n - 1
+    for _ in range(65):
+        live.clock[0] += 109
+        live._capture()
+    if change == "pixel":
+        live.desk.pixels[1, 1] = 255
+        live._capture()
+        live.desk.pixels[1, 1] = 0
+    elif change == "pointer":
+        live.desk.pointer = lambda: (-80, 45)
+    elif change == "view":
+        old = live.desk.view
+        live.desk.view = desktop.View(old.box, old.size, 3, generation=1)
+    elif change == "resync":
+        live.resync = True
+    elif change == "task":
+        live.task_no += 1
+    live._capture()
+    live.clock[0] += QUIET_MS + 1 if change == "idle" else 16
+    program = {"input": "click!62,45", "answer": 'answer!"ok"', "fail": 'fail!"no"'}
+    act(live, program.get(change, "done!"), frame=source)
+    if change == "none":
+        assert not live.active and not live.errors
+        assert [s[1] for s in live.hands.steps] == ["click", "done"]
+    else:
+        assert live.active and live.link.ctrl()[-1]["error"].startswith("stale:")
+        assert len(live.hands.steps) == 1
+
+
+def test_expired_completion_cannot_use_frame_before_click(live):
+    act(live, "click!62,45")
+    live.clock[0] += MAX_AGE_MS + 1
+    live._capture()
+    act(live, "done!", frame=0)
+    assert live.active and live.link.ctrl()[-1]["error"].startswith("stale:")
+
+
 @pytest.mark.parametrize("change", ["age", "whole", "target"])
 def test_expired_or_visually_changed_source_requests_fresh_frame(live, change):
     if change == "age":

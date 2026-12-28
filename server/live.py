@@ -8,6 +8,7 @@ import signal
 import threading
 from pathlib import Path
 
+from . import add_clients_argument, check_peer_capacity
 from .connection import client_options, connected
 from .frames import now, wire
 from .replay import Replay
@@ -18,6 +19,7 @@ def arguments(argv=None):
     p.add_argument("--run", type=Path, required=True)
     p.add_argument("--wait-go", action="store_true", help="wait for <run>/go before model load")
     p.add_argument("--port", type=int, default=os.getenv("LIVE_PORT", "9000"))
+    add_clients_argument(p)
     modes = p.add_mutually_exclusive_group(required=True)
     modes.add_argument("--fixed", help="one test RIL, e.g. «click!640,368»")
     modes.add_argument("--script", type=Path, help="JSON array of test RIL programs")
@@ -119,34 +121,59 @@ async def reject(link, message):
         await asyncio.to_thread(link.close)
 
 
-class Admission:
-    """One active inference session. FIFO peers have no decoder or ASR stream."""
-    def __init__(self, run, factory):
-        self.run, self.factory = run, factory
-        self.active = run / "active"
-        self.owner = self.task = None
-        self.waiters = []
+class Active:
+    """Only activity from this desktop can renew its own slot."""
+    def __init__(self, link, run, factory, initial):
+        self.link = link
+        self.touch()
+        self.task = asyncio.create_task(connected(
+            link, run, factory, initial=initial, activity=self.touch))
 
     def touch(self):
         self.last_use = now()
 
-    def grant(self, link, initial=()):
-        self.touch()
-        self.owner = link
-        self.task = asyncio.create_task(connected(
-            link, self.run, self.factory, initial=initial, activity=self.touch))
-        self.active.touch()
 
-    async def release(self, reason=None):
-        if self.task:
-            if not self.task.done():
-                self.task.cancel(reason)
-            # Wait for input, ASR and inference cleanup before reusing the engine.
-            await asyncio.gather(self.task, return_exceptions=True)
-            self.owner = self.task = None
-            self.active.unlink(missing_ok=True)
+class Admission:
+    """Bounded live sessions. FIFO peers have no decoder or ASR stream."""
+    def __init__(self, run, factory, clients=1):
+        if type(clients) is not int or not 1 <= clients <= 5:
+            raise ValueError("clients must be in 1..5")
+        self.run, self.factory, self.clients = run, factory, clients
+        self.active = run / "active"
+        self.sessions, self.waiters = [], []
+
+    @property
+    def owner(self):
+        return self.sessions[0].link if self.sessions else None
+
+    @property
+    def task(self):
+        return self.sessions[0].task if self.sessions else None
+
+    async def grant(self, link, initial=()):
+        self.sessions.append(Active(link, self.run, self.factory, initial))
+        self.active.touch()
+        # Enter connected's cleanup block before shutdown can cancel this slot.
+        await asyncio.sleep(0)
+
+    async def retire(self, slots, reason=None):
+        if not slots:
+            return
+        for slot in slots:
+            if not slot.task.done():
+                slot.task.cancel(reason)
+        # Never reuse a slot until its input, ASR and generation have stopped.
+        await asyncio.gather(*(s.task for s in slots), return_exceptions=True)
+        for slot in slots:
+            self.sessions.remove(slot)
+
+    async def promote(self):
+        while self.waiters and len(self.sessions) < self.clients:
+            head = self.waiters.pop(0)
+            await self.grant(head.link, head.initial)
 
     async def update(self, link=None):
+        occupied = bool(self.sessions)
         for peer in self.waiters.copy():
             try:
                 if peer.poll():
@@ -156,24 +183,30 @@ class Admission:
             self.waiters.remove(peer)
             await asyncio.to_thread(peer.link.close)
 
-        if self.task and self.task.done():
-            await self.release()
-        # --check opens a link but never sends pings. It cannot evict an
-        # idle owner. Do not expire any owner when no one else wants the slot.
-        if (self.task and now() - self.last_use >= 120000
-                and any(p.ping is not None and p.ping - p.joined >= 2000 for p in self.waiters)):
-            await self.release("idle timeout")
-
-        if not self.task and self.waiters:
-            head = self.waiters.pop(0)
-            self.grant(head.link, head.initial)
+        await self.retire([s for s in self.sessions if s.task.done()])
+        await self.promote()
+        # --check never sends a heartbeat. Only reclaim for actual FIFO
+        # demand after filling all unoccupied slots, longest idle first.
+        demand = 0
+        for peer in self.waiters:
+            if peer.ping is None or peer.ping - peer.joined < 2000:
+                break
+            demand += 1
+        if demand and all(not s.task.done() for s in self.sessions):
+            cutoff = now() - 120000
+            idle = sorted((s for s in self.sessions if s.last_use <= cutoff),
+                          key=lambda s: s.last_use)
+            await self.retire(idle[:demand], "idle timeout")
+            await self.promote()
         if link:
-            if not self.task:
-                self.grant(link)
+            if len(self.sessions) < self.clients:
+                await self.grant(link)
             elif len(self.waiters) < 4:
                 self.waiters.append(Waiting(link))
             else:
                 await reject(link, "queue full")
+        if occupied and not self.sessions:
+            self.active.unlink(missing_ok=True)
         for peer in self.waiters.copy():
             try:
                 peer.report(self.waiters.index(peer) + 1)
@@ -182,7 +215,8 @@ class Admission:
                 await asyncio.to_thread(peer.link.close)
 
     async def close(self):
-        await self.release()
+        await self.retire(self.sessions.copy())
+        self.active.unlink(missing_ok=True)
         await asyncio.gather(*(asyncio.to_thread(p.link.close) for p in self.waiters))
         self.waiters.clear()
 
@@ -193,6 +227,8 @@ async def serve(a):
     lib = os.getenv("LIVENET") or os.getenv("LIVENET_LIB")
     if not lib:
         raise SystemExit("Set LIVENET to the live/net shared library.")
+    if a.model:
+        check_peer_capacity(a.run / "ears.ready", a.clients)
     net = wire.Net(lib)
     listener = net.listen(a.port)
     if not listener:
@@ -217,10 +253,10 @@ async def serve(a):
                     return Replay(link, record, a.script, a.target_rgb, a.count)
                 mode = "replay"
         readiness = dict(mode=mode, pid=os.getpid(), port=a.port, startup_ms=round(now() - start),
-                         admission="fifo-v2")
+                         admission="fifo-v2", clients=a.clients)
         ready.write_text(json.dumps(readiness), encoding="utf-8")
         print("ready", json.dumps(readiness), flush=True)
-        admission = Admission(a.run, factory)
+        admission = Admission(a.run, factory, a.clients)
         check_at = 0
         try:
             while True:
@@ -228,13 +264,12 @@ async def serve(a):
                 await admission.update(link)
                 if now() >= check_at:
                     check_at = now() + 5000
-                    if admission.task:
+                    if admission.sessions:
                         active.touch()
                     if getattr(factory, "check_health", None):
                         await factory.check_health()
         finally:
             ready.unlink(missing_ok=True)
-            active.unlink(missing_ok=True)
             await admission.close()
 
 

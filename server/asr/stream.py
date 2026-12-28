@@ -11,7 +11,7 @@ def ms():
 
 
 class SileroOnset:
-    """Gate speech onset on consecutive 32 ms windows. One client at a time."""
+    """Gate speech onset on consecutive 32 ms windows. Private to a single slot."""
 
     def __init__(self, probability, reset_states, threshold=.5, frames=3):
         if not 0 < threshold < 1 or not 1 <= frames <= 8:
@@ -173,9 +173,15 @@ class Paraformer:
         self.stride = 960 * frames
 
     def generate(self, pcm, cache, final):
-        result = self.model.generate(input=pcm, cache=cache, is_final=final,
-                                     chunk_size=self.chunk, encoder_chunk_look_back=4,
-                                     decoder_chunk_look_back=1, disable_pbar=True)
+        # FunASR 1.4.30 stores this call's cache in AutoModel.kwargs. It
+        # contains the frontend waveform, encoder, decoder and residual PCM.
+        # Only the originating Stream should retain it, even after an error.
+        try:
+            result = self.model.generate(input=pcm, cache=cache, is_final=final,
+                                         chunk_size=self.chunk, encoder_chunk_look_back=4,
+                                         decoder_chunk_look_back=1, disable_pbar=True)
+        finally:
+            getattr(self.model, "kwargs", {}).pop("cache", None)
         return "".join(item.get("text", "") for item in result or [])
 
     def warm(self):

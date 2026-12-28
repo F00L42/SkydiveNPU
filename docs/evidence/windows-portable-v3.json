@@ -1,0 +1,94 @@
+{
+  "tag": "stage1-910b4-v3",
+  "date": "2026-12-28",
+  "sha256": {
+    "SHA256SUMS": "082101056f6ffdded79b19daef0bf9c7f6dcf5c1e2bb9dcfa360ad2683a57d37",
+    "skydive-b4-v3.tar.gz": "19e1d44f6919795d97074a03bbfa8eb57dc5095a8670d7742dede3249d09d355",
+    "Skydive-Windows-x64-v3.zip": "2be64ff4697d78d8c70462efd6d07d7bb80e44d2b190452a3c70b38ac621c14f",
+    "Yellow_910B4.md": "96705479e759ff1866ef92cb8c95d2bcdca963d04822d68941ccc0514439f3d2"
+  },
+  "deployment": {
+    "target": "4 x 910B4 TP4, q4",
+    "image": "quay.io/ascend/vllm-ascend@sha256:ae75908c842954031d3f13fc15501e8c943e58eeb1d8473a0d8861ec6414bda0",
+    "capacity_default": 4,
+    "waiting": 4,
+    "supported_clients": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "graph_capture_sizes_default": [
+      4,
+      8,
+      12,
+      16
+    ],
+    "protocol": "fifo-v2",
+    "tp4_validation": "mocked Docker and NPU commands"
+  },
+  "windows_regression": {
+    "passed": 535,
+    "skipped": 2,
+    "skips": [
+      "Local SAPI corpus with Silero",
+      "Linux Unix socket test"
+    ]
+  },
+  "windows_portable": {
+    "arch": "x64",
+    "public_zip_entries": 2185,
+    "self_test": "ready",
+    "without_config": "MissingConfig",
+    "existing_910B3_check": "ready",
+    "existing_910B3_capacity": 5
+  },
+  "personal_zip_rehearsal": {
+    "mode": "Windows loopback, temporary SSH credentials, simulated gateway metadata, packaged tunnel pool and QUIC replay. Independent unpack directories. No NPU, microphone, or real desktop.",
+    "distinct_authorizations": 5,
+    "simultaneous_packaged_processes": 4,
+    "correct_single_clicks": 4,
+    "probe_while_empty": 0,
+    "probe_while_full": 3,
+    "probe_after_release": 0
+  },
+  "arm64_regression": {
+    "environment": "Temporary directory inside the existing 910B3 host and container",
+    "passed": 117,
+    "skipped": 4,
+    "skips": [
+      "Windows DLL loopback for 1, 4, and 5 seats",
+      "Local SAPI corpus with Silero"
+    ],
+    "library_load_host": true,
+    "library_load_container": true,
+    "synthetic_provision": true
+  },
+  "guide_checks": {
+    "real_910B3_read_only": {
+      "clients": 5,
+      "asr": "npu:0",
+      "silence_ms": 200,
+      "serial_hits": 5,
+      "parallel_hits": [
+        2,
+        5
+      ]
+    },
+    "mock_clients": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "prior_npu_benchmark": "windows-concurrent.json",
+  "onsite_pending": [
+    "4 x 910B4 TP4 model and ASR startup",
+    "Dedicated restricted SSH account and host access control",
+    "Four Windows PCs, live speech and independent task execution",
+    "Site-specific latency, capacity and stability"
+  ]
+}

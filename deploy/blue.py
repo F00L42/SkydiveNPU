@@ -131,10 +131,16 @@ def connect(name):
     except Exception:
         raise HostKeyError("未找到该入口的受信 SSH 主机公钥，请通过独立可信渠道核实并配置。") from None
     auth = _auth(inventory, target)
-    try:
-        sock = socket.create_connection((host, port), timeout=6)
-    except OSError as exc:
-        raise RuntimeError(f"TCP {type(exc).__name__}, authentication not attempted") from None
+    # A burst of client launches can time out before the SSH handshake.
+    # Only retry TCP establishment, never authentication or a live session.
+    for attempt in range(2):
+        try:
+            sock = socket.create_connection((host, port), timeout=6)
+            break
+        except OSError as exc:
+            if attempt == 0 and isinstance(exc, TimeoutError):
+                continue
+            raise RuntimeError(f"TCP {type(exc).__name__}, authentication not attempted") from None
     try:
         client.connect(host, port=port, username=location["username"], sock=sock, **auth,
                        allow_agent=False, look_for_keys=False, timeout=8, banner_timeout=8, auth_timeout=10)

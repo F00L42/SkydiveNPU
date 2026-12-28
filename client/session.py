@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import escape
 from .desktop import DRAW, ENDINGS, FocusChanged, Hands, Interrupted, Paused, Refused
-from .guard import FEEDBACK, QUIET_MS, InputGuard, Stale
+from .guard import FEEDBACK, MAX_AGE_MS, QUIET_MS, InputGuard, Stale
 from .reference import DLL, ROOT, Reader, delta_frame, wire
 
 
@@ -108,6 +108,8 @@ class Session:
         self.frames, self.acts = {}, {}
         self.units, self.last_view, self.previous = None, None, None
         self.acted = self.n = self.floor = 0
+        self._frame_state = self._clicked = None
+        self._unchanged_from = 0
         self.best_rtt = math.inf
         self.resync = self.kick = self.paused = self.active = False
         self.pending = []
@@ -361,9 +363,21 @@ class Session:
                         if self.paused or a.frame < self.resume_frame:
                             raise FocusChanged()
                         continuing = step[0] == "text" and a.typing_at is not None
+                        age = started - (a.typing_at if continuing else taken)
+                        # A delayed completion can cause a second click if the
+                        # server is asked to retry it. Revalidate only "done"
+                        # against a recent, identical post-click observation.
+                        # Never extend the deadline on an input event.
+                        if (age > MAX_AGE_MS and step[0] == "event" and step[1] == "done"
+                                and self._clicked == (self.task_no, self.acted)
+                                and a.frame >= self._unchanged_from and self._frame_state
+                                and self._frame_state[:2] == self._clicked):
+                            latest_age = started - self.frames[self.n - 1][0]
+                            if 0 <= latest_age <= QUIET_MS:
+                                age = latest_age
                         record = self.guard.before(
                             step, view, self.units, a.frame, self.n - 1, self.last_view,
-                            started - (a.typing_at if continuing else taken),
+                            age,
                             escape.last_input() > self.armed_at, continuing_text=continuing)
                         if isinstance(self.hands, Hands):
                             self.hands.armed_at = self.armed_at
@@ -375,6 +389,7 @@ class Session:
                         real = name not in DRAW | ENDINGS | {"noop", "pause"}
                         if real:
                             self.steps += 1
+                            self._clicked = (self.task_no, n) if name == "click" else None
                         self.ctrl(did=n, got=got, done=done)
                         self.log("step", act=n, frame=a.frame, name=name, real=real, did=True,
                                  age_ms=round(started - taken, 3),
@@ -637,6 +652,12 @@ class Session:
         self.link.send(wire.FRAME, wire.frame(n, taken, base, *view.size, self.acted,
                                              payload, *pointer))
         self.frames[n] = taken, view
+        # delta_frame compares every pixel. Empty updates can confirm the
+        # original image only across uninterrupted, identical observations.
+        state = (self.task_no, self.acted, pointer)
+        if payload or view != self.last_view or state != self._frame_state:
+            self._unchanged_from = n
+        self._frame_state = state
         self.guard.observe(n, frame)
         self.frames.pop(n - 600, None)
         self.previous, self.last_view, self.resync, self.n = frame, view, False, n + 1

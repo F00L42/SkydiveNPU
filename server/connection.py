@@ -4,6 +4,7 @@ import contextlib
 import json
 import math
 import struct
+import uuid
 
 from .frames import Decoder, now, wire
 
@@ -133,7 +134,7 @@ async def receive(s, ears):
 
 
 async def connected(link, run, factory, *, initial=(), activity=None):
-    session_id = f"live{int(now()*1000):x}"
+    session_id = "live" + uuid.uuid4().hex
     with (run / "events.jsonl").open("a", encoding="utf-8", buffering=1) as log:
         def record(kind, **fields):
             # Captures, audio packets, heartbeats and passive status checks
@@ -143,11 +144,15 @@ async def connected(link, run, factory, *, initial=(), activity=None):
             row = dict(session=session_id, at=round(now(), 3), kind=kind, **fields)
             log.write(json.dumps(row) + "\n")
 
-        record("connect", rtt_ms=link.rtt())
         tasks, ears = [], None
         idle = False
         try:
+            record("connect", rtt_ms=link.rtt())
             s = factory(link, record)
+            # FlashCUA builds request and image cache keys from Session.name.
+            # Use the same unique namespace as the redacted event stream.
+            if hasattr(s, "name"):
+                s.name = session_id
             for options in initial:
                 s._control(now(), options)
             ears = Ears(run / "ears.sock", s)

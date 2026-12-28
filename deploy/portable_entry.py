@@ -59,6 +59,12 @@ def main():
     root = Path(sys.executable).resolve().parent
     config = isolate(root)
     args = sys.argv[1:]
+    if "--bench-plan" in args:
+        # This path never falls back to the interactive application.
+        if len(args) != 2 or args[0] != "--bench-plan":
+            return 1
+        from bench.parallel import run_plan
+        return run_plan(Path(args[1]), config)
     test, check = args == ["--self-test"], "--check" in args
     output = root / "runs"
     try:

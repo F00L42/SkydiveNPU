@@ -1,4 +1,5 @@
 """CPU-only integration of the pinned FlashCUA Session with a scripted engine."""
+import argparse
 import asyncio
 import importlib
 import json
@@ -83,6 +84,37 @@ def model(monkeypatch):
     params.SamplingParams = SimpleNamespace
     monkeypatch.setitem(sys.modules, "vllm.sampling_params", params)
     return importlib.import_module("server.model")
+
+
+@pytest.mark.parametrize("override,expected", [([], 4), (["--max-num-seqs", "1"], 1),
+                                               (["--max-num-seqs=5"], 5)])
+def test_direct_launch_defaults_scheduler_to_clients_without_overriding_tuning(
+        model, monkeypatch, tmp_path, capsys, override, expected):
+    from server.live import arguments
+
+    def add_cli_args(parser):
+        parser.add_argument("--model")
+        parser.add_argument("--max-num-seqs", type=int)
+        return parser
+
+    class Parsed(Exception):
+        pass
+
+    def inspect(args):
+        assert args.max_num_seqs == expected and not args.enable_log_requests
+        raise Parsed
+
+    fake = SimpleNamespace(add_cli_args=add_cli_args, from_cli_args=lambda ns: ns)
+    monkeypatch.setitem(sys.modules, "vllm.engine.arg_utils", SimpleNamespace(AsyncEngineArgs=fake))
+    monkeypatch.setitem(sys.modules, "vllm.utils.argparse_utils",
+                        SimpleNamespace(FlexibleArgumentParser=argparse.ArgumentParser))
+    monkeypatch.setitem(sys.modules, "vllm.entrypoints.launchers.api_server.entry",
+                        SimpleNamespace(build_async_engine_client_from_engine_args=inspect))
+    monkeypatch.delenv("CLIENTS", raising=False)
+    a = arguments(["--run", str(tmp_path), "--model", "q4", "--", *override])
+    with pytest.raises(Parsed):
+        asyncio.run(model.load(a).__aenter__())
+    assert ("will queue" in capsys.readouterr().out) == (expected < a.clients)
 
 
 class Link:
@@ -205,13 +237,101 @@ def test_warm(model, tmp_path, custom):
 
 
 @pytest.mark.parametrize("bad", ["click!750,500»", "noop!»"])
-def test_visual_warmup_rejects_misgrounded_or_nonclick_history(model, tmp_path, bad):
+@pytest.mark.parametrize("clients", [1, 5])
+def test_visual_warmup_rejects_misgrounded_or_nonclick_history(model, tmp_path, bad, clients):
     engine = Engine()
     engine.outputs = [["click!250,500»"], ["click!750,500»"]] * 2 + [[bad]]
-    assert not asyncio.run(model.warm(engine, tmp_path))
+    assert not asyncio.run(model.warm(engine, tmp_path, clients))
     assert len(engine.closed) == 5
     record = json.loads((tmp_path / "probes.jsonl").read_text().splitlines()[-1])
     assert record["kind"] == "history_probe" and record["passed"] is False
+
+
+@pytest.mark.parametrize("clients", [2, 3, 4, 5])
+def test_parallel_warmup_overlaps_and_isolates_desktop_histories(model, tmp_path, clients, monkeypatch):
+    monkeypatch.setattr(model.time, "time_ns", lambda: 123456)
+    class Observed(Engine):
+        def __init__(self):
+            super().__init__()
+            self.overlap = []
+            self.active = 0
+
+        async def generate(self, p, sp, request_id):
+            self.active += 1
+            self.overlap.append(self.active)
+            # Read the synthetic current image, not the request order.
+            image = p["multi_modal_data"]["image"][-1]
+            right = image.getpixel((3 * image.width // 4, image.height // 2)) == (255, 0, 0)
+            self.outputs.append(["click!750,500»" if right else "click!250,500»"])
+            stream = super().generate(p, sp, request_id)
+            try:
+                async for out in stream:
+                    yield out
+            finally:
+                await stream.aclose()
+                self.active -= 1
+
+    engine = Observed()
+    assert asyncio.run(model.warm(engine, tmp_path, clients))
+    assert engine.overlap == [1] * 5 + [1, 2] + list(range(1, clients + 1))
+    assert not engine.active and len(set(engine.closed)) == 7 + clients
+    frames = [p["multi_modal_uuids"]["image"] for p in engine.inputs[5:]]
+    assert len({ids[-1] for ids in frames}) == clients + 2
+    for i in range(2):
+        assert frames[i + 2][0] == frames[i][0] + "-s"
+    assert all(len(ids) == 1 for ids in frames[4:])
+    prefixes = [p["prompt_token_ids"] for p in engine.inputs]
+    head = prefixes[5][:prefixes[5].index(hash("<|image_pad|>"))]
+    assert prefixes[3][:len(head)] != head
+    assert all(ids[:len(head)] == head for ids in prefixes[5:])
+    rows = [json.loads(line) for line in (tmp_path / "probes.jsonl").read_text().splitlines()]
+    assert [r["kind"] for r in rows if r["kind"] in ("probe", "history_probe")] == (
+        ["probe"] * 4 + ["history_probe"])
+    assert [r["images"] for r in rows if r["kind"] == "request"] == [1, 1, 1, 1, 2]
+    probes = [r for r in rows if r["kind"] == "parallel_probe"]
+    assert all(r["passed"] for r in probes) and len(probes) == clients + 2
+    assert [r["right"] for r in probes[:4]] == [False, True, True, False]
+    assert [r["slot"] for r in probes if r["history"]] == [1, 2]
+    requests = [r for r in rows if r["kind"] == "parallel_request"]
+    assert {(r["wave"], r["slot"], r["images"]) for r in requests} == {
+        (r["wave"], r["slot"], 1 + int(r["history"])) for r in probes}
+    summaries = [r for r in rows if r["kind"] == "parallel_warmup"]
+    assert [(r["batch"], r["hits"]) for r in summaries] == [(2, 2), (clients, clients)]
+
+
+def test_parallel_probe_misses_are_visible_without_overriding_serial_checks(model, tmp_path):
+    engine = Engine()
+    left, right = ["click!250,500»"], ["click!750,500»"]
+    engine.outputs = [left, right] * 2 + [left, ["noop!»"], right, right, left]
+    assert asyncio.run(model.warm(engine, tmp_path, 2))
+    rows = [json.loads(line) for line in (tmp_path / "probes.jsonl").read_text().splitlines()]
+    assert [r["hits"] for r in rows if r["kind"] == "parallel_warmup"] == [1, 2]
+    failed, = [r for r in rows if r.get("passed") is False]
+    assert (failed["kind"], failed["wave"], failed["slot"]) == ("parallel_probe", 1, 1)
+
+
+def test_parallel_runtime_failure_aborts_and_closes_other_stream(model, tmp_path):
+    class Failing(Engine):
+        async def generate(self, p, sp, request_id):
+            if len(self.inputs) <= 5:
+                async for out in super().generate(p, sp, request_id):
+                    yield out
+            elif len(self.inputs) == 6:
+                try:
+                    await asyncio.Future()
+                finally:
+                    self.cancelled = True
+            else:
+                raise RuntimeError("engine failed")
+
+    async def go():
+        engine = Failing()
+        engine.outputs = [["click!250,500»"], ["click!750,500»"]] * 2 + [["click!250,500»"]]
+        with pytest.raises(RuntimeError, match="engine failed"):
+            await model.warm(engine, tmp_path, 5)
+        assert engine.cancelled and len(engine.inputs) == 7
+
+    asyncio.run(go())
 
 
 def test_repeated_turns_and_idle_prefill_bound_images(model, tmp_path):
@@ -603,6 +723,23 @@ def test_focus_advice_stays_with_its_task(model, tmp_path, key, boundary):
             s._say(now(), 2, "新指令")
         else:
             s.heard(dict(sentence="新语音", last=1, end=2))
+        assert not s._focus_hint(s.latest)
+
+    asyncio.run(go())
+
+
+def test_click_hint_requires_receipt_changed_view_and_same_instruction(model, tmp_path):
+    async def go():
+        s, _ = await after_input(model, tmp_path, "click!20,10")
+        s.frame(pic(1, view=2))
+        assert not s._focus_hint(s.latest)
+        s._control(now(), dict(did=1, done=2))
+        assert not s._focus_hint(s.latest)
+        s.frame(pic(2, view=s.source_view))
+        assert not s._focus_hint(s.latest)
+        s.frame(pic(3, view=3))
+        assert "已单击一次" in s._focus_hint(s.latest)
+        s.heard(dict(sentence="新指令", last=3, end=4))
         assert not s._focus_hint(s.latest)
 
     asyncio.run(go())

@@ -56,6 +56,17 @@ def test_interactive_invocation_cannot_print_credentials(tmp_path, monkeypatch, 
     send.assert_not_called()
 
 
+@pytest.mark.parametrize("clients", [None, 1, 2, 3, 4, 5])
+def test_fifo_capacity_survives_gateway_without_inventing_legacy_value(tmp_path, clients):
+    status = _setup(tmp_path, "q4", "qwen4", 19970)
+    status["admission"] = "fifo-v2"
+    if clients is not None:
+        status["clients"] = clients
+    (tmp_path / "runs/q4/ready").write_text(json.dumps(status), encoding="ascii")
+    key, actual = tunnel._receive_gateway(BytesIO(_helper(tmp_path, "auto")).read, "q4")
+    assert key == "test-only-token" and actual == status
+
+
 @pytest.mark.parametrize("active,override,targets,request_name,profile,mode,port", [
     (None, "", False, "auto", "q4", "qwen4", 19970),
     ("graph", "", False, "auto", "graph", "qwen4", 19972),
@@ -107,6 +118,8 @@ def test_invalid_local_override_never_connects(monkeypatch, bad):
     ("runs/q4/ready", b'{"mode":"qwen4","port":19972}'),
     ("runs/q4/ready", b'{"mode":"replay","port":19970}'),
     ("runs/q4/ready", b'{"mode":"qwen4","port":19970.0}'),
+    ("runs/q4/ready", b'{"mode":"qwen4","port":19970,"clients":true}'),
+    ("runs/q4/ready", b'{"mode":"qwen4","port":19970,"clients":6}'),
     ("runs/q4/ready", b"not JSON"),
     ("runs/q4/ready", None),
     ("live.key", b""),

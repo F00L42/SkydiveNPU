@@ -1,12 +1,17 @@
 # Skydive NPU · Windows 操作面板
 
-## v2 便携版
+## v3 便携版
 
-从管理员处领取个人 ZIP，完整解压到本人可写目录。收起所有显示器上的敏感内容，双击 `Skydive\Skydive.exe`。自动连 SSH，轮到自己后自动共享桌面并开麦。看到「录音中」再说话。按实体 Esc 暂停，点麦克风继续，点「断开」交给下一位。无需安装开发环境。
+1. 从管理员处领取本人的 ZIP，完整解压到本人可写的新目录。保留 `runtime` 和 `.local` 文件夹。Windows x64 电脑需要能访问指定的 SSH 入口，无需安装 Python、Git 或 OpenSSH。
+2. 先收起所有显示器上的敏感内容，允许桌面应用使用默认麦克风。双击 `Skydive\Skydive.exe`，连接成功后自动共享完整桌面并开麦。看到悬浮条显示「录音中」再说指令。
+3. 按实体 **Esc** 暂停并打开面板。点麦克风继续，点键盘图标可发文字，使用结束后点「断开」释放席位。
 
-- **轮流体验**　1 人操作，最多 4 人按到达顺序等待。等待时不采集桌面或麦克风，Esc 取消排队。轮到自己时语音模式会自动开始。排队前准备的文字需确认目标窗口后重新发送。有人等候且当前会话约 120 秒没有指令、识别结果或动作回执时自动交接。
+按[四卡部署指南](../docs/Yellow_910B4.md)启用四席后，四名同事可在各自电脑上同时操作。每台电脑只开一个普通实例，同一 Windows 桌面上的多个实例会共享鼠标、键盘、麦克风和全局 Esc。多进程验收使用[独立模拟桌面](../docs/Concurrent.md)。
+
+- **等待与交接**　四席全满时，第五人开始排队，最多 4 人按到达顺序等待。排队时不采集桌面或麦克风，按 Esc 取消。轮到自己时语音模式会自动开始。排队前准备的文字需确认目标窗口后重新发送。有人持续等候时，服务会按需让出空闲最久且约 120 秒没有指令、识别结果或动作回执的席位。
 - **仅待命**　在 exe 所在目录运行 `.\Skydive.exe --standby`，先预连 SSH 并显示主面板，待开麦或发送文字再开始使用。
-- **故障排查**　见[便携版自测](../deploy/PORTABLE.md)。`--self-test` 离线加载依赖，`--check` 检查 SSH 和服务，遇忙返回 3，不抢占。公共基础包没有登录凭据。便携版固定读取 exe 所在目录的 `.local/ssh.json`。个人包另含专用私钥，请勿转发或上传。管理员按[四卡部署指南](../docs/Yellow_910B4.md)分发。
+- **故障排查**　见[便携版自测](../deploy/PORTABLE.md)。`--self-test` 离线加载依赖，`--check` 检查 SSH 和服务握手，满席时返回 3，不抢占。客户端只从 exe 所在目录的 `.local/ssh.json` 读取站点清单。
+- **个人包管理**　[stage1-910b4-v3](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) 的公共基础包没有登录凭据。管理员按[SSH 配置](../deploy/SSH.md)生成个人包。个人 ZIP 和解压目录含未加密的个人登录私钥，请勿转发、上传或与同事共用。
 
 ## 源码构建
 
@@ -25,12 +30,12 @@
 
 **仅待命**　运行 `.\Skydive.ps1 --gui --standby` 打开主面板并预连 SSH。此时不采集桌面或麦克风，首次开麦或发送文字时开始共享桌面。
 
-站点由 [SSH 清单](../deploy/SSH.md) 或 `--server` 指定，启动前请核对配置。下面以 `910b3` 为例，先检查服务，再启动语音模式。v2 服务空闲时 `--check` 完成一次短连接，正在使用时返回 `Service busy` 和退出码 3。
+站点由 [SSH 清单](../deploy/SSH.md) 或 `--server` 指定，启动前请核对配置。下面以 `yellow` 为例，先检查服务，再启动语音模式。有空席时 `--check` 完成一次短连接，满席或队满时返回 `Service busy` 和退出码 3。
 
 ~~~powershell
 if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }
-.\.venv\Scripts\python.exe -m deploy.windows --server 910b3 --check
-.\.venv\Scripts\python.exe -m deploy.windows --server 910b3 --gui
+.\.venv\Scripts\python.exe -m deploy.windows --server yellow --check
+.\.venv\Scripts\python.exe -m deploy.windows --server yellow --gui
 ~~~
 
 ## 操作与进度
@@ -52,11 +57,11 @@ if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { 
 
 ## 命令行
 
-可直接在终端下达一次指令，进程在任务结束、超时或急停后退出。以下两条命令分别演示蓝区入口和独立的可信内网端点，按实际环境选择其中一条。内网模式要求启动进程已有非空 `LIVE_KEY`，没有密钥时使用 GUI 的密钥输入框。原版 TCP 会合明文传送密钥，QUIC 客户端不校验服务端证书。请在可信内网或认证加密通道中使用。
+可直接在终端下达一次指令，进程在任务结束、超时或急停后退出。以下两条命令分别演示 SSH 入口和独立的可信内网端点，按实际环境选择其中一条。内网模式要求启动进程已有非空 `LIVE_KEY`，没有密钥时使用 GUI 的密钥输入框。原版 TCP 会合明文传送密钥，QUIC 客户端不校验服务端证书。请在可信内网或认证加密通道中使用。
 
 ~~~powershell
 if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }
-.\.venv\Scripts\python.exe -m deploy.windows --server 910b3 --task "打开记事本并输入你好，世界"
+.\.venv\Scripts\python.exe -m deploy.windows --server yellow --task "打开记事本并输入你好，世界"
 ~~~
 
 ~~~powershell
@@ -72,16 +77,18 @@ if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { 
 
 ~~~powershell
 if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }
-.\.venv\Scripts\python.exe -m bench.panel --server 910b3 --wait-standby
+.\.venv\Scripts\python.exe -m bench.panel --server yellow --wait-standby
 ~~~
 
-以下本机回归会新建一个专用窗口，启动本地 FlashCUA 回放服务，发送 30 次真实点击并输入中文。请暂时不要移动鼠标或切换窗口。Esc 可随时退出。蓝区回放需要单独启动 targets 服务。
+以下本机回归会新建一个专用窗口，启动本地 FlashCUA 回放服务，发送 30 次真实点击并输入中文。请暂时不要移动鼠标或切换窗口。Esc 可随时退出。
 
 ~~~powershell
 if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }
 .\.venv\Scripts\python.exe -m pytest -q tests/test_client.py tests/test_client_windows_tasks.py
 .\.venv\Scripts\python.exe -m bench.trial
 ~~~
+
+以下远端回放示例用另行授权的测试站点 `910b3`，需预先启动 `targets` 服务。个人包的受限授权固定到 `q4`，不能用于切换回放服务。
 
 ~~~powershell
 if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }

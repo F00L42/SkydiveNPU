@@ -2,33 +2,71 @@
 
 在已授权的 910 单机容器内使用，工作目录为项目根目录。主进程仅加载一个 vLLM 引擎。ASR 使用同一容器中的独立进程，共享 `--run` 目录和已分配的设备。原版 TCP 会合会明文传密钥，且 QUIC 客户端不校验服务证书。只在可信内网或已有认证加密网络中运行，使用独立的非空 `LIVE_KEY`，禁止把它拼入命令行、提交或记录。
 
-## v2 多人轮流使用
+## v3 多台桌面同时操作
 
-一套服务运行 1 个桌面会话，最多 4 个连接等待，按到达顺序交接。引擎保持 `--max-num-seqs 1`。不支持多台桌面同时推理和执行。v2 就绪文件带 `admission: fifo-v2`，便携客户端要求服务和 SSH 网关都支持该标记。服务内直接加载 vLLM 引擎，无需额外 HTTP 端点。部署使用[四卡手册](../docs/Yellow_910B4.md)的固定镜像，无需自行修改 vLLM-Ascend。
+一套服务默认运行 4 个桌面会话，最多另有 4 个连接按到达顺序等待。v3 保留 `admission: fifo-v2` 表示排队协议，实际并发数看两份就绪文件的 `clients` 字段。服务直接加载 vLLM 引擎，无需另建 HTTP 端点。请使用[四卡手册](../docs/Yellow_910B4.md)固定的原版 vLLM-Ascend 镜像。旧版 [v2](https://github.com/F00L42/SkydiveNPU/tree/stage1-910b4-v2) 仍按单人轮流使用。
 
 - 等待期间只处理握手配置和心跳，客户端不采集画面和音频，不为排队者创建推理会话、图像解码器或 ASR 流。客户端 Esc 可退出排队。队满拒绝新连接，`--check` 遇忙立即返回 3。
 - 当前使用者断开后，服务先结束输入、推理和语音流，再接入队首。有人持续等待时，当前会话若约 120 秒没有 `say`、`heard` 或 `did` 事件，会让出服务。心跳、桌面帧、静音音频不刷新计时。没有排队者时不按此规则回收。
 - 个人包的 SSH 登录授权可独立撤销。客户端进程可通过网关获取服务共享密钥，分发范围仅限受信人员。部署账号和接入账号分开，网关权限见 [SSH 配置](../deploy/SSH.md)。
 
-### 多台桌面同时操作还需要哪些改动
+[启动脚本](../deploy/service.sh) 接受 `CLIENTS=1..5`，默认 4。它同时设置 `server.live --clients`、`server.asr --clients` 及 vLLM 的 `--max-num-seqs`。例如 `CLIENTS=2` 允许两人同时操作各自的电脑，另外最多 4 人按到达顺序等待。有空位时先接入队首。需求仍未满足时，按空闲时间从长到短回收满足 120 秒条件的会话，只释放所需数量。`--check` 遇满返回 3，不触发回收。
 
-v2 的连接已各自持有传输链路。[推理层](model.py)的会话历史、画面和请求 ID 也可以按连接隔离。并发的限制在另外三处。
+### 切换并发数
 
-| 位置 | v2 的行为 | 双人并发验证要做的工作 |
-| --- | --- | --- |
-| [接入](live.py) | 一个活动会话，其余排队 | 同时管理两套会话生命周期，保留超额排队。关闭、超时和取消只影响该连接 |
-| [语音](asr/__main__.py) | 一次处理一条流，VAD 有状态 | 按流隔离 VAD、转写缓存和结束信号，验证交错语音和一方中断 |
-| [推理启动](../deploy/service.sh) | 调度上限为 1，默认 MTP 预测 3 个 token，单请求解码图大小为 4 | 先用 2 条序列和 eager 验证，再评估 MTP 图、显存、KV 缓存和排队时间 |
+在已部署 v3 的宿主机上操作。**【按现场替换】** 下例为 910B4 四卡、四人并发。910B3 双卡容器改成 `TP=2`。每个新终端都要重设 `PROFILE`、`TP` 和 `CLIENTS`。变更容量需要重启模型和 ASR 两个进程。
 
-建议分别用两台电脑执行不同的点击、文字及语音任务，核对动作回到各自的屏幕。中途只让一方按 Esc，检查另一方能否继续。记录任务成功率、P95 首动作时间、显存和超时，再决定能否扩至 4–5 人。以上属于后续验证计划。
-
-## 启动与排障
-
-已部署目录使用 [deploy/service.sh](../deploy/service.sh) 管理进程。下列命令针对黄区 910B4，在宿主机执行。每个新终端均需 `export PROFILE=q4 TP=4`，蓝区双卡改为 `TP=2`。首次安装、等待时限和激活检查见[部署手册](../docs/Yellow_910B4.md)。先启动 ASR 并检查 `ears.ready` 中的实际设备与峰值分配，再加载桌面决策模型。实际设备分配和服务参数以部署脚本及每次运行记录为准。切换镜像或调整 TP 前先检查 `npu-smi info` 与可用主存。
+1. 让所有人断开或取消排队，核对容器及运行状态。按下节的停止步骤依次停模型和 ASR，确认进程、`runs/model.lock`、`runs/asr.lock`、设备占用均已释放。保留已准备好的容器和权重。
 
 ```bash
 cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
+export PROFILE=q4 TP=4 CLIENTS=4
+bash deploy/service.sh status
+```
+
+2. 先启动 ASR。等 `runs/q4/ears.ready` 出现后再检查 `clients` 与设定值相同、设备为 `npu:0` 且 `ears.sock` 已建立。`warm_ms` 和 `peak_bytes` 是启动预热记录。
+
+```bash
+bash deploy/service.sh asr
+# 等待语音预热完成再检查
+cat runs/q4/ears.ready
+test -S runs/q4/ears.sock && echo "ears socket OK"
+```
+
+3. ASR 就绪后启动 Qwen4。`q4` 默认启用 3 个 MTP 预测 token，每条序列加上 1 个锚点 token。四路时 `FULL_DECODE_ONLY` 的捕获大小为 `[4,8,12,16]`。如需 eager 对照，将启动命令改为 `MTP=0 PREFILL_GRAPH=0 bash deploy/service.sh model`。
+
+```bash
+bash deploy/service.sh model
+```
+
+4. 模型预热后，按[四卡手册第 5 步](../docs/Yellow_910B4.md)核对本轮默认双图配置下的 5 项视觉探针、两个就绪文件的 PID 与进程。核对时保留本机实际的 `TP` 和 `CLIENTS`。`ready` 和 `ears.ready` 的 `clients` 都要和当前终端一致，否则 `activate` 会拒绝激活。重启后按手册第 6 步复核 SSH 账号对新就绪文件的读取权限。
+
+```bash
+bash deploy/service.sh status
+tail -n 20 runs/q4/probes.jsonl
+grep '"parallel_warmup"' runs/q4/probes.jsonl | tail -n 2
+# 仅在确认本次预热通过后激活
+bash deploy/service.sh activate
+```
+
+多人模式在原有 5 个视觉检查通过后，再执行 2 路和 `CLIENTS` 路并行预热。第二批中前两路携带各自上一轮的历史，另外的连接处理新画面。核对本次 `parallel_warmup` 的 `batch`、`hits` 和 `elapsed_ms`。运行异常阻止启动，额外探针的坐标命中数单独报告，未全中时需复核。单人模式跳过额外预热。
+
+切回轮流使用时，停两个进程，改为 `export CLIENTS=1` 后重复上述预热和检查。调整容量后还需测量实际工作负载下的 HBM、KV 缓存余量和首动作时延。参见[并发验收](../docs/Concurrent.md)。
+
+### 语音与会话隔离
+
+- [接入管理](live.py)为每个活动连接创建独立任务。[会话](connection.py)各自维护图像解码、指令历史、输入回执和 ASR 连接。服务端生成会话 UUID，用于区分事件、推理请求 ID 和图像缓存标识。断开、取消及空闲释放只清理对应会话，清理完成后再分配名额。
+- [语音进程](asr/__main__.py)在同一 `ears.sock` 接受多条流。启动时加载并预热一份 NPU Paraformer。启用 Silero 时，每个并发名额各预载一份 CPU 检测器。可读连接轮流处理，每次至多 20 ms 音频。模型调用在预热所在的线程串行执行，仍按 480 或 600 ms 分块识别，默认 200 ms 静音断句。
+- 每条[音频流](asr/stream.py)单独保存 PCM、起声判断、特征提取、编解码缓存、部分转写和回调。收到 `CTRL.stop` 时关闭该连接的语音流并丢弃未完成语句，下一包音频建立新流。其他人的识别继续。等待者没有音频流。
+- 所有人共享 vLLM 引擎、前缀缓存、算力、设备内存和服务密钥。这个模式适用于受信同事，不提供独立租户的安全或性能保障。现场用不同电脑同时说不同指令、交叉输入、单边按 Esc 和断开重连，确认文字、动作和日志分别回到正确客户端。再用额外一台电脑验证满载排队和交接。
+
+## 启动与排障
+
+已部署目录使用 [deploy/service.sh](../deploy/service.sh) 管理进程。下列命令针对黄区 910B4，在宿主机执行。每个新终端均需 `export PROFILE=q4 TP=4 CLIENTS=4`，蓝区双卡改为 `TP=2`。首次安装、等待时限和激活检查见[部署手册](../docs/Yellow_910B4.md)。先启动 ASR 并检查 `ears.ready` 中的实际设备与峰值分配，再加载桌面决策模型。实际设备分配和服务参数以部署脚本及每次运行记录为准。切换镜像或调整 TP 前先检查 `npu-smi info` 与可用主存。
+
+```bash
+cd /opt/skydive-stage1
+export PROFILE=q4 TP=4 CLIENTS=4
 bash deploy/service.sh status
 # 确认未运行后启动
 bash deploy/service.sh asr

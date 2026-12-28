@@ -1,23 +1,23 @@
-# SkydiveNPU v2 · 黄区 4 卡 910B4 部署与 Windows 分发
+# SkydiveNPU v3 · 黄区 4 卡 910B4 部署与 Windows 分发
 
-[下载 v2](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v2) · [固定源码](https://github.com/F00L42/SkydiveNPU/tree/stage1-910b4-v2) · [日常速查](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/docs/Yellow_Quick.md) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/deploy/SSH.md)
+[下载 v3](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [固定源码](https://github.com/F00L42/SkydiveNPU/tree/stage1-910b4-v3) · [日常速查](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/Yellow_Quick.md) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/SSH.md)
 
-一台服务器可供 **5 台 Windows 客户端轮流操作**。1 台使用，最多 4 台按到达顺序等待。每次只执行一个人的桌面任务。等候时不采集桌面和麦克风，轮到后自动开始。用完请按实体 Esc，再点「断开」，下一位自动接入。
+**部署目标**　一套服务、一份 Qwen4、一份 Paraformer。黄区配置为 `PROFILE=q4 TP=4 CLIENTS=4`，**4 人同时操作各自的 Windows 桌面，另有 4 个等待位**。第 5 人按顺序等待，轮到自己后自动接入。可将活动人数设为 1–5。`TP` 是模型使用的卡数，`CLIENTS` 是可同时使用的桌面数，两者独立。
 
 | 你要做什么 | 从哪里开始 |
 | --- | --- |
 | 首次部署 | 依次完成第 1–6 步。离线缺镜像、模型或语音依赖时，在第 2 步后执行附录 A |
-| 已部署 v1 | 先按第 2 步取得 v2，按第 8 步原地升级并重发客户端 |
-| 已部署 v2 | 日常重启看第 7 步。发给新同事只需第 6 步 |
-| 已收到管理员单独发来的个人 ZIP | 收起所有屏幕上的敏感内容，完整解压到本人可写目录，双击 `Skydive\Skydive.exe`，看到「录音中」再说话。无需安装 Python、Git 或昇腾软件 |
+| 已部署 v1 或 v2 | 第 2 步取得 v3，第 8 步备份并更新，按第 5、6 步重启和验收 |
+| 已部署 v3 | 重启、改并发或临时回退看第 7 步。新同事只需第 6 步 |
+| 收到管理员的个人 ZIP | 收起所有屏幕上的敏感内容，完整解压到本人可写目录，双击 `Skydive\Skydive.exe`，看到「录音中」再说话。无需安装 Python、Git 或昇腾软件 |
 
-**连接方式**　Windows 只连 SSH。宿主机网关将 FlashCUA 会合和数据流转给本机 `q4`。容器内 `server.live` 直接加载 vLLM 引擎与 Qwen4 权重，`server.asr` 通过 `runs/q4/ears.sock` 提供流式中文识别，与模型共用逻辑卡 0。无需另起 OpenAI HTTP 服务或配置模型 API 地址。v2 使用下文指定的 vLLM-Ascend 镜像，没有另打 vLLM-Ascend 源码补丁。
+**连接方式**　Windows 仅需访问 SSH。宿主机上的 `deploy/tunnel.py --gateway q4` 将 FlashCUA 会合和数据流转给本机服务。容器内 `server.live` 直接用 vLLM 引擎加载 Qwen4，独立的 `server.asr` 通过 `runs/q4/ears.sock` 提供流式中文识别。无需另起 OpenAI HTTP 服务或配置模型 API 地址。使用下文指定的镜像，未另打 vLLM-Ascend 源码补丁。
 
-**v2 实测**　[便携版交接记录](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/docs/evidence/windows-portable-v2.json)来自同一台 Windows 电脑的 5 个独立 EXE 进程和 910B3 双卡 TP2。服务通过 5 项视觉探针，专用测试窗口 3 个目标均首击命中，中文输入正确。等待端没有提前传帧或执行旧指令。队中第 2 位取消，其余 3 位在原会话空闲 120.6 秒后依次接入。另测两进程麦克风交接，B3 分别建立 ASR 连接。历史记录见[双卡图文实测](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/docs/Stage1_Result.md)和[跨窗口实测](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/docs/Stage1_Focus_Result.md)。
+**验证范围**　[并发实测](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/Concurrent.md)和[逐轮记录](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/evidence/windows-concurrent.json)来自 **910B3 双卡 TP2、容量 5** 的实例。同一台 Windows 上的发布前验收包以独立进程分别模拟 1、2、4、5 路桌面和合成语音，最终文字 60/60、语音 60/60。五路语音中两次首击超过 9 秒。另有一个真实测试窗口与四路模拟客户端同时运行，验证了三目标点击和中文输入。**黄区 910B4 TP4 尚未上机验证。** 四卡容量、四台独立电脑的并发操作、真人语音及现场 SSH 受限授权均需按本文复验。
 
-**黄区 910B4 TP4 尚未上机验证。** 现场需核验四卡加载、5 项视觉探针、SSH 受限授权、不同电脑间的轮流使用和真人语音。双卡结果不能推算四卡吞吐或多人同时操作的延迟。
+正式包经过 Windows 本机回放验证。使用五套临时个人授权，四个独立进程同时完成操作，第五个检查满席返回 `busy`，释放后返回 `ready`。另在 910B3 容器的独立临时目录验证了 ARM64 库和服务端离线用例。[v3 验证清单](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/evidence/windows-portable-v3.json)列明各测试的环境与边界。
 
-**终端 A** 是黄区 Linux 宿主机 Bash，使用获准管理容器、专用账号和目录的管理员身份。**终端 B** 是可达该机 SSH 入口的 Windows x64 工作站。命令块按顺序执行，任一步出错先处理再继续。下文用 **【按现场替换】** 标明需核验的入口、卡号、目录与账号。两端统一使用 `stage1-910b4-v2`。
+**终端 A** 是黄区 Linux 宿主机 Bash，使用获准管理容器、专用账号和目录的管理员身份。**终端 B** 是可达该机 SSH 入口的 Windows x64 工作站。命令块按顺序执行，任一步出错先处理再继续。下文用 **【按现场替换】** 标明需核验的入口、卡号、目录与账号。两端统一使用 `stage1-910b4-v3`。
 
 ## 1. 核对四张卡、分区和通信入口
 
@@ -45,13 +45,13 @@ ss -lntup | grep -w 19970 || true
 | 宿主机目录 | `/opt/skydive-stage1`，映射到 `/app` | Windows 网关也用这个固定入口。若 /opt 不够，在数据分区建独立目录并挂载到该路径。不要只改一端 |
 | 磁盘与内存 | 两份权重约 44.4 GiB，另留镜像、解包副本、编译缓存空间。共享内存上限 48 GiB | 同时核对 Docker 数据分区和 /opt。Engram 卸载到主存，确认 MemAvailable 及容器内存限制。HBM 以每卡实际容量为准 |
 | 容器与服务 | `skydive-b4`，主机网络，TCP 19970 和动态 UDP | 端口占用先查归属。若改端口，必须同步改服务脚本和两端 `deploy/tunnel.py` 的 q4 端口，重新打包。与双卡实例不能共用目录和端口 |
-| 驱动挂载 | `/usr/local/Ascend/driver`、`/usr/local/dcmi`、`/usr/local/bin/npu-smi`、`/etc/ascend_install.info` | 核对 [bootstrap.sh](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/deploy/bootstrap.sh) 的设备和挂载。位置不同时改宿主机一侧，再重新打包 |
+| 驱动挂载 | `/usr/local/Ascend/driver`、`/usr/local/dcmi`、`/usr/local/bin/npu-smi`、`/etc/ascend_install.info` | 核对 [bootstrap.sh](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/bootstrap.sh) 的设备和挂载。位置不同时改宿主机一侧，再重新打包 |
 
 Windows 只需已授权、已核验主机公钥的 SSH 入口。原版 FlashCUA 的 TCP 会合会传递会话密钥，Linux 监听器可能绑定所有网卡。**先在网络侧限制服务入口，禁止向不可信网络开放 19970 和动态 UDP。** 使用本仓的 SSH 网关承载 TCP 会合与 UDP 数据报。单条 `ssh -L` 无法完成整条链路。
 
-## 2. 获取 v2 成品，核对 SHA256
+## 2. 获取 v3 成品，核对 SHA256
 
-**联网备料机 · Bash。** 在获准的联网环境建一个新的空目录。以下使用 [Release 资产](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v2)，源码自动归档中没有编译好的运行库。
+**联网备料机 · Bash。** 在获准的联网环境建一个新的空目录。以下使用 [Release 资产](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3)，源码自动归档中没有编译好的运行库。
 
 ```bash
 (
@@ -60,35 +60,38 @@ Windows 只需已授权、已核验主机公钥的 SSH 入口。原版 FlashCUA 
   mkdir -p /data/incoming/skydive
   cd /data/incoming/skydive
   test -z "$(ls -A)"
-  for name in skydive-b4-v2.tar.gz Skydive-Windows-x64-v2.zip SHA256SUMS; do
-    curl -fL --retry 3 -o "$name" "https://github.com/F00L42/SkydiveNPU/releases/download/stage1-910b4-v2/$name"
+  for name in skydive-b4-v3.tar.gz Skydive-Windows-x64-v3.zip Yellow_910B4.md SHA256SUMS; do
+    curl -fL --retry 3 -o "$name" "https://github.com/F00L42/SkydiveNPU/releases/download/stage1-910b4-v3/$name"
   done
-  for name in skydive-b4-v2.tar.gz Skydive-Windows-x64-v2.zip; do
-    awk -v n="$name" '$2==n || $2=="*"n' SHA256SUMS | sha256sum -c -
-  done
+  sha256sum -c SHA256SUMS
 )
 ```
 
-两个包都应显示 `OK`。`skydive-b4-v2.tar.gz` 含服务代码、ARM64 动态库、部署工具及权重清单。`Skydive-Windows-x64-v2.zip` 是**无凭据基础包**，供管理员生成个人包，不能直接连现场服务。镜像、权重和语音依赖需另备。按现场流程核对来源并传递这三个文件。已有 v1 且依赖一致可直接去第 8 步。
+两个包和离线手册都应显示 `OK`。通过可信发布记录复核以下 SHA256。
+
+| 文件 | SHA256 |
+| --- | --- |
+| `skydive-b4-v3.tar.gz` | `19e1d44f6919795d97074a03bbfa8eb57dc5095a8670d7742dede3249d09d355` |
+| `Skydive-Windows-x64-v3.zip` | `2be64ff4697d78d8c70462efd6d07d7bb80e44d2b190452a3c70b38ac621c14f` |
+
+`skydive-b4-v3.tar.gz` 含服务代码、ARM64 动态库、部署工具及权重清单。`Skydive-Windows-x64-v3.zip` 是**无凭据基础包**，供管理员生成个人包，不能直接连现场服务。`Yellow_910B4.md` 是同版离线手册。镜像、权重和语音依赖需另备。按现场流程核对来源并传递这四个文件。已有 v1 或 v2 且依赖一致，可直接去第 8 步。
 
 ## 3. 把镜像、权重和语音依赖导入黄区
 
 **终端 A · 宿主机。** 默认按离线环境写。若缺任一物料，先按文末附录在获准的联网环境备料。
 
-**【按现场替换】** 以下用 `/data/incoming/skydive` 作为已核验的交付落点。放入第 2 步的三个文件、标记为 `skydive-ascend:b4-v2` 的镜像归档、镜像 ID 文件、两个同名模型目录和 `asr-wheels/`。按现场核准的清单核验文件来源。两个交付包和所有离线物料校验通过后再导入。
+**【按现场替换】** 以下用 `/data/incoming/skydive` 作为已核验的交付落点。放入第 2 步的四个文件、附录 A 生成的 `assets.sha256`、标记为 `skydive-ascend:b4-v3` 的镜像归档、镜像 ID 文件、两个同名模型目录和 `asr-wheels/`。按现场核准的清单核验文件来源。两个交付包和所有离线物料校验通过后再导入。
 
 ```bash
 (
   set -eu
   cd /data/incoming/skydive
-  for name in skydive-b4-v2.tar.gz Skydive-Windows-x64-v2.zip; do
-    awk -v n="$name" '$2==n || $2=="*"n' SHA256SUMS | sha256sum -c -
-  done
+  sha256sum -c SHA256SUMS
   sha256sum -c assets.sha256
   docker load -i ascend-b4.tar
 )
 cd /data/incoming/skydive
-docker image inspect skydive-ascend:b4-v2 --format '{{.Id}} {{.Architecture}}'
+docker image inspect skydive-ascend:b4-v3 --format '{{.Id}} {{.Architecture}}'
 cat image-id.txt
 ```
 
@@ -99,12 +102,12 @@ cat image-id.txt
   set -eu
   umask 077
   cd /data/incoming/skydive
-  test "$(docker image inspect skydive-ascend:b4-v2 --format '{{.Id}}')" = "$(cat image-id.txt)"
-  test "$(docker image inspect skydive-ascend:b4-v2 --format '{{.Architecture}}')" = arm64
+  test "$(docker image inspect skydive-ascend:b4-v3 --format '{{.Id}}')" = "$(cat image-id.txt)"
+  test "$(docker image inspect skydive-ascend:b4-v3 --format '{{.Architecture}}')" = arm64
   if [ ! -e /opt/skydive-stage1 ]; then mkdir -m 700 /opt/skydive-stage1; fi
   test -d /opt/skydive-stage1 && test -z "$(ls -A /opt/skydive-stage1)" || exit 1
   chmod 700 /opt/skydive-stage1
-  tar -xzf skydive-b4-v2.tar.gz -C /opt/skydive-stage1
+  tar -xzf skydive-b4-v3.tar.gz -C /opt/skydive-stage1
   cp -r Qwen4-35B-A3B-w4a8-mtp speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online asr-wheels /opt/skydive-stage1/
   cd /opt/skydive-stage1
   python3 deploy/prepare.py
@@ -116,15 +119,15 @@ cat image-id.txt
 
 ## 4. 创建四卡容器，检查运行环境
 
-**终端 A · 宿主机。** [启动脚本](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/deploy/service.sh) 默认保留双卡兼容。**黄区每次新开终端先执行 `export PROFILE=q4 TP=4`。** 创建过容器就跳过本步，避免重复安装。
+**终端 A · 宿主机。** [启动脚本](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/service.sh) 兼容双卡和四卡。**黄区每次新开终端先执行 `export PROFILE=q4 TP=4 CLIENTS=4`。** `TP=4` 只能用 `PROFILE=q4`，不要切到双卡专用的 `graph`。创建过容器就跳过本步，避免重复安装。
 
 **【按现场替换】** 再看一次 `npu-smi info`。只填本次实际分配的 4 个物理 ID。离线导入使用下列镜像本地标签。若现场改名，在核对镜像 ID 后同步改 `IMAGE`。后续命令均使用默认容器名 `skydive-b4`。
 
 ```bash
 cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
+export PROFILE=q4 TP=4 CLIENTS=4
 npu-smi info
-DEVICES=0,1,2,3 IMAGE=skydive-ascend:b4-v2 bash deploy/bootstrap.sh
+DEVICES=0,1,2,3 IMAGE=skydive-ascend:b4-v3 bash deploy/bootstrap.sh
 docker inspect skydive-b4 --format '{{range .HostConfig.Devices}}{{println .PathOnHost}}{{end}}'
 docker exec skydive-b4 python -c 'import torch, torch_npu, vllm, vllm_ascend; print(vllm.__version__, torch.__version__, torch_npu.__version__); print("visible", torch.npu.device_count())'
 docker exec skydive-b4 python -m pip show vllm-ascend
@@ -132,73 +135,128 @@ docker exec skydive-b4 python -m pip show vllm-ascend
 
 检查 4 个物理设备和管理设备，启动脚本在每张卡上各创建一个张量，再导入昇腾算子。确认 `visible 4`，且 pip 成功安装 `/app/ears-deps`。只要存在 `asr-wheels/`，脚本就只从此目录安装。缺包时请按附录补包，不要在黄区临时切换公网源。
 
-本次沿用蓝区实测镜像。蓝区读到 vLLM 0.35.0+empty、vLLM-Ascend 0.30.0.post2.dev762+g9e5e70d5f、torch 2.13.0+cpu、torch_npu 2.13.0.post1+dev20261216。以附录中的镜像 digest 为准。该镜像和参考源码 v0.35.0rc1 有区别，不能只按版本号替换镜像或覆盖旧的 0.30.0.post1。
+本次沿用蓝区实测镜像。蓝区读到 vLLM 0.35.0+empty、vLLM-Ascend 0.30.0.post2.dev762+g9e5e70d5f、torch 2.13.0+cpu、torch-npu 包版本 2.13.0.post1+dev20261216。以附录中的镜像 digest 为准。该镜像和参考源码 v0.35.0rc1 有区别，不能只按版本号替换镜像或覆盖旧的 0.30.0.post1。
 
 ## 5. 先启动流式语音，再启动 Qwen4
 
-**终端 A · 宿主机。** 逐条执行，先确认 `status` 里没有本项目的服务进程。已有服务时直接检查就绪状态，勿重复启动。进程已退出但遗留 `ready`、`ears.ready` 或 `ears.sock` 时，先查容器内 PID、日志和锁，确认确为旧文件再移到备份目录。启动命令在后台执行，命令返回只表示已发出启动请求。
+**终端 A · 宿主机。** 用新终端，避免继承先前的实验参数。服务脚本和两个独立 CLI 的容量缺省值均为 4。改变容量时按第 7 步同步修改所有命令块的 `CLIENTS`。启动命令在后台执行，返回时尚未就绪。
 
 ```bash
 cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
+export PROFILE=q4 TP=4 CLIENTS=4
 bash deploy/service.sh status
-bash deploy/service.sh asr
-for i in {1..60}; do
-  if test -s runs/q4/ears.ready && test -S runs/q4/ears.sock; then break; fi
-  sleep 2
-done
-cat runs/q4/ears.ready
-test -S runs/q4/ears.sock && echo "ears socket OK"
-```
-
-看到 `ears socket OK`，就绪记录的 `device` 是 `npu:0`、`funasr` 是 `1.4.30`、`silence_ms` 是 200，再启动模型。语音独立进程使用在线 Paraformer，Silero 在 CPU 上做人声检测。2 分钟仍未就绪时先看 `tail -n 60 runs/asr.log`，不要继续启动。
-
-```bash
-cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
-bash deploy/service.sh model
-for i in {1..180}; do
-  if test -s runs/q4/ready; then break; fi
-  sleep 5
-done
-bash deploy/service.sh status
-tail -n 15 runs/q4/probes.jsonl
+docker top skydive-b4 -eo pid,comm
 npu-smi info
 ```
 
-启动模型前，脚本打印主存可用量并检查每张逻辑卡的可用 HBM。脚本把 HBM 比例设为 0.78，TP4、DP1、EP、Engram CPU 卸载，16K 上下文，单并发，4096 个批处理 token，开启前缀缓存、FULL_DECODE_ONLY 和 3 token MTP。每卡先通过空闲量检查，加载权重、建立通信和图捕获后还要再次核对实际余量。默认帧为 1280×736，通常保留当前图和一张历史缩图。预热固定 `effort=off` 和 128 输出 token。桌面连接默认 `effort=low` 和 512 输出 token。`runs/q4/options.json` 会覆盖桌面默认值，部署前检查是否留有实验配置。
+确认容器只剩保活进程且四张卡仍归本次任务。已有服务时先检查就绪状态，勿重复启动。进程已退出但遗留 `ready`、`ears.ready` 或 `ears.sock` 时，先查容器内 PID、日志和锁，确认确为旧文件再移到备份目录。先核查 `runs/q4/options.json`，它会覆盖桌面默认配置。以下按没有实验参数的默认双图模式验收。
 
-**确认当次启动结果。** 15 分钟是上面命令的等待上限。未出现 `ready` 时看 `tail -n 80 runs/model.log`。就绪后执行下列检查，要求本轮两档分辨率的左右目标和双图历史共 5 项全部通过，且就绪文件 PID 对应当前进程。
+### 5.1 启动 ASR
 
 ```bash
 cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
+export PROFILE=q4 TP=4 CLIENTS=4
 (
   set -eu
-  python3 - <<'PY'
+  bash deploy/service.sh asr
+  for i in {1..60}; do
+    if test -s runs/q4/ears.ready && test -S runs/q4/ears.sock; then break; fi
+    sleep 2
+  done
+  cat runs/q4/ears.ready
+  python3 -I -S - <<'PY'
 from pathlib import Path
-import json
+import json, os
 r = Path("runs/q4")
+a = json.loads((r/"ears.ready").read_text())
+assert a["pid"] == int(Path("runs/asr.pid").read_text()) and (r/"ears.sock").is_socket()
+assert a["device"] == "npu:0" and a["clients"] == int(os.environ["CLIENTS"])
+assert a["funasr"] == "1.4.30" and a["chunk"] == [0, 10, 5] and a["silence_ms"] == 200
+assert a["vad"] == "silero" and a["vad_device"] == "cpu"
+assert a["vad_threshold"] == 0.9 and a["vad_start_frames"] == 5
+print("ASR ready, clients =", a["clients"])
+PY
+)
+```
+
+看到 `ASR ready, clients = 4` 再启动模型。超过 2 分钟仍未就绪，先看 `tail -n 60 runs/asr.log`。一份 Paraformer 在逻辑卡 0 上预热并与视觉模型共卡。每条连接单独维护 VAD、音频、识别缓存和回调。CPU 上预加载 4 份有状态的 Silero 检测器，逐连接轮转，每次至多 20 ms 音频。单个 NPU 识别器按 600 ms 分块串行推理，静音 200 ms 断句。
+
+### 5.2 启动模型
+
+```bash
+cd /opt/skydive-stage1
+export PROFILE=q4 TP=4 CLIENTS=4
+(
+  set -eu
+  test -s runs/q4/ears.ready && test -S runs/q4/ears.sock || exit 1
+  bash deploy/service.sh model
+  for i in {1..180}; do
+    if test -s runs/q4/ready; then break; fi
+    sleep 5
+  done
+  bash deploy/service.sh status
+  npu-smi info
+  test -s runs/q4/ready
+)
+```
+
+15 分钟为此处等待上限。未就绪时看 `tail -n 80 runs/model.log`，确认模型是否仍在加载。脚本先打印主存可用量并检查每张逻辑卡的 HBM，建立通信、加载模型和捕获图后还需复核余量。`ready` 只说明服务已经完成启动流程，仍需做第 5.3 步。
+
+| 配置 | 四路运行时的含义 |
+| --- | --- |
+| `PROFILE=q4 TP=4` | 容器 `skydive-b4`、逻辑卡 0–3、TP4、DP1、EP、Engram CPU 卸载，默认 HBM 比例 0.78 |
+| `CLIENTS=4` | 服务、ASR 的 `--clients 4` 和 vLLM 的 `--max-num-seqs 4`。上下文上限 16384，`--max-num-batched-tokens 4096` 为调度批次上限，开启前缀缓存 |
+| `MTP=1 PREFILL_GRAPH=0` | 默认 3 个预测 token 加 1 个锚点。`FULL_DECODE_ONLY` 捕获 `[4,8,12,16]`，对应 1–4 条序列。调到 5 路时另有 20 |
+| 桌面与探针 | 默认帧 1280×736，通常保留当前图和一张历史缩图。桌面默认 `effort=low`、最多 512 输出 token。预热固定 `effort=off`、最多 128 输出 token |
+
+### 5.3 核验本轮结果再激活
+
+`runs/q4/probes.jsonl` 追加写入。先验两档分辨率左右目标和历史双图，共 5 项。多路模式还会先预热两路，再按配置的满载路数预热一次。服务在串行定位失败或并发推理异常时拒绝就绪，**并发定位未全中仍可能产生 `ready`**。下列现场检查额外要求两批都全中且输出完整，之后才执行 `activate`。
+
+```bash
+cd /opt/skydive-stage1
+export PROFILE=q4 TP=4 CLIENTS=4
+(
+  set -eu
+  python3 -I -S - <<'PY'
+from pathlib import Path
+import json, os
+r = Path("runs/q4")
+n = int(os.environ["CLIENTS"])
 m = json.loads((r/"ready").read_text())
 a = json.loads((r/"ears.ready").read_text())
 assert m["mode"] == "qwen4" and m["port"] == 19970 and m["admission"] == "fifo-v2"
+assert m["clients"] == a["clients"] == n
 assert m["pid"] == int(Path("runs/model.pid").read_text())
 assert a["pid"] == int(Path("runs/asr.pid").read_text()) and (r/"ears.sock").is_socket()
 assert a["device"] == "npu:0" and a["silence_ms"] == 200
-log = [json.loads(x) for x in (r/"probes.jsonl").read_text().splitlines()]
-p = [e for e in log if e["kind"] in ("probe", "history_probe")][-5:]
-assert len(p) == 5 and all(e["passed"] and e["complete"] for e in p)
-assert p[-1]["kind"] == "history_probe"
-print("Qwen4 5/5, ASR socket OK")
+p = r/"probes.jsonl"
+assert Path("runs/model.pid").stat().st_mtime_ns <= p.stat().st_mtime_ns <= (r/"ready").stat().st_mtime_ns
+events = [json.loads(line) for line in p.read_text().splitlines() if line.strip()]
+start = max(i for i,e in enumerate(events) if e["kind"] == "probe" and e["size"] == "448x448" and not e["right"])
+events = events[start:]
+serial = [e for e in events if e["kind"] in ("probe", "history_probe")]
+assert [(e["kind"],e["size"],e["right"]) for e in serial] == [
+    ("probe",size,right) for size in ("448x448","1280x736") for right in (False,True)
+] + [("history_probe","1280x736",False)]
+assert all(e["passed"] and e["complete"] for e in serial)
+print("Qwen4 5/5, ASR socket OK, clients =", n)
+for wave,batch in enumerate((2,n) if n > 1 else (), 1):
+    checks = [e for e in events if e["kind"] == "parallel_probe" and e["wave"] == wave]
+    result, = [e for e in events if e["kind"] == "parallel_warmup" and e["wave"] == wave]
+    print("parallel", wave, result["hits"], "/", result["batch"], result["elapsed_ms"], "ms")
+    assert result["batch"] == result["hits"] == batch
+    assert sorted(e["slot"] for e in checks) == list(range(1,batch+1))
+    assert all(e["batch"] == batch and e["passed"] and e["complete"] for e in checks)
 PY
   bash deploy/service.sh activate
   cat active-profile
 )
 ```
 
-看到 `Qwen4 5/5, ASR socket OK` 和 `q4` 后再发起 Windows 连接。若只出现前一句，请核对两个容器内 PID 与命令行。探针失败会阻止新服务进入就绪状态。严禁手写 `ready` 跳过预热。
+默认应看到串行 5/5、两批并发分别 2/2 与 4/4，最后输出 `q4`。`fifo-v2` 是网关协议标记，v3 继续使用。**核对两个就绪文件的 `clients` 字段** 才能确认当前容量。`status` 首行的 `requested CLIENTS` 只表示本次命令请求的配置。`activate` 还会检查两端容量、容器内进程和运行路径。它写入 `active-profile`，固定 `--gateway q4` 的专用账号直接读取 `runs/q4/ready`。验收前先让旧客户端保持断开。未通过时先检查日志，勿手写就绪文件或向同事开放体验。
 
-## 6. 配好个人客户端，验收语音和轮流使用
+## 6. 配好个人客户端，验收语音与并发
 
 ### 6.1 只给专用账号访问网关的必要权限
 
@@ -249,14 +307,14 @@ print("Gateway files readable")'
   mkdir -p /data/skydive-users
   chmod 700 /data/skydive-users
   python3 deploy/provision.py \
-    --client /data/incoming/skydive/Skydive-Windows-x64-v2.zip \
+    --client /data/incoming/skydive/Skydive-Windows-x64-v3.zip \
     --host ssh.example.invalid --port 22 --user operator \
     --known-hosts /data/incoming/skydive/known_hosts \
     --name user01 --out /data/skydive-users
 )
 ```
 
-`user01.pub` 是服务器授权行。确认保留 `restrict`、固定的 `python3 -I -S -u /opt/skydive-stage1/deploy/tunnel.py --gateway q4` 命令和 `skydive-v2-user01` 注释。默认 OpenSSH 文件布局可用下面的命令追加。**【按现场替换】** 编号必须和上一步一致。禁止只复制裸公钥或覆盖原有授权。
+`user01.pub` 是服务器授权行。确认保留 `restrict`、固定的 `python3 -I -S -u /opt/skydive-stage1/deploy/tunnel.py --gateway q4` 命令和 `skydive-v3-user01` 注释。默认 OpenSSH 文件布局可用下面的命令追加。**【按现场替换】** 编号必须和上一步一致。禁止只复制裸公钥或覆盖原有授权。
 
 ```bash
 (
@@ -272,7 +330,7 @@ print("Gateway files readable")'
   chown operator:"$group" "$keys"
   chmod 600 "$keys"
   test -s user01.pub
-  if grep -qE ' skydive-v2-user01$' "$keys"; then echo "Check existing authorization"; exit 1; fi
+  if grep -qE ' skydive-v3-user01$' "$keys"; then echo "Check existing authorization"; exit 1; fi
   printf '\n' >> "$keys"
   cat user01.pub >> "$keys"
 )
@@ -294,17 +352,20 @@ Get-Content -Raw -Encoding UTF8 .\runs\check.json
 ```
 
 - `--self-test` 可用未配置的基础包离线运行。返回 0 且 `ok=true` 表示内置 Python、Tcl/Tk、依赖和传输 DLL 可加载。
-- `--check` 需个人包。空闲时返回 0，`status=ready`，信息含 `Loaded qwen4`、RTT 和 `units [1279, 735]`。服务忙时返回 3，`status=busy`，立即退出，不抢占、不等待。该检查只验证连接和协议握手。
+- `--check` 需个人包。有空位时返回 0，`status=ready`，信息含 `Loaded qwen4`、RTT 和 `units [1279, 735]`。活动名额用满时返回 3，`status=busy`，立即退出，不抢占、不等待。该检查只验证连接和协议握手，无法判断容量或语音状态。
 - 其他结果先核对本次退出码、报告更新时间、解压目录可写性、`.local/ssh.json` 和服务端 `fifo-v2` 标记。旧服务或旧网关需同步升级。
 
-### 6.4 真人体验与多人交接
+### 6.4 真人体验、并发与排队交接
 
 1. **所有显示器先收起敏感内容**，允许 Windows 桌面应用访问默认麦克风。打开空白记事本，双击 `Skydive.exe`。轮到自己后只显示悬浮条，自动共享完整桌面并开麦。确认记事本在前台，等「录音中」再说话。
 2. 说「在当前记事本里输入第一行测试，不要保存」。核对记事本实际文字，检查是否重复执行。
 3. 按实体 **Esc**。确认任务停止、打开主面板、麦克风关闭、画面停止发送。展开「实时日志」核对转写和结果。暂停保留连接。点键盘图标，发「在当前记事本另起一行，输入文字测试，不要保存」。确认第二行正确，按 Esc 返回面板。
 4. 点击麦克风恢复，试说「打开浏览器，新建一个空白标签页，然后切回记事本」。检查浏览器确已打开且前台切回，无重复启动。需要立即停下请按实体 Esc。面板「停止」只中止任务，收音和共享可继续。
-5. 第一人仍在线时，第二人在自己的电脑运行 `--check`，确认忙且第一人可继续。第二、第三人依次双击各自的客户端，确认等待时没有采集，第三人按 Esc 可退出排队。第一人按 Esc 后点「断开」，第二人自动接入，只执行第二人的新指令。排队时请留在电脑前，离开先取消。若从文字输入发起排队，轮到自己后先确认目标窗口，再重新发送。
-6. 另测空闲交接。有人持续排队时，当前会话约 120 秒没有新指令、语音识别或动作回执会让出服务。仅开着麦克风、传帧或发心跳不会保留名额。无人等待时不因这条规则断开。1 人使用且 4 人排队时，下一位得到队满提示，稍后再试。演示结束请断开所有客户端。
+5. 四台电脑各开一个个人客户端，分别在各自的测试窗口说出不同内容。核对每人的转写、画面、点击和文字均回到自己的电脑。让其中一人按 Esc 暂停，再恢复或重连。其他三人应能继续，不能收到上一人的指令。可先做双人再做四人，记录首动作等待时间、完成情况及重复操作。请先选可撤销的任务。
+6. 在前四人都已接入时，第五人在自己的电脑运行 `--check`，应返回 3，其他人继续使用。第五人正常双击启动应看到排队，此时没有采集。排队者按 Esc 可取消。重新排队后，让第一人按 Esc 再点「断开」。第五人自动接入，只执行自己的新指令。若用文字输入发起排队，轮到后先确认前台目标再重新发送。离开电脑先取消排队。
+7. 另测空闲交接。先填满 4 个活动位并让第 5 人等待。约 120 秒没有新指令、语音识别或动作回执的会话会按空闲时间从长到短让出所需名额。心跳、音频包或传帧不刷新计时。没人等时不按此规则回收。4 人操作且 4 人等待时，再连接会提示队满。演示结束请断开所有客户端。
+
+各会话的画面、历史、推理请求、输入回执和语音缓存分别维护，共用引擎、前缀缓存、服务器资源和服务密钥。机器或服务故障可能影响所有人。建议用独立耳麦验收，避免同一房间的多人语音被同一支麦克风拾取。
 
 如需量化单窗点击及中文输入，另做附录 B 的源码验证。
 
@@ -323,20 +384,20 @@ with open("runs/q4/events.jsonl") as f:
         c[e["kind"]] += 1
         if e["kind"] == "frame" and e.get("acted") and e.get("changed"):
             c["new_frame"] += 1
-for sid, c in list(sessions.items())[-4:]:
+for sid, c in list(sessions.items())[-10:]:
     print(sid, {k:c[k] for k in ("connect","did","new_frame","asr_connected","heard","failed","idle_timeout","disconnect")})
 PY
 ```
 
-握手、视觉探针和测试窗证明的内容不同。以真实窗口的命中和文字为准，另记录四张卡的占用、服务版本及错误。正式性能与长稳按[项目验收口径](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/README.md#4-实际服务验收)另测。
+握手、视觉探针和测试窗证明的内容不同。以真实窗口的命中和文字为准，另记录四张卡的占用、服务版本及错误。正式性能与长稳按[项目验收口径](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/README.md#4-实际服务验收)另测。
 
-## 7. 停止、重启和回退
+## 7. 停止、重启、改并发与回退
 
 **终端 B** 所有人先断开，等待中的同事也要取消排队。**终端 A** 只停止本项目的进程。每条 stop 命令只用于仍存活的相应进程，检查进程归属失败时先核对状态。
 
 ```bash
 cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
+export PROFILE=q4 TP=4 CLIENTS=4
 bash deploy/service.sh status
 bash deploy/service.sh stop model
 bash deploy/service.sh stop asr
@@ -358,57 +419,73 @@ docker inspect skydive-b4 --format '{{range .HostConfig.Devices}}{{println .Path
 docker start skydive-b4
 ```
 
-按第 5 步重新启动并核对 PID、探针和就绪状态，再按第 6.1 步重设 ACL、第 6.3 步检查个人包。入口和密钥未变时不需要重发个人包。重连后需要下达新指令，旧任务不会自动继续。
+按第 5 步重新启动并核对 PID、串行和并发预热、就绪状态，再按第 6.1 步重设 ACL、第 6.3 步检查个人包。入口和密钥未变时不需要重发个人包。重连后需要下达新指令，旧任务不会自动继续。
+
+**调整并发或退回单人模式。** `CLIENTS` 只接受 1、2、3、4、5。无须重新建容器。每次变更要先按本节停掉两个进程。即使只改一端，另一端的就绪文件也会导致启动或激活被拒绝。将第 5 步各处的 `CLIENTS=4` 统一改为目标值，`TP=4` 保持不变，再按 ASR、模型、校验、激活、ACL 和实际体验的顺序复验。
+
+| `CLIENTS` | 同时操作 / 可等待 | 默认 MTP 解码图大小 | 并发预热预期 |
+| --- | --- | --- | --- |
+| 1 | 1 / 4 | 4 | 仅做串行 5/5 |
+| 2 | 2 / 4 | 4、8 | 2/2、2/2，第二批带历史 |
+| 3 | 3 / 4 | 4、8、12 | 2/2、3/3 |
+| 4 | 4 / 4 | 4、8、12、16 | 2/2、4/4 |
+| 5 | 5 / 4 | 4、8、12、16、20 | 2/2、5/5 |
 
 **回退到 eager。** 如果图捕获或 MTP 失败，保留已正常工作的 ASR。确认本项目模型已经退出且锁已释放，只把第 5 步启动模型的那一行换成下面最后一行。后面的探针、激活和面板验收都要重做。
 
 ```bash
 cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
+export PROFILE=q4 TP=4 CLIENTS=4
 MTP=0 PREFILL_GRAPH=0 bash deploy/service.sh model
 ```
 
-## 8. 从 v1 升级并保留回退路径
+## 8. 从 v1 或 v2 原地升级与版本回退
 
-适用于按 [v1 手册](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v1/docs/Yellow_910B4.md) 安装、挂载 `/opt/skydive-stage1` 到 `/app`、镜像与依赖一致的专用实例。先取得第 2 步的三个文件。保留 v1 客户端、原容器、权重、`ears-deps` 和 `live.key`。现场有源码定制或其他挂载时先比对差异，另建备份。以下步骤不适用于共享源码目录。
+适用于旧版专用实例，同一镜像、权重、ASR 依赖和四卡容器，挂载 `/opt/skydive-stage1` 到 `/app`。先取得第 2 步的四个文件。保留原容器、权重、`ears-deps`、`live.key`、旧客户端和授权台账。现场有定制代码或其他挂载时，先比对差异并备份。不要在共享源码树中执行覆盖安装。
 
-**终端 A。** 按第 7 步停模型和语音，保持容器运行。核对下面的镜像、挂载和卡号。若容器已停，先核对卡号和权限再启动容器。确认 `docker top` 只剩保活进程后再执行更新。
+**终端 A。** 通知所有人退出，包括排队者。按第 7 步停模型和语音，保持容器运行。如果容器已经停止，确认卡号和分配后再启动容器。核对镜像身份、挂载和设备。确认 `docker top` 只剩保活进程、两个锁均可取得、就绪文件已清理。v2 就绪文件没有 `clients`，按单路处理，遗留文件会阻止四路启动。
 
 ```bash
 cd /opt/skydive-stage1
-export PROFILE=q4 TP=4
+export PROFILE=q4 TP=4 CLIENTS=4
 docker inspect skydive-b4 --format '{{.Image}} {{range .Mounts}}{{println .Source .Destination}}{{end}}'
 docker inspect skydive-b4 --format '{{range .HostConfig.Devices}}{{println .PathOnHost}}{{end}}'
 docker top skydive-b4 -eo pid,comm
 npu-smi info
 ```
 
-**【按现场替换】** 下面的 `/data/skydive-before-v2` 必须是新目录。仅备份本项目运行文件。将旧版实验参数另存，避免覆盖 v2 默认值。更新后重新验证模型清单，原镜像无须改标签。
+**【按现场替换】** `/data/skydive-before-v3` 必须为本次新目录。更新先备份旧代码和动态库，单独保留旧版实验参数。原镜像无需改标签。服务、ASR 和宿主机 SSH 网关一次更新。旧网关即使能传递 `fifo-v2`，也不会传递新容量。新网关对新进来的连接生效。
 
 ```bash
 (
   set -eu
   umask 077
   cd /data/incoming/skydive
-  for name in skydive-b4-v2.tar.gz Skydive-Windows-x64-v2.zip; do
-    awk -v n="$name" '$2==n || $2=="*"n' SHA256SUMS | sha256sum -c -
-  done
+  sha256sum -c SHA256SUMS
   cd /opt/skydive-stage1
   flock -n runs/model.lock true
   flock -n runs/asr.lock true
+  test ! -e runs/q4/ready
+  test ! -e runs/q4/ears.ready
+  test ! -e runs/q4/ears.sock
   test -s live.key
-  mkdir -m 700 /data/skydive-before-v2
-  tar -czf /data/skydive-before-v2/runtime.tar.gz server deploy probe.py third_party upstream/FlashCUA liblivenet.so
+  mkdir -m 700 /data/skydive-before-v3
+  tar -czf /data/skydive-before-v3/runtime.tar.gz server deploy probe.py third_party upstream/FlashCUA liblivenet.so
   if test -f runs/q4/options.json; then
-    mv runs/q4/options.json /data/skydive-before-v2/options.json
+    mv runs/q4/options.json /data/skydive-before-v3/options.json
   fi
-  tar -xzmf /data/incoming/skydive/skydive-b4-v2.tar.gz
+  tar -xzmf /data/incoming/skydive/skydive-b4-v3.tar.gz
   python3 deploy/prepare.py
   python3 deploy/weights.py --verify-only
 )
 ```
 
-按第 5、6 步重启、激活、授权和验收。**客户端、服务和 SSH 网关一同升级。** 旧版服务没有排队能力，v2 便携版会拒绝连接。回退时先让所有人退出，按第 7 步停两个进程并确认资源释放。以下命令恢复备份的 v1 运行文件，随后按 v1 手册启动、复核 ACL 并改用 v1 客户端。v1 仅允许单人体验，停用新发的 v2 授权。
+按第 5 步重启、校验并激活，按第 6.1 步重设 ACL。旧客户端和新客户端都使用同一 SSH 入口时，按原授权方式选择以下一条路径。
+
+- **从 v1 升级或改用新密钥。** 按第 6 步为每人用新编号发 v3 个人包，授权行末为 `skydive-v3-编号`。验收新包后只撤销本次替换的旧授权。新旧公钥的指纹和权限要单独核对。
+- **沿用 v2 的个人授权。** 如专用账号、SSH 入口、主机公钥和固定网关命令均未变，已批准的 `skydive-v2-*` 授权继续有效，不必改注释或重复追加。每人退出旧客户端，把 v3 无凭据基础包完整解压到本人新目录，将本人旧 `Skydive/.local/` 中的 `ssh.json`、`known_hosts` 和 `id_ed25519` 复制到新包同名目录。只迁移自己的配置文件，保留旧目录用于回退。按第 6.3、6.4 步重新验收。需要同事直接解压双击时可直接走上面的新密钥分发路径。
+
+**版本回退。** 若只需缩减并发，优先用第 7 步切换 `CLIENTS=1`。恢复旧程序时让所有人退出，按第 7 步停两个进程并确认资源释放。下面恢复旧代码、网关和原动态库。若有失败安装遗留的 `liblivenet.new`，先移至独立备份处，避免 `prepare.py` 覆盖恢复的库。
 
 ```bash
 (
@@ -418,56 +495,61 @@ npu-smi info
   flock -n runs/model.lock true
   flock -n runs/asr.lock true
   test ! -e liblivenet.new
-  tar -xzmf /data/skydive-before-v2/runtime.tar.gz
-  if test -f /data/skydive-before-v2/options.json; then
-    cp /data/skydive-before-v2/options.json runs/q4/options.json
+  test ! -e runs/q4/options.json
+  tar -xzmf /data/skydive-before-v3/runtime.tar.gz
+  if test -f /data/skydive-before-v3/options.json; then
+    cp /data/skydive-before-v3/options.json runs/q4/options.json
   fi
   python3 deploy/prepare.py
 )
 ```
 
+如 v3 另设了 `options.json`，先将它另存，再恢复旧版。回退后用对应的 [v2 手册](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/docs/Yellow_910B4.md)或 [v1 手册](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v1/docs/Yellow_910B4.md)重启、复核 ACL 和授权，恢复原版客户端。v2 仅允许 1 人操作、4 人等待。v1 没有排队保护，同一时间只开一个客户端。
+
 ## 常见问题
 
 | 现象 | 先检查什么 |
 | --- | --- |
-| 只看到两张卡或找不到 skydive-b4 | 新终端是否已执行 `export PROFILE=q4 TP=4`，容器创建设备数和运行参数是否对应。容器内逻辑 ID 不随物理编号照抄 |
+| 只看到两张卡或找不到 skydive-b4 | 新终端是否已执行 `export PROFILE=q4 TP=4 CLIENTS=4`，容器创建设备数和运行参数是否对应。容器内逻辑 ID 不随物理编号照抄 |
+| `CLIENTS does not match` 或 `Stale PID` | 比对 `runs/q4/ready`、`runs/q4/ears.ready` 与 `runs/model.pid`、`runs/asr.pid`，核对容器内进程。改容量时两个服务都要停，按第 5 步以相同 CLIENTS 启动 |
+| 并发预热未全中或多人操作过慢 | 检查本次 `parallel_probe`、`parallel_warmup`、每卡 HBM、KV 缓存和错误。可按第 7 步降低 CLIENTS 并重做并发验收 |
 | Device busy or unable to verify | 复核卡归属和 `npu-smi info` 输出格式。脚本认不出空闲标识会拒绝启动。不要绕过检查或清理其他任务 |
-| HBM 不够或启动被系统终止 | 看四卡 free/total、主存、容器限制及 `runs/model.log`。如系可用 HBM 比例问题，可在无其他作业时试 `HBM_UTILIZATION=0.76 bash deploy/service.sh model`。调低缓存预算也可能导致 KV 容量不足，仍须验证 16K 和 5 个探针 |
+| HBM 不够或启动被系统终止 | 看四卡 free/total、主存、容器限制及 `runs/model.log`。如系可用 HBM 比例问题，可在无其他作业时试 `HBM_UTILIZATION=0.76 bash deploy/service.sh model`。调低缓存预算也可能导致 KV 容量不足，仍须验证 16K、串行和并发探针 |
 | 预热探针未通过 | 看 `runs/q4/probes.jsonl` 末尾和本次模型日志。确认权重与镜像、未遗留 `runs/q4/options.json` 实验配置。蓝区两次 FULL_AND_PIECEWISE 均为 0/5，不建议启用 |
-| 文字可用、语音不可用 | 查 `runs/asr.log`、`ears.ready`、`ears.sock`、Windows 麦克风权限和 `asr_connected`。ASR 异常退出时只重启 ASR，预热后再断开重连 |
-| SSH 能登录，面板仍未就绪 | 确认主机公钥与映射端口匹配、入口在宿主机、`runs/q4/ready` 有 `fifo-v2`，重做第 6.1 步。不要在终端手工运行 `--gateway` 或打印密钥 |
+| 文字可用、语音不可用 | 查 `runs/asr.log`、`ears.ready`、`ears.sock`、Windows 麦克风权限和 `asr_connected`。ASR 异常退出时按第 5.1 步以原容量单独重启，预热后重新激活并重连 |
+| SSH 能登录，面板仍未就绪 | 确认主机公钥与映射端口匹配、入口在宿主机、`runs/q4/ready` 有 `fifo-v2` 和预期 `clients`，重做第 6.1 步。不要在终端手工运行 `--gateway` 或打印密钥 |
 | 缺少 `.local/ssh.json` 或 `MissingConfig` | 检查是否拿到了 GitHub 基础包、只复制了 exe 或遗漏隐藏目录。向管理员领取个人包后完整解压 |
-| `--check` 返回 3 | 其他同事正在用。正常打开客户端可排队，队满后稍候重试 |
-| 提示源码或 DLL 版本不符 | 确认两端均为 v2，退出旧客户端，将个人包完整解压至新目录。不要混用旧的隧道脚本和新版客户端 |
+| `--check` 返回 3 | 活动名额已满。正常打开客户端可排队，队满后稍候重试 |
+| 提示源码或 DLL 版本不符 | 确认两端均为 v3，退出旧客户端，将个人包完整解压至新目录。不要混用旧的隧道脚本和新版客户端 |
 
 ## 附录 A · 在可联网的获准环境准备离线物料
 
-只有缺少第 3 步物料时才需执行。准备一台能运行同架构镜像的 ARM64 Linux 构建机，使用 Python 3.11+、curl、Docker 和 sha256sum。按模型、镜像许可和现场跨区传输规定处理。第 2 步的三个文件和本附录生成的物料一并导入。
+只有缺少第 3 步物料时才需执行。准备一台能运行同架构镜像的 ARM64 Linux 构建机，使用 Python 3.11+、curl、Docker 和 sha256sum。按模型、镜像许可和现场跨区传输规定处理。第 2 步的四个文件和本附录生成的物料一并导入。
 
 **【按现场替换】** 进入第 2 步的备料目录。示例使用 `/data/incoming/skydive`。以下固定蓝区实测镜像 digest。若改用现场镜像仓，需核验导入前后镜像身份，保持架构和 Python ABI 一致。
 
 ```bash
 cd /data/incoming/skydive
 mkdir build-input
-tar -xzf skydive-b4-v2.tar.gz -C build-input
+tar -xzf skydive-b4-v3.tar.gz -C build-input
 docker pull quay.io/ascend/vllm-ascend@sha256:ae75908c842954031d3f13fc15501e8c943e58eeb1d8473a0d8861ec6414bda0
-docker tag quay.io/ascend/vllm-ascend@sha256:ae75908c842954031d3f13fc15501e8c943e58eeb1d8473a0d8861ec6414bda0 skydive-ascend:b4-v2
-docker image inspect skydive-ascend:b4-v2 --format '{{.Id}}' > image-id.txt
-docker save -o ascend-b4.tar skydive-ascend:b4-v2
+docker tag quay.io/ascend/vllm-ascend@sha256:ae75908c842954031d3f13fc15501e8c943e58eeb1d8473a0d8861ec6414bda0 skydive-ascend:b4-v3
+docker image inspect skydive-ascend:b4-v3 --format '{{.Id}}' > image-id.txt
+docker save -o ascend-b4.tar skydive-ascend:b4-v3
 python3 build-input/deploy/weights.py
 mkdir asr-wheels
 docker run --rm --entrypoint python \
   -v "$PWD/build-input/deploy:/requirements:ro" -v "$PWD/asr-wheels:/wheels" \
-  skydive-ascend:b4-v2 -m pip wheel --no-deps --wheel-dir /wheels \
+  skydive-ascend:b4-v3 -m pip wheel --no-deps --wheel-dir /wheels \
   -r /requirements/asr-requirements.txt
 docker run --rm --network none --entrypoint python \
   -v "$PWD/build-input/deploy:/requirements:ro" -v "$PWD/asr-wheels:/wheels:ro" \
-  skydive-ascend:b4-v2 -m pip install --dry-run --ignore-installed --no-deps \
+  skydive-ascend:b4-v3 -m pip install --dry-run --ignore-installed --no-deps \
   --no-index --find-links /wheels --only-binary=:all: -r /requirements/asr-requirements.txt
-sha256sum skydive-b4-v2.tar.gz ascend-b4.tar image-id.txt asr-wheels/*.whl > assets.sha256
+sha256sum skydive-b4-v3.tar.gz ascend-b4.tar image-id.txt asr-wheels/*.whl > assets.sha256
 ```
 
-逐条确认命令成功，尤其是无网络的 wheel 检查。模型目录由 `weights.py` 生成在当前目录。[文件清单](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v2/deploy/weights.json)锁定每个文件的版本、大小和 SHA256，黄区会再次离线核验。除 `build-input/` 以外，将本次生成的文件和两个完整模型目录一同按现场流程传递。请通过可信渠道同时核对清单和运行包哈希。
+逐条确认命令成功，尤其是无网络的 wheel 检查。模型目录由 `weights.py` 生成在当前目录。[文件清单](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/weights.json)锁定每个文件的版本、大小和 SHA256，黄区会再次离线核验。除 `build-input/` 以外，将本次生成的文件和两个完整模型目录一同按现场流程传递。请通过可信渠道同时核对清单和运行包哈希。
 
 | 模型 | 版本依据 |
 | --- | --- |
@@ -476,12 +558,12 @@ sha256sum skydive-b4-v2.tar.gz ascend-b4.tar image-id.txt asr-wheels/*.whl > ass
 
 ## 附录 B · 可选的三目标和中文输入验证
 
-以下供需要留存脚本化结果的开发或验收人员使用。便携包不带测试工具。同事日常使用无需构建源码。
+以下供需要留存脚本化结果的开发或验收人员使用。便携包不带此附录的图形测试窗。同事日常使用无需构建源码。
 
 **终端 B · 获准的 Windows 开发环境。** 需 Git、uv、Python 3.12（带 Tk）、MSVC 和 Windows SDK。使用独立源码目录，避免覆盖现有环境。首次安装和构建需要访问依赖源。离线时使用现场软件源。
 
 ```powershell
-git clone --depth 1 --branch stage1-910b4-v2 https://github.com/F00L42/SkydiveNPU.git SkydiveNPU-B4
+git clone --depth 1 --branch stage1-910b4-v3 https://github.com/F00L42/SkydiveNPU.git SkydiveNPU-B4
 Set-Location SkydiveNPU-B4
 if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }
 .\setup.ps1 -RuntimeOnly

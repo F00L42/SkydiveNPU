@@ -5,38 +5,125 @@ import json
 import logging
 import os
 from pathlib import Path
+import selectors
 import signal
 import socket
 import struct
 import sys
 
+from .. import add_clients_argument, check_peer_capacity
 from .stream import Paraformer, SileroOnset, Stream, ms
 
 
-def handle(conn, recognizer, silence_ms, onset=None):
+def read_exact(conn, count):
+    """Yield before each recv, including partial headers and fragmented samples."""
+    data = bytearray()
+    while len(data) < count:
+        yield
+        try:
+            chunk = conn.recv(count - len(data))
+        except BlockingIOError:
+            continue
+        if not chunk:
+            return None
+        data.extend(chunk)
+    return data
+
+
+def packets(conn, recognizer, silence_ms, onset=None):
+    """One private stream per socket. Never read ahead across a scheduling turn."""
     def emit(**event):
+        # A stalled reader loses its own connection instead of blocking all
+        # clients. Only small word and sentence events are sent on this socket.
         conn.sendall((json.dumps(event) + "\n").encode())
 
     stream = None
-    with conn.makefile("rb") as reader:
-        while header := reader.read(4):
-            if len(header) != 4:
-                break
-            size, = struct.unpack("<I", header)
-            if size == 0:
-                stream = Stream(recognizer, emit, silence_ms, onset)
-                continue
-            if stream is None or not 10 <= size <= 64008 or size % 2:
-                raise ValueError("invalid audio message")
-            body = reader.read(size)
-            if len(body) != size:
-                break
-            stream.feed(struct.unpack_from("<d", body)[0], body[8:])
+    while header := (yield from read_exact(conn, 4)):
+        size, = struct.unpack("<I", header)
+        if size == 0:
+            stream = Stream(recognizer, emit, silence_ms, onset)
+            continue
+        if stream is None or not 10 <= size <= 64008 or size % 2:
+            raise ValueError("invalid audio message")
+        stamp = yield from read_exact(conn, 8)
+        if not stamp:
+            return
+        end, = struct.unpack("<d", stamp)
+        # One 20 ms slice per turn, even for a large probe packet. Preserve the
+        # client's final sample time and let Stream join fractional 10 ms blocks.
+        remaining = size - 8
+        while remaining:
+            pcm = yield from read_exact(conn, min(remaining, 640))
+            if not pcm:
+                return
+            remaining -= len(pcm)
+            stream.feed(end - remaining / 32, pcm)
+
+
+def handle(conn, recognizer, silence_ms, onset=None):
+    """Blocking adapter for one connected socket."""
+    for _ in packets(conn, recognizer, silence_ms, onset):
+        pass
+
+
+def multiplex(server, engine, silence_ms, onsets):
+    """Run all model calls on the thread that warmed the NPU.
+
+    A slot owns its CPU Silero model, including the recurrent hidden state.
+    Only a free slot can accept a new connection. The kernel backlog absorbs a
+    reconnect immediately after CTRL.stop while the old socket is closing.
+    """
+    free = list(onsets)
+    with selectors.DefaultSelector() as poll:
+        server.setblocking(False)
+        poll.register(server, selectors.EVENT_READ)
+        try:
+            while True:
+                for key, _ in poll.select():
+                    conn = key.fileobj
+                    if conn is server:
+                        try:
+                            peer, _ = server.accept()
+                        except (BlockingIOError, ConnectionAbortedError):
+                            continue
+                        peer.setblocking(False)
+                        onset = free.pop()
+                        reader = packets(peer, engine, silence_ms, onset)
+                        next(reader)  # stop immediately before the first recv
+                        poll.register(peer, selectors.EVENT_READ, (reader, onset))
+                        if not free:
+                            poll.unregister(server)
+                        continue
+
+                    reader, onset = key.data
+                    try:
+                        next(reader)
+                        continue
+                    except (StopIteration, ConnectionError):
+                        pass
+                    except Exception as exc:
+                        # Never print error arguments containing PCM or transcripts.
+                        print("ears session failed", type(exc).__name__, flush=True)
+                    poll.unregister(conn)
+                    conn.close()
+                    reader.close()
+                    if onset is not None:
+                        onset.reset()
+                    if not free:
+                        poll.register(server, selectors.EVENT_READ)
+                    free.append(onset)
+                    print("ears session closed", json.dumps(dict(peak_bytes=engine.peak())), flush=True)
+        finally:
+            for key in poll.get_map().values():
+                if key.fileobj is not server:
+                    key.fileobj.close()
+                    key.data[0].close()
 
 
 def serve(a):
     import fcntl
 
+    check_peer_capacity(a.run / "ready", a.clients)
     a.run.mkdir(mode=0o700, parents=True, exist_ok=True)
     sock, ready = a.run / "ears.sock", a.run / "ears.ready"
     with (a.run / "ears.lock").open("a") as lock, socket.socket(socket.AF_UNIX) as server:
@@ -52,61 +139,56 @@ def serve(a):
                     raise SystemExit("ears.sock is already active")
         ready.unlink(missing_ok=True)
         start = ms()
-        onset = SileroOnset.load(a.vad_threshold, a.vad_start_frames) if a.vad == "silero" else None
+        onsets = [SileroOnset.load(a.vad_threshold, a.vad_start_frames) if a.vad == "silero" else None
+                  for _ in range(a.clients)]
         engine = Paraformer(a.model, a.device, a.frames, a.threads)
         engine.warm()
         from importlib.metadata import version
-        info = dict(pid=os.getpid(), device=engine.device, model=a.model.name,
+        info = dict(pid=os.getpid(), clients=a.clients, device=engine.device, model=a.model.name,
                     funasr=version("funasr"), silence_ms=a.silence_ms, chunk=engine.chunk, vad=a.vad,
                     warm_ms=round(ms() - start), peak_bytes=engine.peak())
+        onset = onsets[0]
         if onset is not None:
             info.update(silero_vad=version("silero-vad"), vad_device="cpu",
                         vad_threshold=onset.threshold, vad_start_frames=onset.frames)
         server.bind(str(sock))
         try:
             sock.chmod(0o600)
-            server.listen(1)
+            server.listen(a.clients)
             ready.write_text(json.dumps(info), encoding="utf-8")
             print("ears ready", json.dumps(info), flush=True)
-            while True:
-                conn, _ = server.accept()
-                with conn:
-                    try:
-                        handle(conn, engine, a.silence_ms, onset)
-                    except ConnectionError:
-                        pass
-                    except Exception as exc:
-                        # Never print error arguments containing PCM or transcripts.
-                        print("ears session failed", type(exc).__name__, flush=True)
-                    finally:
-                        if onset is not None:
-                            onset.reset()
-                print("ears session closed", json.dumps(dict(peak_bytes=engine.peak())), flush=True)
+            multiplex(server, engine, a.silence_ms, onsets)
         finally:
             ready.unlink(missing_ok=True)
             sock.unlink(missing_ok=True)
 
 
-def main():
+def arguments(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--run", type=Path, required=True)
     p.add_argument("--model", type=Path, default=os.getenv("ASR_MODEL"))
     p.add_argument("--device", default=os.getenv("ASR_DEVICE", "npu:0"))
     p.add_argument("--frames", type=int, choices=(8, 10), default=10)
     p.add_argument("--threads", type=int, default=4)
+    add_clients_argument(p)
     p.add_argument("--silence-ms", type=float, default=os.getenv("SILENCE_MS", "200"))
     p.add_argument("--vad", choices=("level", "silero"), default="level",
                    help="add CPU Silero VAD before speech onset only")
     p.add_argument("--vad-threshold", type=float, default=.5)
     p.add_argument("--vad-start-frames", type=int, choices=range(1, 9), default=3,
                    help="consecutive 32 ms windows required for speech onset")
-    a = p.parse_args()
+    a = p.parse_args(argv)
     if not a.model:
         p.error("set ASR_MODEL or --model")
     if not 30 <= a.silence_ms <= 5000 or a.threads < 1:
         p.error("invalid silence or thread count")
     if not 0 < a.vad_threshold < 1:
         p.error("--vad-threshold must be between 0 and 1")
+    return a
+
+
+def main():
+    a = arguments()
     if os.environ.get("ASR_DIR"):
         sys.path.insert(0, str(Path(os.environ["ASR_DIR"]).resolve()))
     logging.disable(logging.WARNING)
