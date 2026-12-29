@@ -1,5 +1,13 @@
 # SkydiveNPU · Windows 客户端
 
+**团队版**　同一个 ZIP 可分发给多位同事。默认 8 台电脑同时在线，最多 4 路模型推理，每个任务的下一轮也要排队。语音、画面、操作回执和授权按设备隔离。已在本机 Windows 用独立 EXE 和模拟模型验证六路及八路，NPU 待现场复验。
+
+[团队版部署与 v3 升级](docs/Team_Deployment.md) · [网关与同包分发](docs/Team_Gateway.md) · [打包客户端验收](docs/Team_Verification.md)
+
+同事领取管理员封装的 `team-01.zip`，完整解压，收起敏感内容后双击 `Skydive\Skydive.exe`。预配置包接入后自动开麦并共享全桌面。实体 Esc 暂停，进入「设置 → 服务…」可添加、测试和切换服务。团队包内有可重复登记的限时邀请，请勿公开上传。
+
+## v3 个人包与旧体验版
+
 [下载 v3](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [黄区 4 卡 910B4 部署指南](https://github.com/F00L42/SkydiveNPU/discussions/1) · [离线手册](docs/Yellow_910B4.md) · [速查](docs/Yellow_Quick.md) · [并发验收](docs/Concurrent.md) · [上游来源与变更](third_party/README.md)
 
 **开发体验版**　[按附录 C 构建、分发和回退](docs/Yellow_910B4.md#附录-c-可选体验版)。只试[新版界面和单按钮防重复点击](client/README.md)可继续连接 v3 服务。起声时的视觉预热需升级服务端，默认关闭。参见[语音预热和双实例实测](docs/Latency_Lab.md)与[多人服务架构提案](docs/Architecture_Next.md)。已发布的 v3 和黄区默认配置不变。

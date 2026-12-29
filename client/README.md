@@ -1,5 +1,11 @@
 # Skydive NPU · Windows 操作面板
 
+## 团队包与自选服务
+
+从可信管理员领取相同的团队 ZIP，解压到本人可写的新目录。预配包第一次连接会登记当前安装。确认所有显示器均可共享后双击启动，默认自动开麦。Esc 暂停后打开「设置 → 服务…」，可以输入兼容网关的 HTTPS 地址、证书指纹和邀请码，也可以导入站点文件。测试连接不采集屏幕、音频或占用桌面名额。切换后会暂停，先确认目标再恢复。
+
+同一个 Windows 用户在同一解压位置重启会复用设备凭据。用户配置和 DPAPI 保护的凭据保存在 `%LOCALAPPDATA%\SkydiveNPU\profiles`。添加新站点时可以设为默认，并选择启动时是否共享。删除时会尝试同时注销设备。[操作与故障排查](../docs/Team_Gateway.md)
+
 ## 开发版体验
 
 悬浮条显示本机麦克风的音量变化。它使用上送前已有的音频样本，不保存录音。按一次 Esc 暂停，打开键盘后输入框随内容展开，最多四行。交互参考 [Skydive 的语音、文字与随时接管](https://openai.com/index/meet-skydive/)及 [FlashCUA 的悬浮条实现](https://github.com/Pranjal2041/FlashCUA/blob/963db43d376a270ca5e14d1bdd87da684d288d15/live/mac/Sources/Live/App.swift)，保留本项目单次 Esc 暂停的习惯。

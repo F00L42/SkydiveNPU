@@ -2,6 +2,14 @@
 
 在已授权的 910 单机容器内使用，工作目录为项目根目录。主进程仅加载一个 vLLM 引擎。ASR 使用同一容器中的独立进程，共享 `--run` 目录和已分配的设备。原版 TCP 会合会明文传密钥，且 QUIC 客户端不校验服务证书。只在可信内网或已有认证加密网络中运行，使用独立的非空 `LIVE_KEY`，禁止把它拼入命令行、提交或记录。
 
+## 团队版按轮调度
+
+[完整部署步骤](../docs/Team_Deployment.md) · [网关与授权](../docs/Team_Gateway.md) · [本机实包验证](../docs/Team_Verification.md)
+
+清除旧的 `CLIENTS` 后设置 `PROFILE=q4 TP=4 ONLINE_LIMIT=8 MODEL_SEQS=4 MODEL_WAIT_MS=5000`。在线桌面和语音流上限相同，推理并发独立。使用 Python 3.11+ 容器。服务端 `--clients 8 --model-seqs 4 --model-wait-ms 5000`，ASR 进程 `--clients 8 --request-fifo`，vLLM `--max-num-seqs 4`。团队模式关闭后台视觉预热。
+
+[调度器](scheduler.py)按就绪顺序发放单轮许可，缺图和等回执时不占用许可。终止旧任务后等引擎清理完再归还许可。每台桌面有独立的动作历史、音频缓存与 VAD，单个 ASR 工作线程按流轮转执行。查看 `runs/q4/state.json` 中的在线数、推理数和队列长度，逐轮明细见 `events.jsonl`。
+
 ## v3 多台桌面同时操作
 
 一套服务默认运行 4 个桌面会话，最多另有 4 个连接按到达顺序等待。v3 保留 `admission: fifo-v2` 表示排队协议，实际并发数看两份就绪文件的 `clients` 字段。服务直接加载 vLLM 引擎，无需另建 HTTP 端点。请使用[四卡手册](../docs/Yellow_910B4.md)固定的原版 vLLM-Ascend 镜像。旧版 [v2](https://github.com/F00L42/SkydiveNPU/tree/stage1-910b4-v2) 仍按单人轮流使用。

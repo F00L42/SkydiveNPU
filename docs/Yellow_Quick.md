@@ -1,3 +1,24 @@
+## 团队版速查 · 黄区 4 卡 910B4
+
+[新装与升级](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Deployment.md) · [HTTPS 网关、打包、撤权](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Gateway.md) · [六路实包记录](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Verification.md)
+
+**管理员**　使用同版 [f3b7c91](https://github.com/F00L42/SkydiveNPU/tree/f3b7c9175f7d7ff1f89955fe4f586ba4c8fce1e5) 客户端、网关和服务。原有 v3 先按升级手册第 2B 节备份、停服、处理旧授权和服务密钥。确认同事能访问内网 HTTPS 网关。每个新终端先设团队参数，以下命令只查看状态。
+
+```bash
+cd /opt/skydive-stage1
+unset CLIENTS
+export PROFILE=q4 TP=4 ONLINE_LIMIT=8 MODEL_SEQS=4 MODEL_WAIT_MS=5000
+bash deploy/service.sh status
+```
+
+按新手册第 3 节启动并验证 ASR、Qwen4。确认 `admission=request-fifo-v1`，再按网关手册初始化一次、启动网关、生成一份 `team-01.zip`。邀请默认开放 24 小时，设备自登记起有效 7 天。分发同一份 ZIP，无需给每个同事生成 SSH 密钥。只发给获准体验的人，登记完可关闭邀请。
+
+**同事**　完整解压，收起敏感内容，双击 `Skydive\Skydive.exe`。接入后自动共享桌面和开麦。8 个在线位置和 4 路推理独立计算，等待推理时仍可更新画面。Esc 暂停后点「设置 → 服务…」，可填写其他机器的网关地址、指纹、邀请码，测试并切换。切换后手动恢复。
+
+同机 Windows 实包和模拟服务已验证六人在线、四路按请求排队和切站，NPU 容量与多机真人语音需现场复验。下文仅供旧 SSH 个人包部署或回退。
+
+---
+
 ## v3 速查 · 黄区 4 卡 910B4
 
 [发布包](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [完整手册](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Yellow_910B4.md) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/SSH.md) · [910B3 实测](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/Concurrent.md)

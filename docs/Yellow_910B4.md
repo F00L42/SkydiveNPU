@@ -1,4 +1,25 @@
-# SkydiveNPU v3 · 黄区 4 卡 910B4 部署与 Windows 分发
+# SkydiveNPU · 黄区 4 卡 910B4 部署与 Windows 分发
+
+## 团队版，六人同包与四路按请求排队
+
+**新部署或从 v3 升级，从[四卡团队部署](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Deployment.md)开始，激活后继续[网关与同包分发](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Gateway.md)。** [固定源码 f3b7c91](https://github.com/F00L42/SkydiveNPU/tree/f3b7c9175f7d7ff1f89955fe4f586ba4c8fce1e5) · [Windows 实包验收](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Verification.md) · [现场回传](https://github.com/F00L42/SkydiveNPU/discussions/1#discussioncomment-20868092)
+
+| 选用 | 团队版 | 下文 v3 兼容部署 |
+| --- | --- | --- |
+| 入口 | 获准内网 HTTPS 网关，通常 TCP 8443 | 受限 SSH |
+| 分发 | 管理员生成一份 `team-01.zip`，首次连接各自登记 | 每人一套密钥和个人包 |
+| 容量 | 8 台在线，最多 4 路模型推理，逐轮按就绪顺序排队 | 4 个活动桌面，另有 4 个连接等待 |
+| 客户端 | Esc 暂停后在设置中添加、测试、切换服务 | 从个人包读取 SSH 配置 |
+
+**黄区已部署 v3**　核对入口和原容器卡号映射，排空旧服务，保留现场补丁并轮换服务密钥。按团队手册第 2B 节升级。每个新终端先 `unset CLIENTS`，再 `export PROFILE=q4 TP=4 ONLINE_LIMIT=8 MODEL_SEQS=4 MODEL_WAIT_MS=5000`。启动时先 ASR 后模型，确认 `request-fifo-v1`、5 个串行探针和 2、4 路并发探针全过，再开放网关。团队模式无需逐个分配 SSH 授权。
+
+**验收范围**　Windows 同机独立 EXE、模拟模型与合成桌面。六路文字和语音各 18/18，四路在途时另外两路按序等待。切站、单人中断、四路静默及八路语音也通过。真实 NPU 性能、物理多机和黄区 TLS 连通性需现场复验。团队 ZIP 含限时邀请，请仅通过可信渠道交付。
+
+---
+
+## v3 个人包部署与回退
+
+以下第 1–8 步和附录均为 v3 及旧体验版资料。仅开放 SSH 或明确需要旧版时使用。团队版只复用团队手册中点名的物料和容器步骤。
 
 [下载 v3](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [v3 源码](https://github.com/F00L42/SkydiveNPU/tree/stage1-910b4-v3) · [日常速查](https://github.com/F00L42/SkydiveNPU/discussions/1#discussioncomment-20763751) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/SSH.md) · [含体验版步骤的手册](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Yellow_910B4.md)
 
