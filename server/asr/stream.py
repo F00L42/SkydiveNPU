@@ -69,6 +69,8 @@ class Stream:
         self.reset()
 
     def reset(self):
+        if hasattr(self.recognizer, "invalidate"):
+            self.recognizer.invalidate()
         self.floor = -60.0
         self.loud = 0
         self.active = False
@@ -80,12 +82,15 @@ class Stream:
         if self.onset is not None:
             self.onset.reset()
 
-    def infer(self, final):
+    def infer(self, final, end=None):
         # A delayed confirmation can release more than a stride. Preserve
         # the original cache boundaries, including the short final flush.
         n = len(self.pending) if final else math.ceil(self.recognizer.stride / 160)
         pcm = np.concatenate(self.pending[:n])
         del self.pending[:n]
+        if hasattr(self.recognizer, "submit"):
+            self.recognizer.submit(pcm, self.cache, self.words, final, self.last, end)
+            return
         piece = self.recognizer.generate(pcm, self.cache, final)
         if piece:
             self.words.append(piece)
@@ -146,9 +151,10 @@ class Stream:
                 self.last = t
             final = t - self.last >= self.silence_ms
             if final or len(self.pending) * 160 >= self.recognizer.stride:
-                self.infer(final)
+                self.infer(final, t)
             if final:
-                text = "".join(self.words).strip()
+                # The async worker owns its words list until its final chunk.
+                text = "" if hasattr(self.recognizer, "submit") else "".join(self.words).strip()
                 if text:
                     self.emit(sentence=text, last=self.last, end=t, at=ms())
                 self.active = False

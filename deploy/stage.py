@@ -17,10 +17,11 @@ def build_package(package, lib=None, tests=False):
     files = [Path(name) for name in (
         "server/__init__.py", "server/check_model.py", "server/connection.py", "server/frames.py",
         "server/live.py", "server/model.py", "server/replay.py", "server/asr/__init__.py",
-        "server/speech_prime.py", "server/vision_cache.py",
+        "server/speech_prime.py", "server/vision_cache.py", "server/scheduler.py", "server/asr/worker.py",
         "server/asr/__main__.py", "server/asr/probe.py", "server/asr/score.py",
         "server/asr/stream.py", "server/asr/commands.tsv", "probe.py",
-        "deploy/tunnel.py", "deploy/weights.py", "deploy/weights.json", "deploy/asr-requirements.txt",
+        "deploy/__init__.py", "deploy/gateway.py", "deploy/relay.py", "deploy/tunnel.py",
+        "deploy/check_team.py", "deploy/weights.py", "deploy/weights.json", "deploy/asr-requirements.txt",
         "deploy/bootstrap.sh", "deploy/service.sh", "deploy/prepare.py", "deploy/provision.py",
         "third_party/FlashCUA/LICENSE", "third_party/FlashCUA/NOTICE", "third_party/README.md",
     )]
@@ -28,7 +29,8 @@ def build_package(package, lib=None, tests=False):
         files.append(Path("upstream/FlashCUA/live") / f)
     if tests:
         files.extend(Path("tests") / f for f in ("test_server.py", "test_server_model.py",
-                                                 "test_admission.py", "test_asr.py", "test_vision_cache.py"))
+                                                 "test_admission.py", "test_asr.py", "test_scheduler.py",
+                                                 "test_vision_cache.py"))
         files.append(Path("upstream/FlashCUA/ril/frame_codec.py"))
     with tarfile.open(fileobj=package, mode="w:gz") as archive:
         for f in files:

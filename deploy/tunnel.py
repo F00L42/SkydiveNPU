@@ -49,7 +49,8 @@ def _profiles(request):
 
 def _status(data, request):
     status = json.loads(data)
-    if (not isinstance(status, dict) or type(status.get("port")) is not int
+    if (not isinstance(status, dict) or status.get("admission") == "request-fifo-v1"
+            or type(status.get("port")) is not int
             or not any((status.get("mode"), status["port"]) == SERVICES[p]
                        for p in _profiles(request))):
         raise NotReady("服务配置不匹配。")
@@ -203,7 +204,7 @@ def _packets(read):
         del buffer[:pos]
 
 
-def _bridge(tcp, read, write, *, server, stop, trace=None):
+def _bridge(tcp, read, write, *, server, stop, trace=None, hello_done=False):
     """Proxy only the path.rs near handshake. Pass each QUIC datagram intact."""
     tcp.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     tcp.settimeout(TIMEOUT)
@@ -240,7 +241,9 @@ def _bridge(tcp, read, write, *, server, stop, trace=None):
                     trace("again")
 
         def receive():
-            first = True
+            # The team gateway validates each side's session hello locally.
+            # Once consumed, never allow another hello (or probe) on this stream.
+            first = not hello_done
             try:
                 for kind, data in _packets(read):
                     if stop.is_set():
@@ -264,7 +267,7 @@ def _bridge(tcp, read, write, *, server, stop, trace=None):
         # the UDP port advertised by the local endpoint.
         sockets = [tcp]
         partial = bytearray()
-        first = True
+        first = not hello_done
         try:
             while not stop.is_set() and time.monotonic() - last[0] < TIMEOUT:
                 ready, _, _ = select.select(sockets, [], [], 0.25)

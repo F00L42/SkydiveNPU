@@ -11,6 +11,11 @@ id_ed25519*
 id_ecdsa*
 id_rsa*
 *.key
+*.invite
+*.dpapi
+sites.json
+gateway.sqlite3*
+*.zip
 *.pem
 *.ppk
 *.pfx

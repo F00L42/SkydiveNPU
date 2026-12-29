@@ -1,4 +1,4 @@
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from server.asr.__main__ import handle, multiplex
+from server.asr.worker import RecognizerWorker, Voice
 from server.asr.stream import Paraformer, SileroOnset, Stream
 
 
@@ -413,6 +414,72 @@ def audio_clients(engine, onsets):
             assert not thread.is_alive()
             if errors:
                 raise errors[0]
+
+
+class WorkerEngine(TaggedEngine):
+    device = "cpu"
+    chunk = [0, 8, 4]
+
+    def warm(self):
+        self.threads.add(threading.get_ident())
+
+
+def test_six_clients_keep_separate_cache_on_shared_worker():
+    model = WorkerEngine()
+    with closing(RecognizerWorker(lambda: model)) as engine, audio_clients(engine, [None]*6) as connect:
+        streams = [connect() for _ in range(6)]
+        for i, (client, _) in enumerate(streams, 1):
+            client.sendall(bytes(4) + audio(480, 480, i * 4096) + audio(680, 200, 0))
+        for i, (_, read) in enumerate(streams, 1):
+            assert [read()["words"], read()["words"]] == [str(i), str(i)]
+            assert read()["sentence"] == str(i) * 2
+        assert len({id(cache) for _, cache, _ in model.calls}) == 6
+        assert len(model.threads) == 1 and threading.get_ident() not in model.threads
+
+
+def test_worker_fairness_overflow_and_cancel_while_decoding():
+    blocked, release, done = threading.Event(), threading.Event(), threading.Event()
+
+    class Controlled(WorkerEngine):
+        def generate(self, pcm, cache, final):
+            tag = super().generate(pcm, cache, final)
+            if tag == "1":
+                blocked.set()
+                assert release.wait(3)
+            if tag == "4":
+                done.set()
+            return tag
+
+    model = Controlled()
+    events = []
+    with closing(RecognizerWorker(lambda: model)) as worker:
+        a, b, c, d = [Voice(worker, lambda **kw: events.append(kw)) for _ in range(4)]
+
+        def send(voice, tag, cache=None):
+            voice.submit(np.full(7680, tag / 8), {} if cache is None else cache, [], True, 1, 2)
+
+        send(a, 1)
+        try:
+            assert blocked.wait(2)
+            a.invalidate()
+            send(b, 2)
+            send(b, 4)
+            send(c, 3)
+            cache = {}
+            for _ in range(4):
+                send(d, 5, cache)
+            assert events == [dict(busy=True)] and not d.jobs
+        finally:
+            release.set()
+        assert done.wait(2)
+        # Wait until the result has actually been published to the selector.
+        import time
+        limit = time.monotonic() + 2
+        while time.monotonic() < limit and not any(e.get("sentence") == "4" for e in events):
+            worker.deliver()
+            time.sleep(.005)
+        assert [e["sentence"] for e in events if "sentence" in e] == ["2", "3", "4"]
+        assert [tag for tag, *_ in model.calls] == [1, 2, 3, 4]
 
 
 def test_five_live_streams_share_one_inference_thread_and_isolate_stop():

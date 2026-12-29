@@ -70,7 +70,8 @@ def summary(reports, count, rounds, stop):
                     "heard_ms", "first_action_ms", "first_action_from_start_ms", "done_ms")})
 
 
-def run(exe, out, count, rounds, audio, stop, timeout, second_exe=None, shift_ms=None, mixed=False):
+def run(exe, out, count, rounds, audio, stop, timeout, second_exe=None, shift_ms=None, mixed=False,
+        installations=None, before_start=None):
     if mixed and (not audio or count < 2 or any(x is not None for x in (stop, shift_ms, second_exe))):
         raise ValueError("Mixed runs need speech and text on the same instance without stop/shift")
     slot_instances = None
@@ -85,7 +86,7 @@ def run(exe, out, count, rounds, audio, stop, timeout, second_exe=None, shift_ms
         for slot in range(1, count + 1):
             dest = out / str(slot)
             plan = dict(slot=slot, out=str(dest), go=str(out / "go.json"), sync_rounds=True,
-                        rounds=rounds, timeout=timeout)
+                        rounds=rounds, timeout=timeout, large=count > 5)
             if audio and (not mixed or slot % 2):
                 plan["wav"] = str((audio / f"{slot}.wav").resolve(strict=True))
             if shift_ms is not None:
@@ -95,6 +96,8 @@ def run(exe, out, count, rounds, audio, stop, timeout, second_exe=None, shift_ms
             path = out / f"plan-{slot}.json"
             path.write_text(json.dumps(plan), encoding="utf8")
             package = second_exe if slot_instances and slot_instances[str(slot)] == 2 else exe
+            if installations:
+                package = (installations / str(slot) / "Skydive" / "Skydive.exe").resolve(strict=True)
             proc = subprocess.Popen([package, "--bench-plan", path], cwd=package.parent)
             workers.append((proc, dest))
         for number in range(1, rounds + 1):
@@ -106,6 +109,8 @@ def run(exe, out, count, rounds, audio, stop, timeout, second_exe=None, shift_ms
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Not all participants were admitted")
                 time.sleep(.04)
+            if number == 1 and before_start is not None:
+                before_start()
             temp = out / "signal.tmp"
             temp.write_text(json.dumps({"at": time.time() + .5}), encoding="utf8")
             temp.replace(out / f"go{suffix}.json")
@@ -149,13 +154,16 @@ def run(exe, out, count, rounds, audio, stop, timeout, second_exe=None, shift_ms
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exe", required=True, type=Path)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--exe", type=Path)
+    target.add_argument("--installations", type=Path,
+                        help="Team ZIP extracted under 1/Skydive, 2/Skydive, ... (distinct device identities)")
     parser.add_argument("--second-exe", type=Path,
                         help="Use a second separately configured portable package for even slots")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--clients", required=True, type=int, choices=range(1, 6))
+    parser.add_argument("--clients", required=True, type=int, choices=range(1, 9))
     parser.add_argument("--rounds", type=int, default=1, choices=range(1, 21))
-    parser.add_argument("--audio", type=Path, help="Folder with 1.wav through 5.wav")
+    parser.add_argument("--audio", type=Path, help="Folder with one numbered WAV per slot")
     parser.add_argument("--stop-ms", type=int, help="Interrupt the first client only")
     parser.add_argument("--shift-ms", type=int, help="Move targets during speech, before final ASR")
     parser.add_argument("--mixed", action="store_true", help="Speak on odd slots, type on even slots")
@@ -166,8 +174,10 @@ def main():
     if a.stop_ms is not None and (a.rounds != 1 or a.clients == 1 or not 0 < a.stop_ms < a.timeout * 1000):
         parser.error("Interrupt requires a single round, two or more clients and a valid offset")
     second_exe = a.second_exe.resolve(strict=True) if a.second_exe else None
-    r = run(a.exe.resolve(strict=True), a.out.resolve(), a.clients, a.rounds,
-            a.audio, a.stop_ms, a.timeout, second_exe, a.shift_ms, a.mixed)
+    if a.installations and second_exe:
+        parser.error("Use --second-exe only with --exe")
+    r = run(a.exe.resolve(strict=True) if a.exe else None, a.out.resolve(), a.clients, a.rounds,
+            a.audio, a.stop_ms, a.timeout, second_exe, a.shift_ms, a.mixed, a.installations)
     return 0 if r["ok"] else 1
 
 

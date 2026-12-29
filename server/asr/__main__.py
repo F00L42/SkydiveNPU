@@ -14,6 +14,7 @@ import sys
 from .. import add_clients_argument, check_peer_capacity
 from . import ONSET_HEADER
 from .stream import Paraformer, SileroOnset, Stream, ms
+from .worker import RecognizerWorker, Voice
 
 
 def read_exact(conn, count):
@@ -36,8 +37,24 @@ def packets(conn, recognizer, silence_ms, onset=None):
     def emit(**event):
         # A stalled reader loses its own connection instead of blocking all
         # clients. Only small word and sentence events are sent on this socket.
-        conn.sendall((json.dumps(event) + "\n").encode())
+        try:
+            conn.sendall((json.dumps(event) + "\n").encode())
+        except OSError:
+            with contextlib.suppress(OSError):
+                conn.shutdown(socket.SHUT_RDWR)
+            raise
 
+    if isinstance(recognizer, RecognizerWorker):
+        voice = Voice(recognizer, emit)
+        try:
+            yield from _read_stream(conn, voice, silence_ms, onset, emit)
+        finally:
+            voice.invalidate()
+    else:
+        yield from _read_stream(conn, recognizer, silence_ms, onset, emit)
+
+
+def _read_stream(conn, recognizer, silence_ms, onset, emit):
     stream = None
     while header := (yield from read_exact(conn, 4)):
         size, = struct.unpack("<I", header)
@@ -78,10 +95,15 @@ def multiplex(server, engine, silence_ms, onsets):
     with selectors.DefaultSelector() as poll:
         server.setblocking(False)
         poll.register(server, selectors.EVENT_READ)
+        if isinstance(engine, RecognizerWorker):
+            poll.register(engine.reader, selectors.EVENT_READ)
         try:
             while True:
                 for key, _ in poll.select():
                     conn = key.fileobj
+                    if isinstance(engine, RecognizerWorker) and conn is engine.reader:
+                        engine.deliver()
+                        continue
                     if conn is server:
                         try:
                             peer, _ = server.accept()
@@ -106,8 +128,8 @@ def multiplex(server, engine, silence_ms, onsets):
                         # Never print error arguments containing PCM or transcripts.
                         print("ears session failed", type(exc).__name__, flush=True)
                     poll.unregister(conn)
-                    conn.close()
                     reader.close()
+                    conn.close()
                     if onset is not None:
                         onset.reset()
                     if not free:
@@ -116,18 +138,19 @@ def multiplex(server, engine, silence_ms, onsets):
                     print("ears session closed", json.dumps(dict(peak_bytes=engine.peak())), flush=True)
         finally:
             for key in poll.get_map().values():
-                if key.fileobj is not server:
-                    key.fileobj.close()
+                if key.data is not None:
                     key.data[0].close()
+                    key.fileobj.close()
 
 
 def serve(a):
     import fcntl
 
-    check_peer_capacity(a.run / "ready", a.clients)
+    check_peer_capacity(a.run / "ready", a.clients, request_fifo=a.request_fifo)
     a.run.mkdir(mode=0o700, parents=True, exist_ok=True)
     sock, ready = a.run / "ears.sock", a.run / "ears.ready"
-    with (a.run / "ears.lock").open("a") as lock, socket.socket(socket.AF_UNIX) as server:
+    with (a.run / "ears.lock").open("a") as lock, socket.socket(socket.AF_UNIX) as server, \
+            contextlib.ExitStack() as resources:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if sock.is_socket():
             with socket.socket(socket.AF_UNIX) as health:
@@ -142,13 +165,20 @@ def serve(a):
         start = ms()
         onsets = [SileroOnset.load(a.vad_threshold, a.vad_start_frames) if a.vad == "silero" else None
                   for _ in range(a.clients)]
-        engine = Paraformer(a.model, a.device, a.frames, a.threads)
-        engine.warm()
+        def load():
+            return Paraformer(a.model, a.device, a.frames, a.threads)
+        if a.request_fifo:
+            engine = resources.enter_context(contextlib.closing(RecognizerWorker(load)))
+        else:
+            engine = load()
+            engine.warm()
         from importlib.metadata import version
         info = dict(pid=os.getpid(), clients=a.clients, device=engine.device, model=a.model.name,
                     funasr=version("funasr"), silence_ms=a.silence_ms, chunk=engine.chunk, vad=a.vad,
                     warm_ms=round(ms() - start), peak_bytes=engine.peak(), speech_start=True)
         onset = onsets[0]
+        if a.request_fifo:
+            info.update(admission="request-fifo-v1", audio_streams=a.clients, asr_workers=1)
         if onset is not None:
             info.update(silero_vad=version("silero-vad"), vad_device="cpu",
                         vad_threshold=onset.threshold, vad_start_frames=onset.frames)
@@ -172,6 +202,8 @@ def arguments(argv=None):
     p.add_argument("--frames", type=int, choices=(8, 10), default=10)
     p.add_argument("--threads", type=int, default=4)
     add_clients_argument(p)
+    p.add_argument("--request-fifo", action="store_true",
+                   help="one independent VAD per stream, one round-robin ASR worker")
     p.add_argument("--silence-ms", type=float, default=os.getenv("SILENCE_MS", "200"))
     p.add_argument("--vad", choices=("level", "silero"), default="level",
                    help="add CPU Silero VAD before speech onset only")
@@ -179,6 +211,8 @@ def arguments(argv=None):
     p.add_argument("--vad-start-frames", type=int, choices=range(1, 9), default=3,
                    help="consecutive 32 ms windows required for speech onset")
     a = p.parse_args(argv)
+    if not a.request_fifo and a.clients > 5:
+        p.error("CLIENTS above 5 requires --request-fifo")
     if not a.model:
         p.error("set ASR_MODEL or --model")
     if not 30 <= a.silence_ms <= 5000 or a.threads < 1:

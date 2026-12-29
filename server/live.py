@@ -5,6 +5,7 @@ import contextlib
 import json
 import os
 import signal
+import sys
 import threading
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from . import add_clients_argument, check_peer_capacity
 from .connection import client_options, connected
 from .frames import now, wire
 from .replay import Replay
+from .scheduler import PROTOCOL, Scheduler
 
 
 def arguments(argv=None):
@@ -20,6 +22,9 @@ def arguments(argv=None):
     p.add_argument("--wait-go", action="store_true", help="wait for <run>/go before model load")
     p.add_argument("--port", type=int, default=os.getenv("LIVE_PORT", "9000"))
     add_clients_argument(p)
+    p.add_argument("--model-seqs", type=int,
+                   help="enable request FIFO with this many concurrent model turns")
+    p.add_argument("--model-wait-ms", type=int, default=5000)
     modes = p.add_mutually_exclusive_group(required=True)
     modes.add_argument("--fixed", help="one test RIL, e.g. «click!640,368»")
     modes.add_argument("--script", type=Path, help="JSON array of test RIL programs")
@@ -28,6 +33,14 @@ def arguments(argv=None):
     p.add_argument("--count", type=int, default=30, help="test window target count")
     p.add_argument("engine_args", nargs=argparse.REMAINDER, help="-- followed by AsyncEngineArgs")
     a = p.parse_args(argv)
+    if a.model_seqs is None and a.clients > 5:
+        p.error("legacy CLIENTS must be 1..5")
+    if a.model_seqs is not None and sys.version_info < (3, 11):
+        p.error("request FIFO requires Python 3.11 or later")
+    if a.model_seqs is not None and not 1 <= a.model_seqs <= a.clients:
+        p.error("--model-seqs must be between 1 and --clients")
+    if not 1 <= a.model_wait_ms <= 60000:
+        p.error("--model-wait-ms must be 1..60000")
     if not 1 <= a.port <= 65535:
         p.error("invalid port")
     if a.engine_args[:1] == ["--"]:
@@ -123,21 +136,23 @@ async def reject(link, message):
 
 class Active:
     """Only activity from this desktop can renew its own slot."""
-    def __init__(self, link, run, factory, initial):
+    def __init__(self, link, run, factory, initial, scheduler):
         self.link = link
         self.touch()
         self.task = asyncio.create_task(connected(
-            link, run, factory, initial=initial, activity=self.touch))
+            link, run, factory, initial=initial, activity=self.touch, scheduler=scheduler))
 
     def touch(self):
         self.last_use = now()
 
 
 class Admission:
-    """Bounded live sessions. FIFO peers have no decoder or ASR stream."""
-    def __init__(self, run, factory, clients=1):
-        if type(clients) is not int or not 1 <= clients <= 5:
-            raise ValueError("clients must be in 1..5")
+    """Bounded online desktops, with connection queueing on legacy servers only."""
+    def __init__(self, run, factory, clients=1, *, scheduler=None):
+        limit = 16 if scheduler else 5
+        if type(clients) is not int or not 1 <= clients <= limit:
+            raise ValueError(f"clients must be in 1..{limit}")
+        self.scheduler = scheduler
         self.run, self.factory, self.clients = run, factory, clients
         self.active = run / "active"
         self.sessions, self.waiters = [], []
@@ -151,7 +166,7 @@ class Admission:
         return self.sessions[0].task if self.sessions else None
 
     async def grant(self, link, initial=()):
-        self.sessions.append(Active(link, self.run, self.factory, initial))
+        self.sessions.append(Active(link, self.run, self.factory, initial, self.scheduler))
         self.active.touch()
         # Enter connected's cleanup block before shutdown can cancel this slot.
         await asyncio.sleep(0)
@@ -201,6 +216,8 @@ class Admission:
         if link:
             if len(self.sessions) < self.clients:
                 await self.grant(link)
+            elif self.scheduler:
+                await reject(link, "online full")
             elif len(self.waiters) < 4:
                 self.waiters.append(Waiting(link))
             else:
@@ -221,22 +238,30 @@ class Admission:
         self.waiters.clear()
 
 
-async def serve(a):
+def publish(path, data):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    tmp.replace(path)
+
+
+async def serve(a, *, replay_factory=None):
     if not os.environ.get("LIVE_KEY", "").strip():
         raise SystemExit("Set a non-empty LIVE_KEY in the process environment.")
     lib = os.getenv("LIVENET") or os.getenv("LIVENET_LIB")
     if not lib:
         raise SystemExit("Set LIVENET to the live/net shared library.")
     if a.model:
-        check_peer_capacity(a.run / "ears.ready", a.clients)
+        check_peer_capacity(a.run / "ears.ready", a.clients,
+                            request_fifo=a.model_seqs is not None)
     net = wire.Net(lib)
     listener = net.listen(a.port)
     if not listener:
         raise SystemExit("Could not listen on LIVE_PORT")
     a.run.mkdir(mode=0o700, parents=True, exist_ok=True)
-    ready, active = a.run / "ready", a.run / "active"
+    ready, active, state = a.run / "ready", a.run / "active", a.run / "state.json"
     ready.unlink(missing_ok=True)
     active.unlink(missing_ok=True)
+    state.unlink(missing_ok=True)
     start = now()
     print(f"listening on port {a.port}", flush=True)
     async with contextlib.AsyncExitStack() as stack:
@@ -251,17 +276,35 @@ async def serve(a):
             else:
                 def factory(link, record):
                     return Replay(link, record, a.script, a.target_rgb, a.count)
+                if replay_factory is not None:
+                    factory = replay_factory
                 mode = "replay"
         readiness = dict(mode=mode, pid=os.getpid(), port=a.port, startup_ms=round(now() - start),
                          admission="fifo-v2", clients=a.clients)
-        ready.write_text(json.dumps(readiness), encoding="utf-8")
+        scheduler = None
+        if a.model_seqs is not None:
+            scheduler = Scheduler(a.model_seqs, a.model_wait_ms)
+            readiness.update(admission=PROTOCOL, online_limit=a.clients,
+                             model_seqs=a.model_seqs, model_wait_ms=a.model_wait_ms)
+            publish(state, dict(online=0, model_active=0, model_waiters=0))
+        admission = Admission(a.run, factory, a.clients, scheduler=scheduler)
+        publish(ready, readiness)
         print("ready", json.dumps(readiness), flush=True)
-        admission = Admission(a.run, factory, a.clients)
-        check_at = 0
+        check_at = state_at = 0
         try:
             while True:
                 link = await asyncio.to_thread(net.accept, listener, 200)
                 await admission.update(link)
+                if scheduler and scheduler.failed:
+                    raise RuntimeError("Model stream cleanup failed. Restart the engine.")
+                if scheduler and now() >= state_at:
+                    state_at = now() + 1000
+                    # A Windows status reader can briefly deny a rename. The
+                    # gateway already treats old snapshots as unknown load.
+                    with contextlib.suppress(PermissionError):
+                        publish(state, dict(online=len(admission.sessions),
+                                            model_active=len(scheduler.running),
+                                            model_waiters=sum(scheduler.pending.values())))
                 if now() >= check_at:
                     check_at = now() + 5000
                     if admission.sessions:
@@ -270,6 +313,7 @@ async def serve(a):
                         await factory.check_health()
         finally:
             ready.unlink(missing_ok=True)
+            state.unlink(missing_ok=True)
             await admission.close()
 
 

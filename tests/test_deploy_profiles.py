@@ -135,7 +135,7 @@ def test_model_worker_receives_requested_topology(launch, settings, container, t
     command = launch("deploy/service.sh", "model", **settings)[-1]
     assert command[-4:] == [container, "bash", "/app/deploy/service.sh", "_model"]
     env = docker_environment(command)
-    assert env["ASCEND_RT_VISIBLE_DEVICES"] == ",".join(map(str, range(int(tp))))
+    assert "ASCEND_RT_VISIBLE_DEVICES" not in env  # inherit the bootstrap mapping, including physical 4..7
     if tp == "4":
         env["SKYDIVE_TP"] = tp
     worker, = launch("deploy/service.sh", "_model", **env)
@@ -201,10 +201,10 @@ def test_activate_checks_model_asr_pids_and_legacy_capacity(tmp_path, monkeypatc
     (tmp_path / "model.pid").write_text("11")
     (tmp_path / "asr.pid").write_text("12")
 
-    def check(capacity=4):
+    def check(capacity=4, *extra):
         (tmp_path / "ready").write_text(json.dumps(model))
         (tmp_path / "ears.ready").write_text(json.dumps(asr))
-        monkeypatch.setattr(sys, "argv", ["-", str(tmp_path), str(capacity), "19970", str(tmp_path)])
+        monkeypatch.setattr(sys, "argv", ["-", str(tmp_path), str(capacity), "19970", str(tmp_path), *extra])
         exec(code, {})
 
     check()
@@ -221,6 +221,41 @@ def test_activate_checks_model_asr_pids_and_legacy_capacity(tmp_path, monkeypatc
     with pytest.raises(SystemExit, match="CLIENTS"):
         check()
     check(1)
+    model.update(clients=8, admission="request-fifo-v1", online_limit=8, model_seqs=4, model_wait_ms=5000)
+    asr.update(clients=8, admission="request-fifo-v1", audio_streams=8, asr_workers=1)
+    check(8, "4", "5000")
+    with pytest.raises(SystemExit):
+        check(8, "5", "5000")
+    asr["audio_streams"] = 4
+    with pytest.raises(SystemExit):
+        check(8, "4", "5000")
+
+
+def test_separate_online_audio_and_turn_capacity(launch):
+    options = dict(TP="4", ONLINE_LIMIT="8", MODEL_SEQS="4")
+    for mode in ("model", "asr", "targets"):
+        cmd = launch("deploy/service.sh", mode, **options)[-1]
+        env = docker_environment(cmd)
+        assert "CLIENTS" not in env
+        worker, = launch("deploy/service.sh", "_" + mode, SKYDIVE_TP="4", **env)
+        assert option(worker, "--clients") == "8"
+        if mode == "asr":
+            assert "--request-fifo" in worker
+        else:
+            assert option(worker, "--model-seqs") == "4"
+            assert option(worker, "--model-wait-ms") == "5000"
+        if mode == "model":
+            assert option(worker, "--max-num-seqs") == "4"
+            graph = json.loads(option(worker, "--compilation-config"))
+            assert graph["cudagraph_capture_sizes"] == [4, 8, 12, 16]
+
+
+@pytest.mark.parametrize("invalid", [
+    dict(CLIENTS="4"), dict(ONLINE_LIMIT="17"), dict(MODEL_SEQS="9"),
+    dict(MODEL_WAIT_MS="60001"), dict(ONLINE_LIMIT="0"), dict(MODEL_SEQS=""),
+])
+def test_invalid_team_config(launch, invalid):
+    assert not launch("deploy/service.sh", "model", expected=2, **{"ONLINE_LIMIT": "8", **invalid})
 
 
 def test_hbm_check_is_synchronous_and_evaluates_every_npu(launch, monkeypatch):

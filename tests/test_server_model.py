@@ -447,6 +447,19 @@ def test_parallel_warmup_overlaps_and_isolates_desktop_histories(model, tmp_path
         (r["wave"], r["slot"], 1 + int(r["history"])) for r in probes}
     summaries = [r for r in rows if r["kind"] == "parallel_warmup"]
     assert [(r["batch"], r["hits"]) for r in summaries] == [(2, 2), (clients, clients)]
+    from deploy.check_team import verify
+    run = tmp_path / "q4"
+    run.mkdir()
+    (tmp_path / "model.pid").write_text("123", encoding="ascii")
+    (run / "probes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="ascii")
+    (run / "ready").write_text(json.dumps(dict(admission="request-fifo-v1", mode="qwen4",
+                                               model_seqs=clients)), encoding="ascii")
+    assert verify(run) == [2, clients]
+    summaries[-1]["hits"] -= 1
+    (run / "probes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="ascii")
+    (run / "ready").touch()
+    with pytest.raises(ValueError, match="inaccurate parallel"):
+        verify(run)
 
 
 def test_parallel_probe_misses_are_visible_without_overriding_serial_checks(model, tmp_path):

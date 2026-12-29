@@ -43,15 +43,23 @@ def self_test(root):
 
 
 def start(root, config):
-    from . import blue, windows
+    from . import blue, sites, windows
 
     # No implicit site name, even if an operator has a legacy SSH inventory.
     if "--trial" in sys.argv:
         raise ValueError("No benchmark runner in portable client")
-    default = blue._inventory(config).get("default_server")
-    if not isinstance(default, str) or not default.strip():
-        raise blue.SSHConfigError("请配置 .local/ssh.json 中的 default_server。")
-    blue.endpoint(default)
+    try:
+        if not sites.Book().present:
+            default = blue._inventory(config).get("default_server")
+            if not isinstance(default, str) or not default.strip():
+                raise blue.SSHConfigError("请配置 .local/ssh.json 中的 default_server。")
+            blue.endpoint(default)
+    except (sites.SiteError, blue.SSHConfigError):
+        if "--check" in sys.argv:
+            raise
+        # Open the settings only. Never forward a stale task or microphone flag.
+        from client.__main__ import main as client_main
+        return client_main(["--gui", "--standby"], server=sites.SETUP)
     return windows.main()
 
 
@@ -85,12 +93,15 @@ def main():
         # Never persist SSH host details, credentials or exception arguments.
         code = 1
         report = dict(ok=False, status="error", error=type(exc).__name__)
-        if not config.is_file() and not test:
+        from . import sites
+        if (not config.is_file() and not config.with_name("sites.json").is_file()
+                and not (sites._folder(config.with_name("sites.json")) / "sites.json").is_file()
+                and not test):
             report["error"] = "MissingConfig"
         if not (test or check):
-            message = ("缺少 .local/ssh.json，请向部署人员领取已配置的客户端。"
+            message = ("请在设置中添加服务。"
                        if report["error"] == "MissingConfig" else
-                       "启动失败，请检查客户端是否完整解压、目录可写及 .local/ssh.json 配置。")
+                       "启动失败，请检查客户端是否完整解压、目录可写及服务配置。")
             ctypes.windll.user32.MessageBoxW(None, message, "Skydive", 16)
             return code
     try:

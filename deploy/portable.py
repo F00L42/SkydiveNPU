@@ -31,8 +31,8 @@ PACKAGES = ("bcrypt", "cffi", "cryptography", "invoke", "mss", "numpy", "paramik
 MODULES = {
     "bench": ("__init__", "parallel"),
     "client": ("__init__", "__main__", "activity", "audio", "desktop", "escape",
-               "guard", "panel", "panel_widgets", "reference", "session"),
-    "deploy": ("__init__", "blue", "portable_entry", "tunnel", "windows"),
+               "guard", "panel", "panel_widgets", "reference", "session", "site_dialog"),
+    "deploy": ("__init__", "blue", "portable_entry", "tunnel", "windows", "sites", "relay"),
 }
 
 

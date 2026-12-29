@@ -120,6 +120,7 @@ def test_invalid_local_override_never_connects(monkeypatch, bad):
     ("runs/q4/ready", b'{"mode":"qwen4","port":19970.0}'),
     ("runs/q4/ready", b'{"mode":"qwen4","port":19970,"clients":true}'),
     ("runs/q4/ready", b'{"mode":"qwen4","port":19970,"clients":6}'),
+    ("runs/q4/ready", b'{"mode":"qwen4","port":19970,"clients":4,"admission":"request-fifo-v1"}'),
     ("runs/q4/ready", b"not JSON"),
     ("runs/q4/ready", None),
     ("live.key", b""),

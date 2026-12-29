@@ -86,6 +86,10 @@ class Session:
         self.events = None
         self.result = None
         self.queue_position = self.queue_seen_at = 0
+        self.expected_admission = None
+        self.request_fifo = False
+        self.epoch = self.model_position = self.model_seq = 0
+        self.retiring_until = self.held_since = None
         self.admitted_at = -math.inf
         self.link = None
         self.receiver = None
@@ -99,6 +103,7 @@ class Session:
         self._prime_text = False
         self._resume_after = -math.inf
         self._speech_fence = None
+        self._mic_stopped = -math.inf
         self.incoming = queue.Queue(maxsize=512)
         self.commands = queue.SimpleQueue()
         self.hands = Hands(desk, self.cancel)
@@ -131,7 +136,19 @@ class Session:
                                               kind=kind, **fields)) + "\n")
 
     def ctrl(self, **fields):
+        if fields.get("stop") and self.request_fifo:
+            self.epoch += 1
+            fields["audio_until"] = ms()
+            self.retiring_until = fields["audio_until"] + 5000
+            self.held_since = None
+            self._model_queue(0)
         self.link.send(wire.CTRL, wire.ctrl(**fields))
+
+    def _model_queue(self, pos):
+        if self.model_position != pos:
+            self.model_position = pos
+            self.notify("model_queue", position=pos)
+            self.log("model_queue", position=pos, epoch=self.epoch, seq=self.model_seq)
 
     def say(self, text):
         if text.strip():
@@ -193,6 +210,26 @@ class Session:
         d = json.loads(data)
         if not isinstance(d, dict):
             raise ValueError("invalid LOG")
+        if d.get("admission") == "request-fifo-v1":
+            if (self.units or self.request_fifo or d.get("epoch") != 0
+                    or not isinstance(d.get("session"), str) or not d["session"]):
+                raise ConnectionError("invalid session handshake")
+            self.request_fifo = True
+        if self.request_fifo and "retired" in d:
+            if (self.retiring_until is not None and type(d["retired"]) is int
+                    and d["retired"] == self.epoch):
+                # The old round can end part way through an action. Never
+                # execute or send did for any of its buffered fragments.
+                last = d.get("through_action")
+                if type(last) is not int or last < self.acted:
+                    raise ConnectionError("invalid retirement")
+                self.acted = last
+                self.acts.clear()
+                self.retiring_until = None
+                self._resume_after = ms()
+                self.kick = self.resync = True
+                self.log("retired", epoch=self.epoch, acted=last)
+            return
         if "queue" in d:
             pos = d["queue"]
             if not self.units and type(pos) is int and 1 <= pos <= 4:
@@ -202,7 +239,7 @@ class Session:
                     self.notify("queued", position=pos)
                     self.log("queued", position=pos)
             return
-        if d.get("error") in ("idle timeout", "queue full"):
+        if d.get("error") in ("idle timeout", "queue full", "online full"):
             self.result = "idle" if d["error"] == "idle timeout" else "full"
             self.close()
             return
@@ -217,6 +254,8 @@ class Session:
             self.log("pong", rtt=round(rtt, 3))
             self.notify("rtt", value=round(rtt, 1))
         if "units" in d:
+            if self.expected_admission == "request-fifo-v1" and not self.request_fifo:
+                raise ConnectionError("missing session handshake")
             vals = d["units"]
             if (not isinstance(vals, list) or len(vals) != 2
                     or not all(type(v) in (int, float) and 0 < v <= 65535 for v in vals)):
@@ -225,8 +264,26 @@ class Session:
                 raise ConnectionError("units changed mid-session")
             self.units = tuple(vals)
             self.log("units", units=self.units)
-        if self.suspended.is_set() or at <= self._resumed_at:
+        if self.suspended.is_set() or self.retiring_until is not None or at <= self._resumed_at:
             return
+        if self.request_fifo:
+            if "model_queue" in d:
+                pos, seq = d["model_queue"], d.get("seq")
+                if (d.get("epoch") == self.epoch and type(seq) is int and seq >= self.model_seq
+                        and type(pos) is int and pos >= 0):
+                    self.model_seq = seq
+                    self._model_queue(pos)
+                return
+            failure = {"Model queue timeout": "model_timeout",
+                       "Model generation timeout": "model_slow",
+                       "Action confirmation timed out": "stale",
+                       "ASR busy": "asr_busy",
+                       "Too many instructions": "too_many"}.get(d.get("error"))
+            if failure:
+                if failure == "asr_busy" and self.mic:
+                    self._microphone(False)
+                self._halt(ms(), failure)
+                return
         if self._speech_fence is not None and ("stuck" in d or "error" in d):
             # A late ASR failure must not turn off a newly opened microphone.
             return
@@ -240,7 +297,8 @@ class Session:
         elif "stuck" in d:
             self.stop()
             self.notify("stuck")
-        listening = self._resumed_at == -math.inf or self.mic is not None
+        speech_after = max(self._resumed_at, self._mic_stopped)
+        listening = speech_after == -math.inf or self.mic is not None
         if listening and self._speech_fence is None and isinstance(d.get("words"), str):
             self.notify("words", text=d["words"])
         if isinstance(d.get("heard"), str):
@@ -250,8 +308,8 @@ class Session:
             # "end" includes trailing silence. A sentence spoken before Esc
             # can finish recognition afterwards, while the mic stays open.
             stopped = self.stop_time
-            if not listening or (math.isfinite(self._resumed_at) and
-                                 (not valid(last) or last <= self._resumed_at)):
+            if not listening or (math.isfinite(speech_after) and
+                                 (not valid(last) or last <= speech_after)):
                 self.log("heard_ignored", received=at)
             elif math.isfinite(stopped) and (not valid(last) or last <= stopped):
                 self.log("heard_ignored", received=at)
@@ -295,7 +353,7 @@ class Session:
                 self._log_packet(data, at)
             except (ValueError, TypeError, KeyError, OverflowError):
                 self.log("reject", code="log")
-        elif kind == wire.TOKENS:
+        elif kind == wire.TOKENS and self.retiring_until is None:
             try:
                 acts = parse_packet(data)
             except (ValueError, struct.error):
@@ -305,7 +363,7 @@ class Session:
                 self.on_act(n, frame, fin, text, at)
 
     def on_act(self, n, frame, fin, text, at):
-        if self.over.is_set():
+        if self.over.is_set() or self.retiring_until is not None:
             return
         if n <= self.acted:
             self.log("duplicate", act=n)
@@ -335,7 +393,7 @@ class Session:
     def _dispatch(self):
         while a := self.acts.get(self.acted + 1):
             n = self.acted + 1
-            if self.cancel.is_set() or self.over.is_set():
+            if self.cancel.is_set() or self.over.is_set() or self.retiring_until is not None:
                 return
             if self.active and a.frame < self.floor and not a.blocked:
                 # The preceding task's final packets can cross a new SAY. Retire
@@ -419,7 +477,7 @@ class Session:
                     if stop:
                         self._halt(escape.last_input() if reason == "user" else ms(), reason)
                     self.kick = True
-            if not a.final:
+            if not a.final or self.retiring_until is not None:
                 return
             self.carried(n, a)
 
@@ -441,23 +499,30 @@ class Session:
     def _microphone(self, enabled):
         from .audio import Microphone
         if enabled and not self.mic:
-            mic = Microphone(self._audio)
+            def emit(pcm, end):
+                if self.mic is mic:
+                    self._audio(pcm, end)
+            self.mic = mic = Microphone(emit)
             try:
                 mic.start()
             except OSError:
+                self.mic = None
                 mic.close()
                 self.notify("mic_error")
                 self.log("mic_error")
                 return
-            self.mic = mic
         if not enabled and self.mic:
-            self.mic.close()
-            self.mic = None
+            mic, self.mic = self.mic, None
+            mic.close()
+            if self.request_fifo and not self.over.is_set():
+                self._speech_fence = self._mic_stopped = ms()
+                self.ctrl(audio_close=True, audio_until=self._speech_fence)
+                self.ctrl(ping=self._speech_fence)
         self.log("mic", enabled=bool(self.mic))
         self.notify("mic", enabled=bool(self.mic))
 
     def _audio(self, pcm, end):
-        if self.over.is_set() or self.suspended.is_set():
+        if self.over.is_set() or self.suspended.is_set() or self.retiring_until is not None:
             return
         self.link.send(wire.AUDIO, struct.pack("<Id", self.pieces, end) + pcm)
         self.pieces += 1
@@ -610,9 +675,9 @@ class Session:
         return False
 
     def _capture(self):
-        if self.suspended.is_set():
-            return False
         self._takeover()
+        if self.suspended.is_set() or self.retiring_until is not None:
+            return False
         if ms() - escape.last_input() < QUIET_MS:
             return self._pause("user")
         if self.link.waiting():
@@ -673,18 +738,21 @@ class Session:
             # SAY gets priority over FRAME on the wire. On text resume, let
             # the full frame drain before sending SAY at the next capture.
             # Both frames are eligible only if focus and user input stayed put.
-            if self._prime_text:
+            if self._prime_text and not self.request_fifo:
                 prev = self.frames.get(n - 1)
                 if (base == wire.NONE or prev is None or prev[1] != view
                         or prev[0] < max(self._resumed_at, self._resume_after, escape.last_input())):
                     return True
             self.guard.reset(self.pending[0] if len(self.pending) == 1 else "")
-            self.floor = n - 1 if self._prime_text else n
+            self.floor = n - 1 if self._prime_text and not self.request_fifo else n
             self._prime_text = False
             self.armed_at = taken
         for task in self.pending:
             self.task_no += 1
-            self.link.send(wire.SAY, wire.say(ms(), task))
+            if self.request_fifo:
+                self.ctrl(say=task, stamp=ms(), min_frame=n)
+            else:
+                self.link.send(wire.SAY, wire.say(ms(), task))
             self.active = True
             self.log("say", frame=n)
             self.notify("sent")
@@ -703,6 +771,14 @@ class Session:
             if self.result is not None:
                 break
             now = ms()
+            if self.retiring_until is not None and now >= self.retiring_until:
+                raise TimeoutError("stop not acknowledged")
+            if self.request_fifo and (getattr(self.hands, "keys", ()) or getattr(self.hands, "buttons", ())):
+                self.held_since = self.held_since or now
+                if now - self.held_since >= 3000:
+                    self._halt(now, "hold_timeout")
+            else:
+                self.held_since = None
             if self.timeout and now - start >= 1000 * self.timeout:
                 self.result = "timeout"
                 break
@@ -710,7 +786,7 @@ class Session:
                 self.ctrl(ping=now)
                 pings += 1
                 ping = now + (30 if pings < 10 else 2000)
-            if self.suspended.is_set():
+            if self.suspended.is_set() or self.retiring_until is not None:
                 due = now + 100
             elif self.kick or now >= due:
                 self.kick = False

@@ -19,6 +19,7 @@ from PIL import Image
 
 from .check_model import Encoding
 from .frames import LIVE, Picture, now, wire
+from .scheduler import InstructionLimit
 import session as flash  # live/session.py from the pinned FlashCUA checkout
 
 
@@ -155,6 +156,29 @@ class Session(flash.Session):
         self.turning = False
         self.deferred = []
         self.focus_floor = 0
+        self.desktop = None
+
+    @property
+    def active(self):
+        return not self.resting or bool(self.said)
+
+    def scheduled_ready(self, f, t):
+        ready, chosen = self._select_turn(f, t, True)
+        return ready and chosen is f
+
+    def retire_turn(self):
+        # Preserve the action counter, never a cancelled task's instructions.
+        self.acts.clear()
+        self.need = self.prose = 0
+        self.ctx.turns.clear()
+        self.ctx.cut = self.ctx.full_from = 0
+        self.ctx.words_cache.clear()
+        self.errors.clear()
+        self.done_at.clear()
+
+    def _send(self):
+        if not self.desktop or not self.desktop.retiring:
+            super()._send()
 
     def heard(self, m):
         # Let LOG.heard reach Windows immediately so the panel can yield focus.
@@ -205,11 +229,18 @@ class Session(flash.Session):
 
     async def turn(self, f):
         self.speech_end = None
+        self.turn_requests = 0
+        self.turn_stream = None
         self.turning = True
         try:
             await super().turn(f)
         finally:
             self.turning = False
+            # A transport error in FlashCUA's token consumer can skip its
+            # usual aclose(). Finish aborting before returning the permit.
+            if self.turn_stream is not None:
+                stream, self.turn_stream = self.turn_stream, None
+                await stream.aclose()
         for pending in self.deferred:
             self._say(*pending)
         self.deferred.clear()
@@ -344,8 +375,21 @@ class Session(flash.Session):
                 c.cut += 1
         await super().prime(f)
 
-    async def _request(self, ids, at, max_tokens, *, keep_special=False, keep_pixels=False,
-                       background=False):
+    def _request(self, ids, at, max_tokens, *, keep_special=False, keep_pixels=False,
+                 background=False):
+        if self.desktop:
+            if (background or self.desktop.job is not asyncio.current_task()
+                    or self.desktop not in self.desktop.scheduler.running):
+                raise RuntimeError("Unscheduled model request")
+            self.turn_requests += 1
+            if self.turn_requests > 4:  # original request + three pre-token corrections
+                raise InstructionLimit
+        stream = self._stream(ids, at, max_tokens, keep_special, background)
+        if self.desktop:
+            self.turn_stream = stream
+        return stream
+
+    async def _stream(self, ids, at, max_tokens, keep_special, background):
         from vllm.sampling_params import RequestOutputKind, SamplingParams
 
         self.nreq += 1
@@ -363,7 +407,7 @@ class Session(flash.Session):
         p = prompt(ids, at)
         processor = getattr(self.engine.renderer, "process_for_engine_async", None)
         if processor:
-            if background:
+            if background or self.desktop:
                 # The renderer may outlive cancellation in a worker thread.
                 # Do not touch either half of the replicated P0/P1 input LRU
                 # for a request that might never reach the engine. Image IDs
@@ -372,6 +416,8 @@ class Session(flash.Session):
                 p["skip_mm_cache"] = True
             else:
                 p = await processor(p, time.time())
+        if self.desktop and self.desktop.retiring:
+            raise asyncio.CancelledError
         positions = p.get("mm_placeholders", {}).get("image", [])
         if processor and len(positions) != len(at):
             raise RuntimeError("Visual placeholder count mismatch")
@@ -389,6 +435,8 @@ class Session(flash.Session):
         gen = self.engine.generate(p, sp, request_id)
         try:
             async for out in gen:
+                if self.desktop and self.desktop.retiring:
+                    raise asyncio.CancelledError
                 last = now()
                 if first is None:
                     first = last
@@ -399,8 +447,15 @@ class Session(flash.Session):
                 if isinstance(self.link, Quiet):
                     self.probe_output += out.outputs[0].text
                 yield out
+        except Exception:
+            if self.desktop and asyncio.current_task().cancelling():
+                self.desktop.scheduler.failed = True
+            raise
         finally:
-            await gen.aclose()
+            if self.desktop:
+                await self.desktop.scheduler.close_stream(gen)
+            else:
+                await gen.aclose()
             self.record(
                 "prewarm_request" if background else "request",
                 request=sequence, frame=at[-1][1].n if at else None,
@@ -540,7 +595,8 @@ async def load(a):
     parser = AsyncEngineArgs.add_cli_args(FlexibleArgumentParser())
     # Match the service.sh scheduler budget for direct server.live launches,
     # but respect explicit vLLM tuning, including the old single-sequence path.
-    parser.set_defaults(max_num_seqs=a.clients)
+    width = a.model_seqs or a.clients
+    parser.set_defaults(max_num_seqs=width)
     engine_args = list(a.engine_args)
     tuning = options(a.run)
     if "prefix_match_unit" in tuning:
@@ -557,7 +613,9 @@ async def load(a):
             "encoder_cache_manager_cls": "server.vision_cache.DesktopEncoderCache",
         })])
     args = AsyncEngineArgs.from_cli_args(parser.parse_args(["--model", a.model, *engine_args]))
-    if args.max_num_seqs < a.clients:
+    if a.model_seqs and args.max_num_seqs != width:
+        raise ValueError("--max-num-seqs must match --model-seqs")
+    if args.max_num_seqs < width:
         print(f"vLLM --max-num-seqs={args.max_num_seqs} below --clients={a.clients}; "
               "some concurrent requests will queue in the engine.", flush=True)
     args.enable_log_requests = False
@@ -565,11 +623,14 @@ async def load(a):
         tokens = Frames(engine).encode
         print("tokenizer", json.dumps(dict(options=tokens.opts, ids=tokens.ids,
                                            template=tokens.template_check())), flush=True)
-        if not await warm(engine, a.run, a.clients):
+        if not await warm(engine, a.run, width):
             raise RuntimeError("Visual warm-up failed. Inspect probes.jsonl before serving desktop input.")
 
         def new(link, record):
-            return Session(engine, link, record, options(a.run, desktop=True))
+            config = options(a.run, desktop=True)
+            if a.model_seqs:
+                config.update(prime=False, speech_prime=False, ahead=False, shrink_ahead=False)
+            return Session(engine, link, record, config)
 
         new.check_health = getattr(engine, "check_health", None)
         yield new

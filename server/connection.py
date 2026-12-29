@@ -8,12 +8,15 @@ import uuid
 
 from .asr import ONSET_HEADER
 from .frames import Decoder, now, wire
+from .scheduler import Desktop, PROTOCOL
 from .speech_prime import for_stream
 
 
 class Ears:
-    def __init__(self, path, session):
+    def __init__(self, path, session, desktop=None):
         self.path, self.s = path, session
+        self.desktop = desktop
+        self.audio_until = -math.inf
         self.writer = self.task = None
         self.retry, self.warned = 0, False
         self.prime = None
@@ -26,7 +29,13 @@ class Ears:
         self.retry = now() + 2000
 
     async def audio(self, b):
-        if len(b) < 14 or len(b) > 64012 or len(b) % 2 or not math.isfinite(struct.unpack_from("<d", b, 4)[0]):
+        if len(b) < 14 or len(b) > 64012 or len(b) % 2:
+            return
+        end, = struct.unpack_from("<d", b, 4)
+        if not math.isfinite(end):
+            return
+        # 16 kHz, mono PCM16. Drop even a partial packet from before a stop.
+        if self.desktop and (self.desktop.retiring or end - (len(b) - 12) / 32 < self.audio_until):
             return
         if self.writer is None and now() >= self.retry:
             if not self.path.exists() or not hasattr(asyncio, "open_unix_connection"):
@@ -35,7 +44,8 @@ class Ears:
             try:
                 reader, self.writer = await asyncio.wait_for(
                     asyncio.open_unix_connection(str(self.path)), timeout=.25)
-                self.prime = for_stream(self.s, self.path.parent)
+                if not self.desktop:
+                    self.prime = for_stream(self.s, self.path.parent)
                 self.writer.write(struct.pack("<I", ONSET_HEADER if self.prime else 0))
                 self.task = asyncio.create_task(self.read(reader))
                 self.warned = False
@@ -58,14 +68,19 @@ class Ears:
         try:
             while line := await reader.readline():
                 m = json.loads(line)
-                if "speech_start" in m:
+                if self.desktop and self.desktop.retiring:
+                    continue
+                if self.desktop and m.get("busy"):
+                    self.s.record("asr_busy")
+                    self.desktop.fail("ASR busy", asr_error=True)
+                elif "speech_start" in m:
                     if self.prime:
                         self.prime.start()
                 elif "sentence" in m:
                     if m["sentence"].strip():
                         if self.prime:
                             self.prime.cancel()
-                        self.s.heard(m)
+                        (self.desktop or self.s).heard(m)
                         self.s.record("heard")
                 else:
                     self.s.link.send(wire.LOG, wire.ctrl(words=m["words"]))
@@ -111,6 +126,7 @@ def pair(size):
 
 async def receive(s, ears):
     decoder = Decoder(s.link, s.record)
+    desk = ears.desktop
     while True:
         msg = await asyncio.to_thread(s.link.recv, 100)
         if not msg:
@@ -123,7 +139,13 @@ async def receive(s, ears):
                 s.frame(frame)
                 if ears.prime:
                     ears.prime.observe(s.latest)
+            elif desk and decoder.lost:
+                # A gap invalidates the whole dependent chain until the next keyframe.
+                s.latest = None
+                s.wake.set()
         elif kind == wire.SAY:
+            if desk:
+                raise ValueError("request FIFO requires ordered text with a frame fence")
             stamp, text = wire.parse_say(b)
             if ears.prime:
                 ears.prime.cancel()
@@ -133,6 +155,25 @@ async def receive(s, ears):
             await ears.audio(b)
         elif kind == wire.CTRL:
             m = json.loads(b)
+            if desk and ("stop" in m or "audio_close" in m):
+                floor = m["audio_until"]
+                if not math.isfinite(floor):
+                    raise ValueError("invalid audio fence")
+                ears.audio_until = max(ears.audio_until, floor)
+                if "stop" in m:
+                    s.record("stop")
+                    desk.stop()
+                await ears.close()
+                if "stop" in m:
+                    await desk.retire()
+                continue
+            if desk and "say" in m:
+                if (not isinstance(m["say"], str) or type(m["min_frame"]) is not int
+                        or not 0 <= m["min_frame"] < wire.NONE or not math.isfinite(m["stamp"])):
+                    raise ValueError("invalid text fence")
+                desk.say(t, m["stamp"], m["say"], m["min_frame"])
+                s.record("say")
+                continue
             if ("stop" in m or "options" in m) and ears.prime:
                 ears.prime.cancel()
             if "options" in m:
@@ -151,7 +192,7 @@ async def receive(s, ears):
                 await ears.close()
 
 
-async def connected(link, run, factory, *, initial=(), activity=None):
+async def connected(link, run, factory, *, initial=(), activity=None, scheduler=None):
     session_id = "live" + uuid.uuid4().hex
     with (run / "events.jsonl").open("a", encoding="utf-8", buffering=1) as log:
         def record(kind, **fields):
@@ -166,6 +207,8 @@ async def connected(link, run, factory, *, initial=(), activity=None):
         idle = False
         try:
             record("connect", rtt_ms=link.rtt())
+            if scheduler:
+                link.send(wire.LOG, wire.ctrl(admission=PROTOCOL, epoch=0, session=session_id))
             s = factory(link, record)
             # FlashCUA builds request and image cache keys from Session.name.
             # Use the same unique namespace as the redacted event stream.
@@ -173,8 +216,10 @@ async def connected(link, run, factory, *, initial=(), activity=None):
                 s.name = session_id
             for options in initial:
                 s._control(now(), options)
-            ears = Ears(run / "ears.sock", s)
-            tasks = [asyncio.create_task(receive(s, ears)), asyncio.create_task(s.run())]
+            desktop = Desktop(s, scheduler) if scheduler else None
+            ears = Ears(run / "ears.sock", s, desktop)
+            tasks = [asyncio.create_task(receive(s, ears)),
+                     asyncio.create_task((desktop or s).run())]
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 task.result()

@@ -22,7 +22,7 @@ def size(value):
 def console(event, **fields):
     if sys.stdout is None:  # pythonw.exe has no attached console.
         return
-    if event in {"connecting", "queued", "ready", "sent", "stopped", "paused", "closed",
+    if event in {"connecting", "queued", "model_queue", "ready", "sent", "stopped", "paused", "closed",
                  "error", "reject", "guarded", "release_error", "mic", "mic_error", "asr_error",
                  "stuck", "server_error", "step"}:
         print(event, *fields.values(), flush=True)
@@ -89,11 +89,13 @@ def run_session(session, server, standby=None):
     if not standby.wait_for(session):
         session.notify("closed", status="stopped")
         return "stopped"
-    with standby as (relay, key, _):
+    with standby as (relay, key, status):
         if session.over.is_set() or session.cancel.is_set():
             session.notify("closed", status="stopped")
             return "stopped"
         session.relay = relay
+        if status and status.get("admission") == "request-fifo-v1":
+            session.expected_admission = "request-fifo-v1"
         prior = os.environ.get("LIVE_KEY")
         try:
             os.environ["LIVE_KEY"] = key

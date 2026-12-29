@@ -1,6 +1,6 @@
 """One synthetic desktop per process. Use Skydive.exe --bench-plan PLAN.json.
 
-The plan specifies slot (1..5), a fresh out directory, and optionally go (a
+The plan specifies slot (1..8), a fresh out directory, and optionally go (a
 shared JSON file atomically created with {"at": UNIX_SECONDS} once all clients
 write ready.json), rounds, sync_rounds (repeat with ready-2.json/go-2.json,
 etc.), timeout (seconds per round), wav (16 kHz mono PCM16),
@@ -24,8 +24,11 @@ from client.session import Session, ms
 from deploy import blue
 
 
-LABELS = ("苹果", "香蕉", "西瓜", "蓝莓", "葡萄")
-COLORS = ("#c63b46", "#b47900", "#087e50", "#2460cb", "#7a47b6")
+LABELS = ("苹果", "香蕉", "西瓜", "蓝莓", "葡萄", "草莓", "柠檬", "芒果", "樱桃")
+COLORS = ("#c63b46", "#b47900", "#087e50", "#2460cb", "#7a47b6",
+          "#be356d", "#647900", "#a9500e", "#952935")
+GRID = tuple((94+375*i, 150+150*j, 436+375*i, 278+150*j)
+             for j in range(3) for i in range(3))
 BOXES = ((94, 175, 436, 343), (469, 175, 811, 343), (844, 175, 1186, 343),
          (282, 379, 624, 547), (657, 379, 999, 547))
 
@@ -53,7 +56,8 @@ class Board:
     size = 1280, 736
     hwnd = 1  # Select restricted-window prompting and a zero animation delay.
 
-    def __init__(self, slot):
+    def __init__(self, slot, large=False):
+        self.boxes = GRID if large or slot > 5 else BOXES
         self.target = slot - 1
         self.view = View((0, 0, *self.size), self.size, slot)
         fonts = Path(os.environ["SystemRoot"]) / "Fonts"
@@ -66,7 +70,9 @@ class Board:
     def reset(self, number):
         # A different desktop shifts every fruit. Both a swapped command and
         # coordinates based on another client's image miss the intended target.
-        self.order = [(i - self.target - number + 1) % 5 for i in range(5)]
+        # An odd number of tiles makes both the label and its location unique.
+        count = len(self.boxes)
+        self.order = [(i - self.target - number + 1) % count for i in range(count)]
         self.xy = (42, 50)
         self.actions = []
         self.draw(None)
@@ -75,7 +81,7 @@ class Board:
         image = Image.new("RGB", self.size, "#f1f5fb")
         ink = ImageDraw.Draw(image)
         ink.text((94, 66), f"水果选择     ·     {self.target + 1:02}", "#1f3149", self.small)
-        for fruit, box in zip(self.order, BOXES):
+        for fruit, box in zip(self.order, self.boxes):
             x, y, right, bottom = box
             color, active = COLORS[fruit], selected == fruit
             ink.rounded_rectangle(box, 22, color if active else "white", color, 5)
@@ -107,7 +113,7 @@ class Board:
         if name == "move":
             return
         x, y = self.xy
-        button = next((fruit for fruit, (l, t, r, b) in zip(self.order, BOXES)
+        button = next((fruit for fruit, (l, t, r, b) in zip(self.order, self.boxes)
                        if l <= x <= r and t <= y <= b), None)
         click = name in {"click", "double", "triple"}
         hit = click and button == self.target and not step[3]
@@ -119,7 +125,7 @@ class Board:
 
 class Probe(Session):
     def __init__(self, plan, out):
-        board = Board(plan["slot"])
+        board = Board(plan["slot"], plan.get("large", False))
         super().__init__("", board, out=out, notify=self.observe)
         self.hands = board  # Never dispatch an action to the Windows Hands.
         self.plan = plan
@@ -297,12 +303,15 @@ def run_plan(path, config):
     except (OSError, KeyError, ValueError, TypeError):
         return 1
     try:
-        if type(plan["slot"]) is not int or not 1 <= plan["slot"] <= 5:
+        if type(plan["slot"]) is not int or not 1 <= plan["slot"] <= 8:
             raise ValueError("Invalid slot")
-        server = plan.get("server") or blue._inventory(config).get("default_server")
-        if not isinstance(server, str) or not server.strip():
-            raise blue.SSHConfigError("Missing server")
-        blue.endpoint(server)
+        from deploy.sites import Book
+        server = Book(config.with_name("sites.json")).selected(plan.get("server"))
+        if server is None:
+            server = plan.get("server") or blue._inventory(config).get("default_server")
+            if not isinstance(server, str) or not server.strip():
+                raise blue.SSHConfigError("Missing server")
+            blue.endpoint(server)
         session = Probe(plan, out)
         result = session.report(run_session(session, server))
     except Exception as exc:

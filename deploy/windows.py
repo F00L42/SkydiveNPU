@@ -9,6 +9,7 @@ import threading
 import time
 
 from .blue import SSHConfigError, connect, default_server
+from . import sites
 from .tunnel import NotReady, Tunnel
 
 
@@ -23,6 +24,7 @@ class Standby:
         self.name, self.notify = name, notify
         self.ready = threading.Event()
         self.release = threading.Event()
+        self.closed = threading.Event()
         self.value = self.error = self.tunnel = None
         threading.Thread(target=self._open, daemon=True, name="blue-standby").start()
 
@@ -58,6 +60,7 @@ class Standby:
         finally:
             self.value = self.tunnel = None
             self.ready.set()
+            self.closed.set()
 
     def close(self):
         self.release.set()
@@ -90,10 +93,20 @@ class Standby:
 
     def __exit__(self, *args):
         self.close()
+        if isinstance(self.name, sites.Target):
+            # The worker publishes 'closed' after the old relay has shut down.
+            self.closed.wait(2)
 
 
 @contextmanager
 def gateway(server, targets=False, *, on_open=None):
+    if isinstance(server, sites.Target):
+        from . import relay
+        if targets:
+            raise NotReady("仅 SSH 支持旧版测试服务。")
+        with relay.gateway(server.site, server.authorize()) as connection:
+            yield connection
+        return
     profile = "targets" if targets else os.getenv("SKYDIVE_PROFILE")
     if profile and not targets and profile not in ("q4", "graph"):
         raise NotReady("服务配置无效。")
@@ -123,7 +136,7 @@ def _check_key(key):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--server", help="private SSH inventory alias, e.g. yellow")
+    parser.add_argument("--server", help="site ID or private SSH inventory alias")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--trial", action="store_true")
     parser.add_argument("--targets", action="store_true", help="use dedicated test service only")
@@ -135,10 +148,31 @@ def main():
     if any(v.startswith("--relay") for v in rest):
         parser.error("the SSH relay is automatic")
     try:
-        args.server = args.server or default_server()
+        try:
+            target = sites.Book().selected(args.server)
+        except sites.SiteError:
+            if args.check or args.trial or args.server:
+                raise
+            from client.__main__ import main as client_main
+            return client_main(["--gui", "--standby"], server=sites.SETUP)
+        args.server = target or args.server or default_server()
         if not (args.trial or args.check):
             from client.__main__ import main as client_main
+            if target and not target.autostart and not any(
+                    arg.split("=", 1)[0] in ("--task", "--mic", "--standby") for arg in rest):
+                rest = [*rest, "--standby"]
             return client_main(rest, server=args.server)
+        if target:
+            if args.trial or args.targets:
+                parser.error("This mode requires an SSH profile")
+            info = target.check()
+            # A queue inside the model does not prevent another desktop connecting.
+            busy = not info["available"]
+            print("Service busy" if busy else "Loaded", info["mode"], info["admission"],
+                  "online", info["online"], "/", info["online_limit"],
+                  "active", info["model_active"] if info.get("load_known") else "?", "/", info["model_seqs"],
+                  "waiting", info["model_waiters"] if info.get("load_known") else "?")
+            return 3 if busy else 0
         with gateway(args.server, args.targets) as (relay, key, status):
             if args.check:
                 from client.reference import DLL, wire

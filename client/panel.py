@@ -10,6 +10,8 @@ from ctypes import wintypes as W
 
 from PIL import Image, ImageDraw, ImageTk
 
+from deploy import sites
+
 from .desktop import Desk, pid, user
 from .escape import Escape
 from .reference import ROOT
@@ -39,6 +41,11 @@ REJECTIONS = {
     "repeat": ("重复操作", "已跳过重复输入。"),
 }
 GUARDS = {
+    "model_timeout": ("推理排队超时", "请稍后重新下达指令。"),
+    "model_slow": ("推理超时", "请稍后重新下达指令。"),
+    "hold_timeout": ("已松开按键", "等待时间过长，请确认画面后重新下达指令。"),
+    "asr_busy": ("语音服务繁忙", "请稍后重开麦克风，或使用文字。"),
+    "too_many": ("指令过多", "请重新下达指令。"),
     "focus": ("失去焦点", "请切回目标窗口后重新下达指令。"),
     "stale": ("画面未更新", "请在画面稳定后重新下达指令。"),
     "user": ("手动接管", "请重新下达指令。"),
@@ -117,6 +124,8 @@ def display_text(value):
 
 
 class Panel:
+    pending_services = False
+    site_dialog = None
     title = "桌面助手"
 
     def __init__(self, root, args):
@@ -178,6 +187,8 @@ class Panel:
         self.menu.add_separator()
         self.menu.add_command(label="连接并共享窗口" if args.hwnd else "连接并共享桌面",
                               command=self.toggle)
+        if self.server:
+            self.menu.add_command(label="服务…", command=self.services)
         self.log_button = button(head, "实时日志 ", self.toggle_log, image=self.icons["down"], size=9)
         self.log_button.config(compound="right")
         self.log_button.pack(side="right", padx=px(4))
@@ -239,7 +250,9 @@ class Panel:
         root.after(80, lambda: exempt(root))
         root.after(40, self.poll)
         self.prepare_gateway()
-        if self.autostart:
+        if self.server is sites.SETUP:
+            root.after_idle(self.services)
+        elif self.autostart:
             root.after_idle(self.begin)
 
     def begin(self):
@@ -324,10 +337,47 @@ class Panel:
 
     def prepare_gateway(self):
         """Warm only the authenticated channel. No QUIC, screen or audio yet."""
-        if self.server and not self.closing and not self.standby and not self.session:
+        if (self.server and self.server is not sites.SETUP
+                and not self.closing and not self.standby and not self.session):
             from deploy.windows import Standby
             self.set_connection("准备中", BLUE)
             self.standby = Standby(self.server, self.post)
+
+    def services(self):
+        # Close *before* painting a settings window. Even a pending capture
+        # from an old session must never see another service's invitation.
+        if self.closing or self.pending_services:
+            return
+        self.autostart = False
+        if self.site_dialog:
+            self.site_dialog.window.lift()
+            return
+        if self.standby:
+            self.standby.close()
+            self.standby = None
+            self.set_connection("未连接", MUTED)
+        if self.session:
+            self.pending_services = True
+            self.session.close()
+            self.status_text("正在断开", "正在释放控制并关闭麦克风。")
+            return
+        from .site_dialog import Services
+        self.restore()
+        self.site_dialog = Services(self)
+
+    def switch_site(self, target):
+        if self.session or self.pending_services:
+            raise RuntimeError("an active session cannot be reassigned")
+        self.server = self.args.server = target
+        self.args.task, self.args.mic = "", False
+        self.halted = self.pending_draft = self.draft_changed = False
+        self.editor.delete("1.0", "end")
+        self.hint()
+        self.editor.edit_reset()
+        self.clear_log()
+        self.status_text("", "")
+        self.set_connection("未连接", MUTED)
+        self.prepare_gateway()
 
     def discard_stale_standby(self):
         # Only an unused SSH channel can be discarded. A live or interrupted
@@ -481,7 +531,10 @@ class Panel:
 
     def start(self, task="", mic=False):
         self.autostart = False
-        if self.session is not None or self.closing:
+        if self.session is not None or self.closing or self.pending_services or self.site_dialog:
+            return
+        if self.server is sites.SETUP:
+            self.services()
             return
         self.discard_stale_standby()
         if self.key is not None:
@@ -495,8 +548,10 @@ class Panel:
             self.status_text("目标窗口不可用", "请选择当前桌面的窗口。", DANGER)
             return
         try:
-            self.session = Session(self.relay.get(), desk, task=task, mic=mic, notify=self.session_event,
-                                   timeout=self.args.timeout or 0, out=self.args.out)
+            session = Session(self.relay.get(), desk, task=task, mic=mic,
+                              notify=lambda event, **d: self.session_event(event, _session=session, **d),
+                              timeout=self.args.timeout or 0, out=self.args.out)
+            self.session = session
         except ValueError:
             self.status_text("无法启动会话", "请检查 SKYDIVE_SETTLE_MS 设置。", DANGER)
             return
@@ -525,13 +580,18 @@ class Panel:
 
     def work(self, session, standby):
         status = "error"
+        source = {"_session": session} if hasattr(self, "session") else {}
         try:
             from .__main__ import run_session
             status = run_session(session, self.server, standby)
         except Exception as e:
-            self.post("error", code=type(e).__name__)
+            from deploy.relay import AccessError
+            if isinstance(e, (AccessError, sites.SiteError)):
+                self.post("error", code=type(e).__name__, detail=str(e), **source)
+            else:
+                self.post("error", code=type(e).__name__, **source)
         finally:
-            self.post("closed", status=status)
+            self.post("closed", status=status, **source)
 
     def toggle(self):
         if self.session:
@@ -644,6 +704,10 @@ class Panel:
         self.root.after(50, self.poll)
 
     def update(self, event, d):
+        if "_session" in d and d.pop("_session") is not self.session:
+            return
+        if self.pending_services and event not in ("closed", "release_error", "mic"):
+            return
         if event == "idle_pause":
             # Esc can land between begin() and publishing the new session.
             if self.connecting:
@@ -656,7 +720,7 @@ class Panel:
                 self.pending_draft = False
                 self.restore()
             return
-        if (event in ("heard", "words", "drawing", "step", "ready", "resumed", "paused")
+        if (event in ("heard", "words", "drawing", "step", "ready", "resumed", "paused", "model_queue")
                 and self.session and self.session.suspended.is_set()):
             # A queued pre-Esc transcript must not hide the newly opened panel.
             return
@@ -682,6 +746,11 @@ class Panel:
             self.set_connection(status, BLUE)
             self.status_text(status, "Esc 取消排队", BLUE)
             self.line(status)
+        elif event == "model_queue" and self.session and not self.session.over.is_set():
+            pos = d["position"]
+            title = f"等待推理 · 第 {pos} 位" if pos else "执行中"
+            self.status_text(title, "Esc 取消排队" if pos else "", BLUE)
+            self.line(title)
         elif event == "resend":
             self.pending_draft = False
             self.status_text("已轮到你", "请确认目标窗口并重新发送指令。", BLUE)
@@ -808,6 +877,8 @@ class Panel:
             }.get(d.get("code"), "请检查服务状态和桌面权限。")
             if event == "release_error":
                 msg = "按键释放失败，请手动检查修饰键和鼠标。"
+            elif d.get("code") in ("AccessError", "SiteError"):
+                msg = d["detail"] + " 可在设置中更换服务。"
             self.line(msg, "提示")
             self.status_text("操作异常", msg, DANGER)
             self.restore()
@@ -830,6 +901,9 @@ class Panel:
             elif not self.failed:
                 self.status_text("已取消" if d["status"] == "stopped" else "已断开", "")
             self.restore()
+            if self.pending_services:
+                self.pending_services = False
+                self.services()
 
     def clear_drawing(self):
         if self.drawing:
