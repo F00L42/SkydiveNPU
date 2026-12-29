@@ -2,7 +2,7 @@
 
 [下载 v3](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [黄区 4 卡 910B4 部署指南](https://github.com/F00L42/SkydiveNPU/discussions/1) · [离线手册](docs/Yellow_910B4.md) · [速查](docs/Yellow_Quick.md) · [并发验收](docs/Concurrent.md) · [上游来源与变更](third_party/README.md)
 
-**开发版**　[界面改动](client/README.md) · [语音预热和双实例实测](docs/Latency_Lab.md) · [多人服务架构提案](docs/Architecture_Next.md)。已发布的 v3 和黄区默认配置不变。
+**开发体验版**　[按附录 C 构建、分发和回退](docs/Yellow_910B4.md#附录-c-可选体验版)。只试[新版界面和单按钮防重复点击](client/README.md)可继续连接 v3 服务。起声时的视觉预热需升级服务端，默认关闭。参见[语音预热和双实例实测](docs/Latency_Lab.md)与[多人服务架构提案](docs/Architecture_Next.md)。已发布的 v3 和黄区默认配置不变。
 
 **同事体验**　请向管理员领取自己的个人 ZIP，完整解压到可写目录。先收起所有显示器上的敏感内容，再双击 `Skydive\Skydive.exe`。接入后自动共享桌面、开启麦克风。看到悬浮条「录音中」即可说话。无需安装 Python、Git 或 Rust。个人包内含专用私钥，请勿转发。
 

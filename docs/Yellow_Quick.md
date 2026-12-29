@@ -1,6 +1,10 @@
 ## v3 速查 · 黄区 4 卡 910B4
 
-[发布包](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [完整手册](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/Yellow_910B4.md) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/SSH.md) · [910B3 实测](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/Concurrent.md)
+[发布包](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [完整手册](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Yellow_910B4.md) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/SSH.md) · [910B3 实测](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/Concurrent.md)
+
+**可选体验版**　[附录 C](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Yellow_910B4.md#附录-c-可选体验版) 指定 [a641795](https://github.com/F00L42/SkydiveNPU/tree/a641795017a9b2f592845b5743ddbd074c8190b6) 源码。仅试收音波形、四行输入和单按钮防重复点击，照 C.1–C.2 换个人 ZIP 即可，v3 服务保持运行。拦截重复输入只停止当前任务，暂停收音和共享请按 Esc。
+
+起声时的视觉预热默认关闭。要试用，按 C.3–C.4 先备份，再同步升级模型服务与 ASR，启用 `{"speech_prime":true,"vision_cache":"trace"}`，重验探针和 ACL。直接改发布版 v3 的配置不会启用它。[B3 四人语音首击中位数](https://github.com/F00L42/SkydiveNPU/blob/a641795017a9b2f592845b5743ddbd074c8190b6/docs/Latency_Lab.md)从 3.24 秒降至 2.30 秒，混合输入时文字从 2.51 秒升至 3.69 秒。B4 需现场复验。下文命令仍适用于正式 v3。
 
 **给同事**　领取自己的个人 ZIP，完整解压到本人可写目录。收起所有显示器的敏感内容，双击 `Skydive\Skydive.exe`。接入后自动共享完整桌面并开麦，等「录音中」再说话。按实体 Esc 暂停，点键盘可发文字，点麦克风继续，用完点「断开」。个人包有未加密的专用私钥，严禁转发。
 

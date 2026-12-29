@@ -1,6 +1,6 @@
 # SkydiveNPU v3 · 黄区 4 卡 910B4 部署与 Windows 分发
 
-[下载 v3](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [固定源码](https://github.com/F00L42/SkydiveNPU/tree/stage1-910b4-v3) · [日常速查](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/Yellow_Quick.md) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/SSH.md)
+[下载 v3](https://github.com/F00L42/SkydiveNPU/releases/tag/stage1-910b4-v3) · [v3 源码](https://github.com/F00L42/SkydiveNPU/tree/stage1-910b4-v3) · [日常速查](https://github.com/F00L42/SkydiveNPU/discussions/1#discussioncomment-20763751) · [SSH 配置](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/deploy/SSH.md) · [含体验版步骤的手册](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Yellow_910B4.md)
 
 **部署目标**　一套服务、一份 Qwen4、一份 Paraformer。黄区配置为 `PROFILE=q4 TP=4 CLIENTS=4`，**4 人同时操作各自的 Windows 桌面，另有 4 个等待位**。第 5 人按顺序等待，轮到自己后自动接入。可将活动人数设为 1–5。`TP` 是模型使用的卡数，`CLIENTS` 是可同时使用的桌面数，两者独立。
 
@@ -9,6 +9,8 @@
 | 首次部署 | 依次完成第 1–6 步。离线缺镜像、模型或语音依赖时，在第 2 步后执行附录 A |
 | 已部署 v1 或 v2 | 第 2 步取得 v3，第 8 步备份并更新，按第 5、6 步重启和验收 |
 | 已部署 v3 | 重启、改并发或临时回退看第 7 步。新同事只需第 6 步 |
+| 试用新版悬浮条和单按钮防重复点击 | 按文末附录 C.1–C.2 准备体验版个人包，沿用 v3 服务 |
+| 试用起声时的视觉预热 | 完成 C.1–C.2 后，在空闲实例执行 C.3–C.4。此功能默认关闭，混合输入时文字任务可能变慢 |
 | 收到管理员的个人 ZIP | 收起所有屏幕上的敏感内容，完整解压到本人可写目录，双击 `Skydive\Skydive.exe`，看到「录音中」再说话。无需安装 Python、Git 或昇腾软件 |
 
 **连接方式**　Windows 仅需访问 SSH。宿主机上的 `deploy/tunnel.py --gateway q4` 将 FlashCUA 会合和数据流转给本机服务。容器内 `server.live` 直接用 vLLM 引擎加载 Qwen4，独立的 `server.asr` 通过 `runs/q4/ears.sock` 提供流式中文识别。无需另起 OpenAI HTTP 服务或配置模型 API 地址。使用下文指定的镜像，未另打 vLLM-Ascend 源码补丁。
@@ -17,7 +19,7 @@
 
 正式包经过 Windows 本机回放验证。使用五套临时个人授权，四个独立进程同时完成操作，第五个检查满席返回 `busy`，释放后返回 `ready`。另在 910B3 容器的独立临时目录验证了 ARM64 库和服务端离线用例。[v3 验证清单](https://github.com/F00L42/SkydiveNPU/blob/stage1-910b4-v3/docs/evidence/windows-portable-v3.json)列明各测试的环境与边界。
 
-**终端 A** 是黄区 Linux 宿主机 Bash，使用获准管理容器、专用账号和目录的管理员身份。**终端 B** 是可达该机 SSH 入口的 Windows x64 工作站。命令块按顺序执行，任一步出错先处理再继续。下文用 **【按现场替换】** 标明需核验的入口、卡号、目录与账号。两端统一使用 `stage1-910b4-v3`。
+**终端 A** 是黄区 Linux 宿主机 Bash，使用获准管理容器、专用账号和目录的管理员身份。**终端 B** 是可达该机 SSH 入口的 Windows x64 工作站。命令块按顺序执行，任一步出错先处理再继续。下文用 **【按现场替换】** 标明需核验的入口、卡号、目录与账号。正式部署两端统一使用 `stage1-910b4-v3`。v3 发布页随附的离线手册保留发布时的内容，试用时另带本文附录 C。
 
 ## 1. 核对四张卡、分区和通信入口
 
@@ -581,3 +583,176 @@ if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { 
 ```
 
 记录 `runs/demo-*/panel.json` 和同目录的 `targets.jsonl`。检查 `passed=true`、`restricted=true`、`first_hits=3`、`typed=true`、`audio_packets=0`、`errors=0`。这一步只验收限定窗口，真人语音和跨应用仍按第 6 步单独验证。
+
+## 附录 C 可选体验版
+
+**只试界面和防重复点击，完成 C.1 和 C.2 即可，运行中的 v3 服务无需重启。** 要试起声时提前看图，再执行 C.3–C.4。正式发布包和本手册第 1–8 步仍使用 v3。首次部署先按正文跑通 v3，保留一套可回退的个人包。
+
+[体验版源码 a641795](https://github.com/F00L42/SkydiveNPU/tree/a641795017a9b2f592845b5743ddbd074c8190b6)沿用附录 A 的镜像、权重、SSH 入口与四席配置。语音预热默认关闭。开启时仅在 Silero 确认开口后预填一次画面，后台输出不执行。正式动作仍需语音结束后的新画面。无需重编 vLLM-Ascend，未验证正式版 0.34.0。
+
+| 910B3 实测场景 | 对照首击中位数 | 体验组首击中位数 |
+| --- | ---: | ---: |
+| 四人语音，v3 与最终客户端加预热 | 3.24 秒 | 2.30 秒 |
+| 四人文字，同上 | 2.66 秒 | 2.73 秒 |
+| 两人说话、两人打字，关闭与开启预热，语音侧 | 3.47 秒 | 2.35 秒 |
+| 同一批混合输入，文字侧 | 2.51 秒 | 3.69 秒 |
+
+[实测与失败样本](https://github.com/F00L42/SkydiveNPU/blob/a641795017a9b2f592845b5743ddbd074c8190b6/docs/Latency_Lab.md)来自一台 Windows 的独立进程、合成桌面和预录语音。混合输入下文字变慢，目标移动时也有长等待。四卡 910B4 尚需现场验证。保留一套 TP4，双 TP2 分流仍处于[架构评估](https://github.com/F00L42/SkydiveNPU/blob/a641795017a9b2f592845b5743ddbd074c8190b6/docs/Architecture_Next.md)阶段。
+
+**交付复核**　Windows 复跑 564 项通过，含 100 条合成语音的 Silero 回放。Linux 专用套接字用例在 Windows 跳过。本机还用实包和临时密钥演练了个人分发、服务目录切换与回退，复原的 v3 文件清单及内容一致。演练模拟了文件锁与事件日志，未操作黄区服务。
+
+### C.1 从固定源码备料
+
+**获准联网的 Windows x64 构建机。** 准备 Git、uv、tar.exe、MSVC 和 Windows SDK。**【按现场替换】** 把第 2 步已核验的 `skydive-b4-v3.tar.gz` 放在当前目录，复用其中的 ARM64 传输库。以下在新目录构建两个无现场凭据的包，交付给同事时还需执行 C.2。若已取得管理员按本节生成的包和可信校验清单，可直接到下方宿主机检查。
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }
+$v3 = (Resolve-Path .\skydive-b4-v3.tar.gz).Path
+if ((Get-FileHash $v3 -Algorithm SHA256).Hash -ne '19e1d44f6919795d97074a03bbfa8eb57dc5095a8670d7742dede3249d09d355') { throw 'Unexpected v3 archive' }
+git clone https://github.com/F00L42/SkydiveNPU.git SkydiveNPU-preview
+if ($LASTEXITCODE) { throw 'Clone failed' }
+Set-Location SkydiveNPU-preview
+git checkout --detach a641795017a9b2f592845b5743ddbd074c8190b6
+if ($LASTEXITCODE) { throw 'Checkout failed' }
+.\setup.ps1 -RuntimeOnly
+.\transport\build.ps1 -Bootstrap -NoInstall
+New-Item -ItemType Directory -Path .\runs\preview | Out-Null
+tar.exe -xzf $v3 -C .\runs\preview liblivenet.new
+if ($LASTEXITCODE) { throw 'Extract failed' }
+.\.venv\Scripts\python.exe -m deploy.stage --lib runs\preview\liblivenet.new --bundle runs\preview\skydive-b4-preview.tar.gz
+if ($LASTEXITCODE) { throw 'ARM64 build failed' }
+.\.venv\Scripts\python.exe -m deploy.portable --out runs\preview\Skydive-Windows-x64-preview.zip
+if ($LASTEXITCODE) { throw 'Windows build failed' }
+Push-Location .\runs\preview
+try {
+    $lines = Get-FileHash skydive-b4-preview.tar.gz,Skydive-Windows-x64-preview.zip -Algorithm SHA256 |
+        ForEach-Object { $_.Hash.ToLowerInvariant() + '  ' + (Split-Path $_.Path -Leaf) }
+    [IO.File]::WriteAllText("$PWD\PREVIEW-SHA256SUMS", ($lines -join "`n") + "`n", [Text.Encoding]::ASCII)
+    Get-Content PREVIEW-SHA256SUMS
+} finally { Pop-Location }
+~~~
+
+构建时应见 `--self-test` 成功，未配置的基础包执行 `--check` 应报 `MissingConfig`。把 `runs\preview` 中的两个压缩包和 `PREVIEW-SHA256SUMS` 按现场流程送到终端 A。保留 v3 目录及校验文件。重新打包时以本次构建机输出为准，通过可信渠道复核哈希。
+
+**终端 A · 【按现场替换】** 使用独立目录 `/data/incoming/skydive-preview`。两项均为 `OK` 再继续。
+
+~~~bash
+cd /data/incoming/skydive-preview
+sha256sum -c PREVIEW-SHA256SUMS
+~~~
+
+### C.2 只换 Windows 客户端
+
+按第 6.1 步核验 SSH 入口和主机公钥。**【按现场替换】** 使用第 6.2 步的专用账号、入口、新编号及已锁定的主机公钥。原 v3 的 `provision.py` 可直接处理本次基础包。
+
+~~~bash
+(
+  set -eu
+  umask 077
+  cd /opt/skydive-stage1
+  python3 deploy/provision.py \
+    --client /data/incoming/skydive-preview/Skydive-Windows-x64-preview.zip \
+    --host ssh.example.invalid --port 22 --user operator \
+    --known-hosts /data/incoming/skydive/known_hosts \
+    --name trial01 --out /data/skydive-users
+)
+~~~
+
+按第 6.2 步将示例中的 `user01` 全部换成 `trial01`，安装 `trial01.pub` 的整条受限授权，注释仍为 `skydive-v3-trial01`。仅将 `trial01.zip` 交给对应同事。原客户端退出后解压到新目录，按第 6.3 步核对 `--self-test` 和 `--check`，再双击使用。回退时退出体验版，打开原个人包，按台账撤销试用授权。
+
+确认音量波形跟随说话变化，按 Esc 暂停共享，点键盘后输入框随内容扩展至四行。选一个可撤销的测试窗口，用「请点击确认按钮」这类单步指令核对实际点击次数。保护只覆盖有限的中文单按钮句式和相邻落点。**拦截重复动作只停止当前任务，按实体 Esc 才会同时暂停收音和共享。**
+
+### C.3 可选的语音预热
+
+限已验证可用的标准 v3 专用实例。优先用空闲测试机。**有其他人在使用时不要切换。** 以下假设没有现场定制的 `options.json`。有该文件时先核对并单独备份，避免覆盖现有设置。本次仅替换 `server/`，其中包含 ASR 和模型适配器。其余网关、运行库、镜像、模型及授权保持 v3 原样。
+
+**终端 A。** 按第 7 步让所有人退出，停模型和 ASR，核对进程及 NPU 释放，容器保持运行。以下以 GNU tar 解包，`runs/trial-a641795` 须为新目录。该目录保留原服务供回退。
+
+~~~bash
+(
+  set -eu
+  umask 077
+  cd /data/incoming/skydive-preview
+  sha256sum -c PREVIEW-SHA256SUMS
+  cd /opt/skydive-stage1
+  flock -n runs/model.lock true
+  flock -n runs/asr.lock true
+  test ! -e runs/q4/ready
+  test ! -e runs/q4/ears.ready
+  test ! -e runs/q4/ears.sock
+  test ! -e runs/q4/options.json
+  test ! -e server/speech_prime.py
+  mkdir -m 700 runs/trial-a641795
+  tar -xzmf /data/incoming/skydive-preview/skydive-b4-preview.tar.gz \
+    -C runs/trial-a641795 --wildcards 'server/*'
+  test -s runs/trial-a641795/server/asr/__main__.py
+  test -s runs/trial-a641795/server/speech_prime.py
+  test -s runs/trial-a641795/server/vision_cache.py
+  printf '%s\n' '{"speech_prime":true,"vision_cache":"trace"}' > runs/trial-a641795/options.json
+  mv server runs/trial-a641795/server-v3
+  mv runs/trial-a641795/server server
+  mv runs/trial-a641795/options.json runs/q4/options.json
+)
+~~~
+
+`"trace"` 仅记录缓存行为，沿用引擎的回收顺序。保留默认前缀匹配粒度，不设置 `prefix_match_unit`。两项选项的读取时机见[服务端说明](https://github.com/F00L42/SkydiveNPU/blob/a641795017a9b2f592845b5743ddbd074c8190b6/server/README.md#实验版视觉预热)。
+
+**重新执行第 5.1–5.3 步和第 6.1 步。** 每个新终端均设 `export PROFILE=q4 TP=4 CLIENTS=4`。先起 ASR，额外确认 `ears.ready` 中 `speech_start=true`、`vad=silero`。再起模型，重新检查 5/5、2/2、4/4，激活并重设 ACL。首次编译可能超过 15 分钟，先看本次日志和 PID，勿重复启动。
+
+### C.4 验收与回退
+
+**终端 A。** 在新一轮试用开始前记录事件位置，保持同一个 Bash 窗口。日志为追加写入。
+
+~~~bash
+cd /opt/skydive-stage1
+export PROFILE=q4 TP=4 CLIENTS=4
+python3 -I -S - <<'PY'
+import json
+from pathlib import Path
+a = json.loads(Path("runs/q4/ears.ready").read_text())
+assert a.get("speech_start") is True and a["vad"] == "silero"
+print("ASR onset enabled")
+PY
+start=0
+if test -f runs/q4/events.jsonl; then start=$(wc -l < runs/q4/events.jsonl); fi
+~~~
+
+**终端 B。** 按第 6.3–6.4 步重新接入。先在静止画面说一条完整指令，再用四台电脑分别发令，另做两人语音、两人文字和说话时窗口变化的测试。比较语音结束或文字发送到首个正确动作的时间，核对是否重复、串到他人或在 Esc 后继续操作。
+
+**终端 A。** 本轮任务完成后只统计事件名，避免输出转写正文。
+
+~~~bash
+tail -n "+$((start+1))" runs/q4/events.jsonl | python3 -I -S -c '
+from collections import Counter
+import json, sys
+c = Counter(json.loads(line)["kind"] for line in sys.stdin if line.strip())
+for key in ("asr_connected","heard","prewarm_request","prewarm_cancel","prewarm_failed","request","did","failed"):
+    print(key, c[key])'
+~~~
+
+应有 `heard`、正式 `request` 和 `did`。静态画面空闲起声时查看 `prewarm_request` 或 `prewarm_cancel`，后者可由整句到达或画面变化触发。只有取消记录无法确认加速，若长期两项都为零，核对客户端是否重新连接、ASR 能力与实验配置。出现 `prewarm_failed`、错误动作或明显文字退化时先停试。切回默认后按相同输入复测。
+
+**恢复 v3。** 让所有人退出，按第 7 步停止两个进程并确认资源释放。下列命令保留体验版文件和配置以便复盘。若安装中断，先按实际目录检查哪个移动步骤已成功。
+
+~~~bash
+(
+  set -eu
+  cd /opt/skydive-stage1
+  flock -n runs/model.lock true
+  flock -n runs/asr.lock true
+  test ! -e runs/q4/ready
+  test ! -e runs/q4/ears.ready
+  test ! -e runs/q4/ears.sock
+  test -s runs/trial-a641795/server-v3/live.py
+  test ! -e runs/trial-a641795/server-preview
+  test ! -e runs/trial-a641795/options-preview.json
+  if test -f runs/q4/options.json; then
+    mv runs/q4/options.json runs/trial-a641795/options-preview.json
+  fi
+  mv server runs/trial-a641795/server-preview
+  mv runs/trial-a641795/server-v3 server
+)
+~~~
+
+按第 5 步重新启动 v3 两个进程并验收，重做第 6.1 步的 ACL 和第 6.3–6.4 步的连接与操作验证。若只关闭预热、保留体验版程序，可在停机后将实验 `options.json` 移到独立备份目录，保留 `server/` 再重启。
