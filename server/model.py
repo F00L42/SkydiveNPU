@@ -1,4 +1,4 @@
-"""Stock vLLM adapter for upstream FlashCUA's Qwen Session.
+"""vLLM adapter for upstream FlashCUA's Qwen Session.
 
 No vllm.patch dependency: hand native RGB images to the registered multimodal
 processor. Keep the original Context, generation/interruption logic and _send.
@@ -344,11 +344,15 @@ class Session(flash.Session):
                 c.cut += 1
         await super().prime(f)
 
-    async def _request(self, ids, at, max_tokens, *, keep_special=False, keep_pixels=False):
+    async def _request(self, ids, at, max_tokens, *, keep_special=False, keep_pixels=False,
+                       background=False):
         from vllm.sampling_params import RequestOutputKind, SamplingParams
 
         self.nreq += 1
-        request_id = f"{self.name}-{self.nreq}"
+        sequence = self.nreq
+        request_id = f"{self.name}-{sequence}"
+        if background:
+            request_id += "-prime" if self.o.get("vision_cache") is True else "-observe"
         # With reasoning enabled the pinned Session splits on its closing
         # marker before publishing RIL. Native Qwen4 marks it as special.
         sp = SamplingParams(**self.sample, logit_bias=self.never, max_tokens=max_tokens,
@@ -359,7 +363,15 @@ class Session(flash.Session):
         p = prompt(ids, at)
         processor = getattr(self.engine.renderer, "process_for_engine_async", None)
         if processor:
-            p = await processor(p, time.time())
+            if background:
+                # The renderer may outlive cancellation in a worker thread.
+                # Do not touch either half of the replicated P0/P1 input LRU
+                # for a request that might never reach the engine. Image IDs
+                # still participate in the encoder and KV caches.
+                p = await processor(p, time.time(), skip_mm_cache=True)
+                p["skip_mm_cache"] = True
+            else:
+                p = await processor(p, time.time())
         positions = p.get("mm_placeholders", {}).get("image", [])
         if processor and len(positions) != len(at):
             raise RuntimeError("Visual placeholder count mismatch")
@@ -390,7 +402,8 @@ class Session(flash.Session):
         finally:
             await gen.aclose()
             self.record(
-                "request", request=self.nreq, frame=at[-1][1].n if at else None,
+                "prewarm_request" if background else "request",
+                request=sequence, frame=at[-1][1].n if at else None,
                 images=len(at), prompt_tokens=len(p["prompt_token_ids"]) if processor else None,
                 vision_tokens=sum(pos.length for pos in positions) if processor else None,
                 preprocess_ms=round(prepared - begin, 3) if processor else None,
@@ -528,7 +541,22 @@ async def load(a):
     # Match the service.sh scheduler budget for direct server.live launches,
     # but respect explicit vLLM tuning, including the old single-sequence path.
     parser.set_defaults(max_num_seqs=a.clients)
-    args = AsyncEngineArgs.from_cli_args(parser.parse_args(["--model", a.model, *a.engine_args]))
+    engine_args = list(a.engine_args)
+    tuning = options(a.run)
+    if "prefix_match_unit" in tuning:
+        unit = tuning["prefix_match_unit"]
+        if type(unit) is not int or unit < 1:
+            raise ValueError("prefix_match_unit must be a positive integer")
+        if any(flag.split("=")[0] == "--prefix-match-unit" for flag in engine_args):
+            raise ValueError("prefix_match_unit cannot override --prefix-match-unit")
+        engine_args.extend(["--prefix-match-unit", str(unit)])
+    if tuning.get("vision_cache") in (True, "trace"):
+        if any(flag.split("=")[0] == "--ec-manager-config" for flag in engine_args):
+            raise ValueError("vision_cache cannot override --ec-manager-config")
+        engine_args.extend(["--ec-manager-config", json.dumps({
+            "encoder_cache_manager_cls": "server.vision_cache.DesktopEncoderCache",
+        })])
+    args = AsyncEngineArgs.from_cli_args(parser.parse_args(["--model", a.model, *engine_args]))
     if args.max_num_seqs < a.clients:
         print(f"vLLM --max-num-seqs={args.max_num_seqs} below --clients={a.clients}; "
               "some concurrent requests will queue in the engine.", flush=True)

@@ -16,7 +16,8 @@ from .reference import ROOT
 from .session import Session
 from .activity import Activity, STEPS
 from .panel_widgets import (BLUE, DANGER, FONT, GREEN, INK, LINE, MUTED, PAPER,
-                            LogView, Microphone, button, composer, frame, glyph, label, primary)
+                            LogView, Microphone, StatusPill, button, composer, frame,
+                            glyph, keyboard_glyph, label, primary)
 
 
 PREFS = ROOT / "runs" / "panel-settings.json"
@@ -116,14 +117,14 @@ def display_text(value):
 
 
 class Panel:
-    title = "Skydive NPU"
+    title = "桌面助手"
 
     def __init__(self, root, args):
         self.root, self.args = root, args
         self.server = getattr(args, "server", None)
         self.session = self.thread = self.standby = None
         self.last_foreground = external_window(user.GetForegroundWindow())
-        self.halted = self.pending_draft = False
+        self.halted = self.pending_draft = self.draft_changed = False
         self.closing = self.recording = self.connecting = self.failed = False
         self.autostart = bool(args.task or args.mic)
         if args.mic and not args.task:
@@ -146,9 +147,10 @@ class Panel:
         self.width = px(404)
         self.icon = logo(px(32))
         self.icons = {name: glyph(name, color, px(size)) for name, color, size in (
-            ("keyboard", MUTED, 24), ("stop", DANGER, 15), ("settings", MUTED, 17),
+            ("stop", DANGER, 15), ("settings", MUTED, 17),
             ("down", MUTED, 13), ("up", BLUE, 13))}
-        self.icons["typing"] = glyph("keyboard", BLUE, px(24))
+        self.icons["keyboard"] = keyboard_glyph(px, False)
+        self.icons["typing"] = keyboard_glyph(px, True)
         self.dots = {color: glyph("dot", color, px(12)) for color in (MUTED, GREEN, BLUE, DANGER)}
         self.collapse = tk.BooleanVar(root, value=auto_collapse())
         root.title(self.title)
@@ -203,16 +205,20 @@ class Panel:
         self.mic.pack(side="left", fill="x", expand=True)
         self.keyboard_open = False
         self.keyboard_button = button(actions, "文字输入", self.toggle_keyboard, image=self.icons["keyboard"])
-        self.keyboard_button.config(compound="none", padx=px(8), pady=px(8))
+        self.keyboard_button.config(compound="none", padx=0, pady=0, activebackground=PAPER)
         self.keyboard_button.pack(side="right", padx=(px(10), 0))
         self.halt = button(actions, " 停止", self.stop, color=DANGER, image=self.icons["stop"])
 
         self.keyboard = frame(controls)
         card, focus = composer(self.keyboard, px)
-        self.editor = tk.Text(card, width=1, height=3, wrap="char", font=(FONT, 11), undo=True,
+        self.go = primary(card, px, self.send)
+        self.go.pack(side="right", anchor="s", padx=(px(8), 0))
+        self.editor = tk.Text(card, width=1, height=1, wrap="char", font=(FONT, 11), undo=True,
                               fg=INK, bg=PAPER, insertbackground=BLUE, bd=0, relief="flat",
-                              highlightthickness=0, spacing2=px(2))
-        self.editor.pack(fill="x", pady=(px(2), px(10)))
+                              highlightthickness=0)
+        self.editor.pack(side="left", fill="x", expand=True, pady=px(4))
+        self.editor.bind("<<Modified>>", self.fit_draft)
+        self.editor.bind("<Configure>", self.fit_draft)
         self.editor.bind("<Return>", self.enter)
         self.editor.bind("<Control-a>", self.select_all)
         self.editor.bind("<FocusIn>", self.remove_hint)
@@ -221,8 +227,6 @@ class Panel:
         self.editor.bind("<FocusOut>", lambda _: focus(False), add="+")
         self.placeholder = False
         self.hint()
-        self.go = primary(card, px, self.send)
-        self.go.pack(side="right")
 
         self.notice = frame(body)
         self.status = label(self.notice, "", 9, INK, True)
@@ -259,12 +263,24 @@ class Panel:
     def live_controls(self, connected):
         if connected:
             self.link_button.pack(side="left", padx=self.px(5))
-            self.halt.pack(side="right", padx=(self.px(10), 0))
         else:
             self.link_button.pack_forget()
             self.halt.pack_forget()
         self.menu.entryconfigure(2, label="断开连接" if connected else
                                  "连接并共享窗口" if self.args.hwnd else "连接并共享桌面")
+
+    def fit_draft(self, event=None):
+        # Rearm <<Modified>> for paste, undo and IME edits, without losing
+        # evidence of a change between submitting the draft and sending SAY.
+        if self.editor.edit_modified():
+            self.draft_changed = True
+            self.editor.edit_modified(False)
+        if self.keyboard_open and self.editor.winfo_ismapped():
+            lines = self.editor.count("1.0", "1.0 + 4 display lines", "displaylines")
+            height = min(4, lines[0] if lines else 1)
+            if height != int(self.editor["height"]):
+                self.editor.config(height=height)
+                self.root.after_idle(self.resize)
 
     def toggle_keyboard(self):
         self.keyboard_open = not self.keyboard_open
@@ -358,12 +374,12 @@ class Panel:
         # mirror the transcript, history, or a model answer onto the desktop.
         if title.startswith("第 "):
             self.hud_status = f"{title}  ·  {self.feedback}"
-        elif title == "已识别":
-            self.hud_status = "已收到语音指令"
-        elif title != "正在听":
+        elif title == "正在听":
+            self.hud_status = ""
+        else:
             self.hud_status = title or ("正在连接" if self.connecting else "已就绪")
         if self.hud:
-            self.hud_label.configure(text=self.hud_text())
+            self.pill.show(*self.hud_content())
 
     def show_notice(self):
         # Expanded history already contains the action and model reply.
@@ -380,12 +396,11 @@ class Panel:
                              before=self.log_view if self.log_open else None)
         self.resize()
 
-    def hud_text(self):
-        if self.hud_status.startswith("排队中"):
-            return f"{self.hud_status}    ·    Esc 取消"
-        prefix = "●  录音中    ·    " if self.recording else ""
-        hint = "Esc 暂停" if self.halted else "Esc 停止"
-        return f"{prefix}{self.hud_status}    ·    {hint}"
+    def hud_content(self):
+        if self.connecting:
+            return False, self.hud_status, "取消"
+        status = "" if self.recording and self.hud_status == "已就绪" else self.hud_status
+        return self.recording, status, "暂停"
 
     def wait_for_window(self):
         if self.pending_draft:
@@ -442,9 +457,11 @@ class Panel:
         hud.overrideredirect(True)
         hud.attributes("-topmost", True)
         hud.attributes("-alpha", .96)
-        hud.configure(bg="#17243B")
-        self.hud_label = label(hud, self.hud_text(), 9, PAPER, True, padx=15, pady=7)
-        self.hud_label.pack()
+        hud.attributes("-transparentcolor", StatusPill.key)
+        hud.configure(bg=StatusPill.key)
+        self.pill = StatusPill(hud, self.px)
+        self.pill.show(*self.hud_content())
+        self.pill.pack()
         hud.geometry(f"+{self.px(22)}+{max(10, self.root.winfo_screenheight() - self.px(108))}")
         if not show_passive(hud):
             hud.destroy()
@@ -555,6 +572,7 @@ class Panel:
         # Keep the draft until the worker has an eligible frame and has sent
         # SAY. If the user edits it meanwhile, keep their new text as well.
         self.pending_draft = True
+        self.draft_changed = False
         self.editor.edit_modified(False)
         if self.session is None:
             self.start(task=task)
@@ -621,6 +639,8 @@ class Panel:
         if self.hud and self.root.state() == "normal":
             self.hud.destroy()
             self.hud = None
+        if self.hud and self.recording and self.session:
+            self.pill.level(getattr(self.session.mic, "level", 0.0))
         self.root.after(50, self.poll)
 
     def update(self, event, d):
@@ -643,6 +663,10 @@ class Panel:
         if event == "heard" and (not self.session or
                 ("stop_time" in d and d["stop_time"] != self.session.stop_time)):
             return
+        if event in ("sent", "heard"):
+            self.halt.pack(side="right", padx=(self.px(10), 0))
+        elif event in ("result", "stopped", "guarded"):
+            self.halt.pack_forget()
         if event in ("words", "heard", "step", "result", "stopped", "closed",
                      "mic", "mic_error", "asr_error", "guarded", "connecting"):
             self.record(event, **d)
@@ -693,7 +717,8 @@ class Panel:
             if not self.halted:
                 self.status_text("", "")
         elif event == "sent":
-            if self.pending_draft and not self.editor.edit_modified() and not self.placeholder:
+            if (self.pending_draft and not self.draft_changed
+                    and not self.editor.edit_modified() and not self.placeholder):
                 self.editor.delete("1.0", "end")
                 self.editor.edit_reset()
                 if self.keyboard_open:
@@ -749,7 +774,7 @@ class Panel:
                 if self.status["text"] == "正在听":
                     self.status_text("", "")
             if self.hud:
-                self.hud_label.configure(text=self.hud_text())
+                self.pill.show(*self.hud_content())
         elif event in {"words", "heard"}:
             if event == "heard":
                 self.halted = False
@@ -859,6 +884,6 @@ def show(args):
         if panel.standby:
             panel.standby.close()
         root.destroy()
-        user.MessageBoxW(None, "无法启用全局 Esc 急停，已取消启动。请检查桌面权限。", "Skydive NPU", 16)
+        user.MessageBoxW(None, "无法启用全局 Esc 急停，已取消启动。请检查桌面权限。", Panel.title, 16)
         return 1
     return 0

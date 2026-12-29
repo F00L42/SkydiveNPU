@@ -1,5 +1,6 @@
 """Offline foreground and status handling. No Tk root or native input."""
 import os
+import struct
 import sys
 import threading
 from types import SimpleNamespace
@@ -28,10 +29,12 @@ def ui(monkeypatch):
     p.session = Mock(over=threading.Event(), cancel=threading.Event(), suspended=threading.Event(), stop_time=0)
     p.session.desk.hwnd = None
     p.closing = p.placeholder = p.recording = p.halted = p.pending_draft = False
+    p.draft_changed = False
     p.root, p.editor, p.collapse = Mock(), Mock(), Mock()
     p.activity = panel.Activity()
     p.log_open = p.connecting = p.keyboard_open = False
     p.indicator, p.halt, p.live_controls = Mock(), Mock(), Mock()
+    p.px = int
     p.set_connection = Mock()
     p.root.state.return_value = "normal"
     p.collapse.get.return_value = True
@@ -153,6 +156,21 @@ def test_sending_collapses_only_an_unchanged_text_draft(ui):
     p.toggle_keyboard.assert_called_once()
 
 
+def test_wrapped_ime_edit_survives_delayed_send_receipt(ui):
+    p, _ = ui
+    p.pending_draft = p.keyboard_open = True
+    p.editor = Mock(__getitem__=Mock(return_value=1))
+    p.editor.edit_modified.side_effect = [True, None]
+    p.editor.count.return_value = (4,)
+    p.fit_draft()
+    p.editor.config.assert_called_once_with(height=4)
+    p.root.after_idle.assert_called_once_with(p.resize)
+    p.editor.edit_modified.assert_called_with(False)
+    p.update("sent", {})
+    assert p.keyboard_open and p.draft_changed and not p.pending_draft
+    p.editor.delete.assert_not_called()
+
+
 @pytest.mark.parametrize("trigger", ["send", "mic", "voice"])
 def test_explicit_request_yields_focus_before_collapse(ui, trigger):
     p, api = ui
@@ -241,18 +259,21 @@ def test_passive_connect_only_observes_focus(ui):
 
 def test_strip_without_microphone_has_only_status_and_escape(ui):
     p, _ = ui
+    p.connecting = True
     p.hud_status = "正在连接"
-    assert p.hud_text() == "正在连接    ·    Esc 停止"
+    assert p.hud_content() == (False, "正在连接", "取消")
     p.hud_status = "排队中 · 第 2 位"
-    assert p.hud_text() == "排队中 · 第 2 位    ·    Esc 取消"
+    assert p.hud_content() == (False, "排队中 · 第 2 位", "取消")
+    p.connecting = False
+    assert p.hud_content()[-1] == "暂停"
     p.halted = True
     p.hud_status = "完成"
-    assert p.hud_text() == "完成    ·    Esc 暂停"
+    assert p.hud_content() == (False, "完成", "暂停")
 
 
 def test_log_and_private_text_never_enter_the_floating_strip(ui):
     p, _ = ui
-    p.hud_status = "已就绪"
+    p.hud_status = "完成"
     p.status, p.show_notice = Mock(), Mock()
     p.status_text = panel.Panel.status_text.__get__(p)
     p.log_view = Mock()
@@ -260,22 +281,63 @@ def test_log_and_private_text_never_enter_the_floating_strip(ui):
     p.recording = True
     p.update("words", dict(text="私密转写"))
     assert p.activity.rows[0].pending
-    assert p.hud_text() == "●  录音中    ·    已就绪    ·    Esc 停止"
+    assert p.hud_content() == (True, "", "暂停")
+    p.halt.pack.assert_not_called()
     p.update("heard", dict(text="完整转写"))
+    p.halt.pack.assert_called_once()
     assert len(p.activity.rows) == 1 and p.activity.rows[0].text == "完整转写"
     p.update("step", dict(n=1, name="type"))
     p.update("step", dict(n=1, name="type"))
-    assert p.hud_text() == "●  录音中    ·    第 1 步  ·  输入文字    ·    Esc 停止"
+    assert p.hud_content() == (True, "第 1 步  ·  输入文字", "暂停")
     assert len(p.activity.rows) == 2
     p.update("result", dict(status="answer", text="私密回答"))
     assert "私密回答" in p.activity.rows[-1].text
-    visible = p.hud_text()
+    visible = p.hud_content()
     p.log_open = False
-    assert visible == p.hud_text() == "●  录音中    ·    回答    ·    Esc 暂停"
+    p.halt.pack_forget.assert_called_once()
+    assert visible == p.hud_content() == (True, "回答", "暂停")
     p.status = {"text": ""}
     p.clear_log()
     assert not p.activity.rows and not p.transcript
     p.log_view.render.assert_called_with([])
+
+
+def test_mic_meter_reads_same_buffer_without_changing_uplink_or_clock(monkeypatch):
+    from client import audio
+    from client.audio import Header, Microphone, mic_level
+
+    assert mic_level(bytes(640)) == mic_level(b"") == mic_level(b"\x00") == 0
+    assert mic_level(struct.pack("<hh", 2500, -2500)) == .5
+    assert mic_level(struct.pack("<hh", 32767, -32768)) == 1
+    pcm = struct.pack("<hh", 2500, -2500) * 160
+    buf = audio.C.create_string_buffer(pcm)
+    device = Microphone(Mock(side_effect=lambda *args: device.stop.set()))
+    device.api = Mock()
+    device.api.waveInAddBuffer.return_value = 0
+    device.headers = [Header(audio.C.addressof(buf), 640, 640, 0, 1)]
+    monkeypatch.setattr(audio.time, "perf_counter", lambda: 1.25)
+    device._stream()
+    device.emit.assert_called_once_with(pcm, 1250)
+    assert device.level == .5
+    device.close()
+    assert device.level == 0
+
+
+def test_meter_poll_handles_synthetic_or_disconnected_device(ui):
+    p, _ = ui
+    p.root.state.return_value = "withdrawn"
+    p.hud, p.pill = Mock(), Mock()
+    p.messages = Mock()
+    p.messages.empty.return_value = True
+    p.recording = True
+    for device, value in ((SimpleNamespace(level=.55), .55), (SimpleNamespace(), 0), (None, 0)):
+        p.session.mic = device
+        p.poll()
+        p.pill.level.assert_called_once_with(value)
+        p.pill.reset_mock()
+    p.recording = False
+    p.poll()
+    p.pill.level.assert_not_called()
 
 
 def test_settings_persist_only_collapse(ui, tmp_path, monkeypatch):

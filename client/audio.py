@@ -1,5 +1,6 @@
 """Windows shared default input via WinMM. No files, silence trimming or VAD."""
 import ctypes as C
+import math
 import threading
 import time
 from ctypes import wintypes as W
@@ -27,6 +28,13 @@ def checked(code):
         raise OSError("waveIn unavailable")
 
 
+def mic_level(pcm):
+    """FlashCUA's RMS scale for the local indicator. Keep no audio history."""
+    samples = memoryview(pcm)[:len(pcm) // 2 * 2].cast("h")
+    rms = math.sqrt(sum(x * x for x in samples) / max(1, len(samples)))
+    return min(1.0, rms / 5000)
+
+
 class Microphone:
     """Eight 20 ms buffers; the producer timestamps the last sample in each."""
     def __init__(self, emit):
@@ -37,6 +45,7 @@ class Microphone:
         self.buffers = []
         self.headers = []
         self.failed = False
+        self.level = 0.0
 
     def start(self):
         api = self.api = C.WinDLL("winmm")
@@ -71,7 +80,10 @@ class Microphone:
                 queued = sum(b.recorded for b in self.headers if b.flags & 1) - h.recorded
                 end = time.perf_counter() * 1000 - queued / 32
                 if h.recorded and not self.stop.is_set():
-                    self.emit(C.string_at(h.data, h.recorded), end)
+                    pcm = C.string_at(h.data, h.recorded)
+                    self.emit(pcm, end)
+                    # Let peaks decay across the UI's 50 ms polling interval.
+                    self.level = max(mic_level(pcm), self.level * .82)
                 h.recorded = 0
                 checked(self.api.waveInAddBuffer(self.device, C.byref(h), C.sizeof(Header)))
                 i = (i + 1) % len(self.headers)
@@ -82,6 +94,7 @@ class Microphone:
         self.stop.set()
         if self.worker:
             self.worker.join()
+        self.level = 0.0
         if self.device.value:
             self.api.waveInReset(self.device)
             for h in self.headers:

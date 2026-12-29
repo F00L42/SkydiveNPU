@@ -5,6 +5,7 @@ shared JSON file atomically created with {"at": UNIX_SECONDS} once all clients
 write ready.json), rounds, sync_rounds (repeat with ready-2.json/go-2.json,
 etc.), timeout (seconds per round), wav (16 kHz mono PCM16),
 expect (required substring of ASR), task (text mode), stop_ms and server.
+shift_ms moves all targets once during speech to test stale visual prefill.
 No window, input injection, keyboard hook or microphone is used here.
 """
 import json
@@ -132,11 +133,16 @@ class Probe(Session):
         self.task = plan.get("task", f"请点击{label}按钮，只点击一次。")
         self.expect = "".join(plan.get("expect", label).split())
         self.data, self.audio_ms = clip(plan["wav"]) if plan.get("wav") else (None, None)
+        self.shift_ms = plan.get("shift_ms")
+        if self.shift_ms is not None and (self.data is None or type(self.shift_ms) is not int
+                                          or not 0 < self.shift_ms < self.audio_ms):
+            raise ValueError("shift_ms must fall within the speech clip")
         self.ready_at = self.go_at = self.begin = self.finish = None
         self.rows = []
         self.reset_metrics()
 
     def reset_metrics(self):
+        self.shifted = None
         self.begin = self.finish = self.outcome = self.heard_at = self.last = None
         self.start_at = self.stop_at = self.sent_at = None
         self.matches = []
@@ -212,6 +218,12 @@ class Probe(Session):
                 self.say(self.task)
                 super()._commands()
         elapsed = now - self.begin
+        if self.shift_ms and self.shifted is None and elapsed >= self.shift_ms:
+            self.desk.order = self.desk.order[-1:] + self.desk.order[:-1]
+            self.desk.draw(None)
+            self.kick = True
+            self.shifted = ms()
+            self.log("bench_shift", number=len(self.rows) + 1)
         if elapsed >= self.limit:
             self.result = "timeout"
         elif self.stop_ms is not None and elapsed >= self.stop_ms:
@@ -252,6 +264,8 @@ class Probe(Session):
         stopped = status == "stopped" and self.stop_at is not None
         ok = (status == "done" and len(actions) == hits == 1 and asr is not False
               and (self.sent_at is not None if self.data is None else first >= self.heard_at))
+        if self.shift_ms:
+            ok = ok and self.shifted is not None and self.last is not None and self.shifted < self.last
         if self.stop_ms is not None:
             ok = (stopped and (self.sent_at is not None or self.sent > 0)
                   and len(actions) == hits <= 1 and all(t < self.stop_at for t, *_ in self.desk.actions))
@@ -263,7 +277,8 @@ class Probe(Session):
                     last_sound_ms=diff(self.last, start), sent_ms=diff(self.sent_at, start),
                     first_action_ms=diff(first, origin), first_action_from_start_ms=diff(first, start),
                     done_ms=diff(self.finish, origin), clicks=clicks, hits=hits,
-                    wrong=len(actions) - hits, actions=actions)
+                    wrong=len(actions) - hits, actions=actions,
+                    shift_at_ms=diff(self.shifted, start))
 
     def report(self, status):
         rows = self.rows + [self.row(status)]

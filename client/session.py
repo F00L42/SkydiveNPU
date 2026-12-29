@@ -271,7 +271,7 @@ class Session:
                     self.floor = max(self.floor, first)
                 else:
                     self.floor = max(self.floor, self.n - 1)
-                self.guard.reset()
+                self.guard.reset(d["heard"] if not self.active else "")
                 self.active = True
         if "error" in d and not timed_out:
             if "asr" in str(d["error"]).lower():
@@ -678,7 +678,7 @@ class Session:
                 if (base == wire.NONE or prev is None or prev[1] != view
                         or prev[0] < max(self._resumed_at, self._resume_after, escape.last_input())):
                     return True
-            self.guard.reset()
+            self.guard.reset(self.pending[0] if len(self.pending) == 1 else "")
             self.floor = n - 1 if self._prime_text else n
             self._prime_text = False
             self.armed_at = taken

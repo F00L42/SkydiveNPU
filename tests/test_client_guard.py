@@ -36,6 +36,33 @@ def stops(s):
     return sum(bool(r.get("stop")) for r in s.link.ctrl())
 
 
+@pytest.mark.parametrize("mode", ["voice", "text"])
+def test_one_button_does_not_repeat_when_selection_changes(live, mode):
+    live.active = False
+    if mode == "voice":
+        live._message((wire.LOG, wire.ctrl(heard="请点击保存按钮。", last=9900, end=10000), 10000))
+    else:
+        live.pending.append("点击保存按钮，只点击一次。")
+    live._capture()
+    act(live, "click!62,45")
+    live.desk.pixels[32:60, 35:88] = 255
+    live.clock[0] += 3500
+    live._capture()
+    act(live, "click!63,45")
+    assert len(live.hands.steps) == 1 and stops(live) == 1
+    assert live.notices[-1] == ("guarded", {"reason": "repeat"})
+
+
+@pytest.mark.parametrize("task", ["请双击窗口按钮", "点击两次保存按钮", "请依次点击打开和确认按钮",
+                                  "请点击保存按钮，然后点击确认按钮", "点击重试按钮直到成功"])
+def test_multi_step_command_allows_two_clicks(live, task):
+    live.guard.reset(task)
+    act(live, "click!62,45")
+    live._capture()
+    act(live, "click!62,45")
+    assert len(live.hands.steps) == 2
+
+
 def test_window_changed_without_waiting_for_sendinput(live):
     old = live.desk.view
     live.desk.view = desktop.View(old.box, old.size, 4, generation=1)

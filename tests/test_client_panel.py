@@ -126,7 +126,7 @@ def test_panel_title_and_messages_are_site_independent(server):
     p.closing = False
     mock_connection(p)
     p.status_text, p.restore, p.standby = Mock(), Mock(), Mock()
-    assert p.title == "Skydive NPU"
+    assert p.title == "桌面助手"
     assert not hasattr(p, "try_demo")
     p.update("standby", dict(source=p.standby, success=True))
     p.connection.config.assert_called_with(text="就绪", fg=panel.GREEN)

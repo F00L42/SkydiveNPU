@@ -267,6 +267,25 @@ def test_socket_reset_discards_unfinished_utterance():
         assert lines[-1]["last"] == 500 and lines[-1]["end"] == 700
 
 
+def test_asr_socket_onset_only_once_per_requested_utterance():
+    from server.asr import ONSET_HEADER
+
+    for header in (0, ONSET_HEADER):
+        server, client = socket.socketpair()
+        with client, server:
+            client.settimeout(2)
+            client.sendall(struct.pack("<I", header) + audio(500, 500, 4096) + audio(720, 220, 0)
+                           + audio(1220, 500, 4096) + audio(1440, 220, 0))
+            client.shutdown(socket.SHUT_WR)
+            handle(server, Engine(), 200)
+            server.shutdown(socket.SHUT_WR)
+            with client.makefile("rb") as reader:
+                lines = [json.loads(line) for line in reader]
+            assert len([e for e in lines if "sentence" in e]) == 2
+            assert [e["speech_start"] for e in lines if "speech_start" in e] == (
+                [30, 750] if header else [])
+
+
 @pytest.mark.parametrize("size", [1, 9, 11, 64009, 2**32-1])
 def test_invalid_audio_is_not_processed(size):
     server, client = socket.socketpair()

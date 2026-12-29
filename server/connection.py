@@ -6,7 +6,9 @@ import math
 import struct
 import uuid
 
+from .asr import ONSET_HEADER
 from .frames import Decoder, now, wire
+from .speech_prime import for_stream
 
 
 class Ears:
@@ -14,6 +16,7 @@ class Ears:
         self.path, self.s = path, session
         self.writer = self.task = None
         self.retry, self.warned = 0, False
+        self.prime = None
 
     def unavailable(self):
         if not self.warned:
@@ -32,7 +35,8 @@ class Ears:
             try:
                 reader, self.writer = await asyncio.wait_for(
                     asyncio.open_unix_connection(str(self.path)), timeout=.25)
-                self.writer.write(bytes(4))
+                self.prime = for_stream(self.s, self.path.parent)
+                self.writer.write(struct.pack("<I", ONSET_HEADER if self.prime else 0))
                 self.task = asyncio.create_task(self.read(reader))
                 self.warned = False
                 self.s.record("asr_connected")
@@ -54,8 +58,13 @@ class Ears:
         try:
             while line := await reader.readline():
                 m = json.loads(line)
-                if "sentence" in m:
+                if "speech_start" in m:
+                    if self.prime:
+                        self.prime.start()
+                elif "sentence" in m:
                     if m["sentence"].strip():
+                        if self.prime:
+                            self.prime.cancel()
                         self.s.heard(m)
                         self.s.record("heard")
                 else:
@@ -63,6 +72,8 @@ class Ears:
         except (OSError, KeyError, ValueError, TypeError, AttributeError):
             pass
         finally:
+            if self.prime:
+                await self.prime.close()
             if self.writer:
                 self.writer.close()
                 self.writer = None
@@ -76,6 +87,7 @@ class Ears:
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
             self.task = None
+        self.prime = None
 
 
 def client_options(o):
@@ -109,14 +121,20 @@ async def receive(s, ears):
             frame = decoder.parse(t, b)
             if frame is not None:
                 s.frame(frame)
+                if ears.prime:
+                    ears.prime.observe(s.latest)
         elif kind == wire.SAY:
             stamp, text = wire.parse_say(b)
+            if ears.prime:
+                ears.prime.cancel()
             s._say(t, stamp, text)
             s.record("say")
         elif kind == wire.AUDIO:
             await ears.audio(b)
         elif kind == wire.CTRL:
             m = json.loads(b)
+            if ("stop" in m or "options" in m) and ears.prime:
+                ears.prime.cancel()
             if "options" in m:
                 m["options"] = client_options(m["options"])
             if "stop" in m:

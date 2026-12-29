@@ -1,5 +1,6 @@
 """In-memory checks for Windows input. No image samples or key names are logged."""
 from collections import deque
+import re
 from typing import NamedTuple
 
 import numpy as np
@@ -37,6 +38,15 @@ MAX_CYCLE = 4
 SCROLL_LIMIT = 8
 
 
+def single_button(task):
+    """Narrow, standalone button requests only. Never infer a cap for a workflow."""
+    text = re.sub(r"\s+", "", task)
+    match = re.fullmatch(r"(?:请)?(?:单击|点击)(?:一下|一次)?([\w-]{1,32})按钮"
+                         r"(?:[，,。]?只(?:点击|点|单击)一次)?[。！!.]?", text)
+    return bool(match and not re.search(r"点|击|次|遍|重复|接着|连续|反复|再|然后|并|分别|和|以及|依次|按钮",
+                                        match[1]))
+
+
 def _changed(a, b, near=None, *, stale=False, scroll=False):
     if a is b:
         return False
@@ -64,12 +74,13 @@ class InputGuard:
         self.scrolls = deque(maxlen=SCROLL_LIMIT - 1)
         self.reset()
 
-    def reset(self):
+    def reset(self, task=""):
         self.recent.clear()
         self.scrolls.clear()
         self.switch_frame = -1
         self.failure = None
         self.count = 0
+        self.single = single_button(task)
 
     def observe(self, n, pixels):
         h, w = pixels.shape[:2]
@@ -132,6 +143,12 @@ class InputGuard:
         if name == "move":
             return None
         record = _Observation(signature, view.foreground, now, latest)
+        if self.single and name in ("click", "double", "triple"):
+            # Two independent programs can repeat the same target after it
+            # visibly changes state. Stop before sending the second input.
+            if name != "click" or (self.recent and self.recent[-1].foreground == view.foreground
+                                   and _same_signature(self.recent[-1].signature, signature)):
+                raise Repeat()
         if name == "scroll":
             if (len(self.scrolls) == self.scrolls.maxlen
                     and all(_same_scroll(r, record) for r in self.scrolls)):

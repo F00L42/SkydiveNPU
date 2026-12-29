@@ -57,7 +57,8 @@ class Engine:
     def get_tokenizer(self):
         return self.tok
 
-    async def process_for_engine_async(self, p, t):
+    async def process_for_engine_async(self, p, t, *, skip_mm_cache=False):
+        self.last_skip = skip_mm_cache
         self.inputs.append(p)
         imgs = p.get("multi_modal_data", {}).get("image", [])
         assert p["prompt_token_ids"].count(hash("<|image_pad|>")) == len(imgs)
@@ -95,6 +96,8 @@ def test_direct_launch_defaults_scheduler_to_clients_without_overriding_tuning(
     def add_cli_args(parser):
         parser.add_argument("--model")
         parser.add_argument("--max-num-seqs", type=int)
+        parser.add_argument("--ec-manager-config", type=json.loads)
+        parser.add_argument("--prefix-match-unit", type=int)
         return parser
 
     class Parsed(Exception):
@@ -102,6 +105,9 @@ def test_direct_launch_defaults_scheduler_to_clients_without_overriding_tuning(
 
     def inspect(args):
         assert args.max_num_seqs == expected and not args.enable_log_requests
+        assert args.prefix_match_unit == tuning.get("prefix_match_unit")
+        assert args.ec_manager_config == ({"encoder_cache_manager_cls":
+                                           "server.vision_cache.DesktopEncoderCache"} if tuning else None)
         raise Parsed
 
     fake = SimpleNamespace(add_cli_args=add_cli_args, from_cli_args=lambda ns: ns)
@@ -112,9 +118,15 @@ def test_direct_launch_defaults_scheduler_to_clients_without_overriding_tuning(
                         SimpleNamespace(build_async_engine_client_from_engine_args=inspect))
     monkeypatch.delenv("CLIENTS", raising=False)
     a = arguments(["--run", str(tmp_path), "--model", "q4", "--", *override])
-    with pytest.raises(Parsed):
-        asyncio.run(model.load(a).__aenter__())
+    for tuning in ({}, {"vision_cache": "trace"}, {"vision_cache": True, "prefix_match_unit": 64}):
+        (tmp_path / "options.json").write_text(json.dumps(tuning), encoding="utf8")
+        with pytest.raises(Parsed):
+            asyncio.run(model.load(a).__aenter__())
     assert ("will queue" in capsys.readouterr().out) == (expected < a.clients)
+    for key in ("--prefix-match-unit", "--ec-manager-config"):
+        a.engine_args = [key + "=64"]
+        with pytest.raises(ValueError, match="cannot override"):
+            asyncio.run(model.load(a).__aenter__())
 
 
 class Link:
@@ -130,6 +142,144 @@ class Link:
 
 def pic(n, view=1):
     return Picture(n, n, 64, 32, n, now(), (999, 999), bytes(64*32*3), view)
+
+
+def test_speech_prime_requires_opt_in_and_compatible_peer(model, tmp_path):
+    from server.speech_prime import for_stream
+
+    s = SimpleNamespace(o={})
+    cap = tmp_path / "ears.ready"
+    assert for_stream(s, tmp_path) is None
+    s.o["speech_prime"] = True
+    for desc in (None, {}, {"speech_start": True, "vad": "level"}, {"vad": "silero"}):
+        cap.write_text(json.dumps(desc), encoding="utf8")
+        assert for_stream(s, tmp_path) is None
+    cap.write_text(json.dumps({"speech_start": True, "vad": "silero"}), encoding="utf8")
+    assert for_stream(s, tmp_path).session is s
+    s.o["prime"] = True
+    assert for_stream(s, tmp_path) is None
+
+
+def test_prime_discards_program_and_preserves_foreground_history(model, tmp_path):
+    from server.speech_prime import SpeechPrime
+
+    async def go():
+        engine, link, events = Engine(), Link(), []
+        engine.outputs = [['done!"ok"»'], ['done!"ok"»'], ["click!1,2»"], ['done!"ok"»']]
+        s = model.Session(engine, link, lambda kind, **r: events.append(kind), model.options(tmp_path))
+        for n in (0, 1):
+            s.frame(pic(n, n))
+            s._say(now(), n, "文字")
+            await s.turn(s.latest)
+        history = [(t.frame.raw, t.small.raw) for t in s.ctx.turns]
+        before = s.n, s.used, s.ctx.cut, s.ctx.full_from, len(link.events)
+        s.frame(pic(2, 2))
+        pre = SpeechPrime(s)
+        pre.start()
+        pre.start()
+        await pre.task
+        assert events.count("prewarm_request") == 1
+        assert engine.last_skip
+        assert engine.closed[-1].endswith("-observe")
+        assert before == (s.n, s.used, s.ctx.cut, s.ctx.full_from, len(link.events))
+        assert history == [(t.frame.raw, t.small.raw) for t in s.ctx.turns]
+        s.heard(dict(sentence="确认", last=2, end=3))
+        assert s._select_turn(s.latest, now(), True) == (False, None)
+        s.frame(pic(3, 2))
+        assert s._select_turn(s.latest, now(), True)[0]
+        await s.turn(s.latest)
+        prefix, foreground = engine.inputs[-2:]
+        assert not engine.last_skip
+        assert prefix["multi_modal_uuids"] == foreground["multi_modal_uuids"]
+        ids = prefix["prompt_token_ids"]
+        assert ids and ids == foreground["prompt_token_ids"][:len(ids)]
+        assert len(prefix["multi_modal_data"]["image"]) == 2
+        assert not any("click!" in str(m) for m in link.events)
+
+    asyncio.run(go())
+
+
+def test_prime_cancel_does_not_act_or_consume_a_fresh_frame(model, tmp_path):
+    from server.speech_prime import SpeechPrime
+
+    async def go():
+        engine, link = Engine(), Link()
+        started, cleaned = asyncio.Event(), asyncio.Event()
+
+        async def generate(*args):
+            try:
+                started.set()
+                await asyncio.Event().wait()
+                yield
+            finally:
+                cleaned.set()
+
+        engine.generate = generate
+        s = model.Session(engine, link, lambda *a, **kw: None, model.options(tmp_path))
+        handshake = list(link.events)
+        pre = SpeechPrime(s)
+        pre.start()
+        assert pre.task is None
+        s.frame(pic(0))
+        s.busy = True
+        pre.start()
+        assert pre.task is None
+        s.busy = False
+        pre.start()
+        await asyncio.wait_for(started.wait(), timeout=2)
+        pre.observe(s.latest)
+        assert not pre.task.cancelling()
+        s.frame(pic(1, 2))
+        pre.observe(s.latest)
+        assert pre.task.cancelling()
+        await pre.close()
+        assert cleaned.is_set() and not s.acts and s.used == -1
+        assert s.fresh(s.latest) and s.latest.n == 1
+        assert link.events == handshake
+
+    asyncio.run(go())
+
+
+def test_cancelled_renderer_cannot_shadow_same_foreground_image(model, tmp_path):
+    from server.speech_prime import SpeechPrime
+
+    async def go():
+        engine = Engine()
+        entered = asyncio.Event()
+        process, generate = engine.process_for_engine_async, engine.generate
+        skipped = []
+
+        async def renderer(p, t, *, skip_mm_cache=False):
+            skipped.append(skip_mm_cache)
+            if len(skipped) == 1:
+                entered.set()
+                await asyncio.Event().wait()
+            return await process(p, t, skip_mm_cache=skip_mm_cache)
+
+        async def verify(p, sp, request_id):
+            assert bool(p.get("skip_mm_cache")) == request_id.endswith("-observe")
+            async for out in generate(p, sp, request_id):
+                yield out
+
+        engine.process_for_engine_async = renderer
+        engine.generate = verify
+        engine.outputs = [["click!10,12»"], ['done!"ok"»']]
+        s = model.Session(engine, Link(), lambda *a, **kw: None, model.options(tmp_path))
+        s.frame(pic(0))
+        pre = SpeechPrime(s)
+        pre.start()
+        await asyncio.wait_for(entered.wait(), timeout=2)
+        await pre.close()
+        pre.start()
+        await pre.task
+        assert len(engine.closed) == 1
+        s.frame(pic(1))
+        s._say(now(), 1, "确认")
+        await s.turn(s.latest)
+        assert skipped == [True, True, False]
+        assert len(s.acts) == 1 and "click!" not in s.acts[0][3]
+
+    asyncio.run(go())
 
 
 def test_full_history_and_privacy(model, tmp_path):

@@ -25,7 +25,8 @@ def test_archive_is_allowlisted_and_self_contained(tmp_path, monkeypatch):
                    for f in tar.getmembers())
         assert {"liblivenet.new", "deploy/bootstrap.sh", "deploy/service.sh", "deploy/tunnel.py",
                 "deploy/prepare.py", "deploy/provision.py", "deploy/weights.json", "deploy/asr-requirements.txt",
-                "server/asr/stream.py", "server/live.py", "upstream/FlashCUA/live/session.py",
+                "server/asr/stream.py", "server/live.py", "server/speech_prime.py",
+                "server/vision_cache.py", "upstream/FlashCUA/live/session.py",
                 "upstream/FlashCUA/ril/frame_codec.py", "third_party/FlashCUA/LICENSE",
                 "third_party/FlashCUA/NOTICE", "tests/test_asr.py", "tests/test_admission.py"} <= names
         assert not any(p.startswith(("runs/", ".local/", "client/", "docs/")) or

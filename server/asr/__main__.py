@@ -12,6 +12,7 @@ import struct
 import sys
 
 from .. import add_clients_argument, check_peer_capacity
+from . import ONSET_HEADER
 from .stream import Paraformer, SileroOnset, Stream, ms
 
 
@@ -40,8 +41,8 @@ def packets(conn, recognizer, silence_ms, onset=None):
     stream = None
     while header := (yield from read_exact(conn, 4)):
         size, = struct.unpack("<I", header)
-        if size == 0:
-            stream = Stream(recognizer, emit, silence_ms, onset)
+        if size in (0, ONSET_HEADER):
+            stream = Stream(recognizer, emit, silence_ms, onset, notify_start=size == ONSET_HEADER)
             continue
         if stream is None or not 10 <= size <= 64008 or size % 2:
             raise ValueError("invalid audio message")
@@ -146,7 +147,7 @@ def serve(a):
         from importlib.metadata import version
         info = dict(pid=os.getpid(), clients=a.clients, device=engine.device, model=a.model.name,
                     funasr=version("funasr"), silence_ms=a.silence_ms, chunk=engine.chunk, vad=a.vad,
-                    warm_ms=round(ms() - start), peak_bytes=engine.peak())
+                    warm_ms=round(ms() - start), peak_bytes=engine.peak(), speech_start=True)
         onset = onsets[0]
         if onset is not None:
             info.update(silero_vad=version("silero-vad"), vad_device="cpu",

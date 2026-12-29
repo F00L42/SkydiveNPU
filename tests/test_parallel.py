@@ -19,11 +19,12 @@ from server.frames import Decoder
 
 
 class Peer:
-    def __init__(self, slot, *, transcript=None, stop=False):
+    def __init__(self, slot, *, transcript=None, stop=False, after_frames=3):
         self.inbox = queue.Queue()
         self.slot, self.transcript, self.stop = slot, transcript, stop
         self.act = self.audio = self.say = self.stops = 0
         self.heard = False
+        self.after_frames = after_frames
         self.decoder = Decoder(self, lambda *args, **kwargs: None)
 
     def reply(self, command):
@@ -61,7 +62,7 @@ class Peer:
             number, end = struct.unpack_from("<Id", data)
             assert number == self.audio and len(data) == 652
             self.audio += 1
-            if self.audio == 3:
+            if self.audio == self.after_frames:
                 self.send(wire.LOG, wire.ctrl(heard=self.transcript, last=end - 20, end=end))
                 self.heard = True  # Wait for a frame taken after the sentence ends.
 
@@ -106,7 +107,7 @@ def exercise(tmp_path, monkeypatch):
             audio = tmp_path / "input.wav"
             with wave.open(str(audio), "wb") as w:
                 w.setparams((1, 2, 16000, 0, "NONE", ""))
-                w.writeframes(bytes(1280))
+                w.writeframes(bytes(640 * (peer.after_frames - 1)))
             options["wav"] = str(audio)
         path.write_text(json.dumps(dict(slot=1, out=str(out), timeout=3, **options)))
         with patch.dict(os.environ):
@@ -190,6 +191,15 @@ def test_wav_only_real_session_synthetic_asr(exercise, text, ok):
 def test_other_desktop_coordinates_fail_even_on_done(exercise):
     result = exercise(Peer(2))
     assert not result["ok"] and result["status"] == "done" and result["wrong"] == 1
+
+
+@pytest.mark.parametrize("slot,ok", [(1, False), (4, True)])
+def test_shift_during_speech_requires_new_position(exercise, slot, ok):
+    # The old target was in box 0. The shifted target is in box 1.
+    result = exercise(Peer(slot, transcript="点击苹果按钮", after_frames=23), shift_ms=100)
+    assert result["ok"] is ok and result["asr_match"]
+    assert result["wrong"] == int(not ok)
+    assert 100 <= result["shift_at_ms"] < result["last_sound_ms"]
 
 
 def test_stop_only_after_submission(exercise):

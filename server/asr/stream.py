@@ -62,9 +62,10 @@ class SileroOnset:
 class Stream:
     """Receive 16 kHz mono PCM. All last/end times remain on the client's clock."""
 
-    def __init__(self, recognizer, emit, silence_ms=200, onset=None):
+    def __init__(self, recognizer, emit, silence_ms=200, onset=None, *, notify_start=False):
         self.recognizer, self.emit, self.silence_ms = recognizer, emit, silence_ms
         self.onset = onset
+        self.notify_start = notify_start
         self.reset()
 
     def reset(self):
@@ -134,6 +135,8 @@ class Stream:
                         self.candidate_last = t
                     continue
                 self.active = True
+                if self.notify_start:
+                    self.emit(speech_start=t)
                 if self.onset is not None:
                     self.onset.reset()
                 self.pending.extend(self.candidate or self.preroll)

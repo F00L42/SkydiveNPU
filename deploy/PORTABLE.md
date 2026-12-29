@@ -1,4 +1,4 @@
-# Windows x64 客户端 · v3
+# Windows x64 客户端 · 开发体验版
 
 从管理员处领取个人 ZIP。电脑需要能访问指定的 SSH 入口，无需安装 Python、Git、OpenSSH 或开发工具。
 
@@ -8,11 +8,15 @@
 
 四席部署可同时使用四台电脑，满席时按顺序排队。等待期间不采集画面或音频。轮到自己后语音模式会自动开始，临时离开请按 Esc 取消排队。
 
+悬浮条波形显示本机收音强度。点键盘图标可展开最多四行的输入框，Enter 发送，Shift + Enter 换行。发送文字会恢复桌面共享。出现「重复操作」提示时，请先看屏幕再决定是否重新下令。拦截重复操作只停止当前任务，暂停画面和收音请按实体 Esc。
+
 若提示缺少 .local/ssh.json，请向管理员领取配置好的个人包。不要发送 .local 或 runs 目录给他人。
 
 ## 管理员分发
 
-使用 stage1-910b4-v3 的 Skydive-Windows-x64-v3.zip 基础包，先依发布清单核验 SHA256。该包无凭据。按同版 docs/Yellow_910B4.md 第 6 步，在部署机上用 deploy/provision.py 离线生成每人独立的 ZIP 和 .pub 文件。把 .pub 完整受限授权行安装到专用网关账号，仅将个人 ZIP 经受控渠道交给对应同事。
+体验版使用本次源码构建的无凭据基础包 Skydive-Windows-x64-preview.zip，按本次构建清单核验 SHA256。正式版仍使用 stage1-910b4-v3 的原始 ZIP 和发布清单。两者均可连接 v3 服务。起声时的视觉预热需要另行升级服务端，默认关闭。
+
+按 docs/Yellow_910B4.md 第 6 步，在部署机上用 deploy/provision.py 离线生成每人独立的 ZIP 和 .pub 文件。把 .pub 完整受限授权行安装到专用网关账号，仅将个人 ZIP 经受控渠道交给对应同事。
 
 ## 管理员自测
 
@@ -38,5 +42,5 @@ Get-Content -LiteralPath .\runs\check.json -Raw -Encoding UTF8
 ~~~powershell
 .\setup.ps1 -RuntimeOnly
 .\transport\build.ps1 -Bootstrap -NoInstall
-.\.venv\Scripts\python.exe -m deploy.portable --out runs\Skydive-Windows-x64-v3.zip
+.\.venv\Scripts\python.exe -m deploy.portable --out runs\Skydive-Windows-x64-preview.zip
 ~~~

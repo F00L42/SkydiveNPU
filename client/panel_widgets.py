@@ -1,7 +1,7 @@
 """Small DPI-aware controls for the Windows panel."""
 import math
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font, ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
@@ -35,7 +35,7 @@ def _photo(im, width, height):
     return ImageTk.PhotoImage(im.resize((width, height), Image.Resampling.LANCZOS))
 
 
-def _icon(name, color):
+def _icon(name, color, level=1):
     """Use drawn icons so a fallback font can't swap in an emoji."""
     im = Image.new("RGBA", (96, 96))
     draw = ImageDraw.Draw(im)
@@ -45,7 +45,8 @@ def _icon(name, color):
         draw.line((48, 70, 48, 86), fill=color, width=7)
         draw.line((30, 86, 66, 86), fill=color, width=7)
     elif name == "live":
-        for x, height in zip((12, 30, 48, 66, 84), (20, 52, 76, 42, 22)):
+        for x, peak in zip((12, 30, 48, 66, 84), (30, 62, 90, 54, 32)):
+            height = round(14 + (peak - 14) * level)
             draw.rounded_rectangle((x-5, 48-height//2, x+5, 48+height//2), 5, fill=color)
     elif name == "keyboard":
         draw.rounded_rectangle((3, 16, 93, 80), 11, outline=color, width=6)
@@ -74,6 +75,76 @@ def _icon(name, color):
 
 def glyph(name, color, size):
     return _photo(_icon(name, color), size, size)
+
+
+def keyboard_glyph(px, active):
+    size = px(44)
+    im = Image.new("RGBA", (176, 176))
+    ImageDraw.Draw(im).ellipse((0, 0, 175, 175), fill="#E3EDFF" if active else "#EFF3F8")
+    im.alpha_composite(_icon("keyboard", BLUE if active else MUTED), (40, 40))
+    return _photo(im, size, size)
+
+
+class StatusPill(tk.Canvas):
+    """A passive surface. Only fixed labels and the local mic meter belong here."""
+    key = "#010203"
+
+    def __init__(self, parent, px):
+        self.px = px
+        self.h = px(38)
+        super().__init__(parent, height=self.h, bg=self.key, bd=0, highlightthickness=0,
+                         takefocus=False)
+        self.body = font.Font(family=FONT, size=9, weight="bold")
+        self.hint = font.Font(family=FONT, size=9)
+        self.esc = font.Font(family="Segoe UI", size=9, weight="bold")
+        self.mint = "#74E7C6"
+        self.wave = [_photo(_icon("live", self.mint, .14 + .86 * n / 10),
+                            px(18), px(18)) for n in range(11)]
+        self.content = self.meter = None
+
+    def show(self, recording, status, hint):
+        # ASR deltas arrive much faster than the status itself changes.
+        if self.content == (recording, status, hint):
+            return
+        self.content = recording, status, hint
+        self.delete("all")
+        self.meter = None
+        self.tick = 0
+        px, y = self.px, self.h // 2
+        x = px(16)
+        if recording:
+            self.meter = self.create_image(x, y, image=self.wave[0], anchor="w")
+            x += px(25)
+            self.create_text(x, y, text="录音中", fill=self.mint, font=self.body, anchor="w")
+            x += self.body.measure("录音中")
+            if status:
+                x += px(11)
+                self.create_line(x, y-px(6), x, y+px(6), fill="#526174", width=px(1))
+                x += px(11)
+        if status:
+            self.create_text(x, y, text=status, fill=PAPER, font=self.body, anchor="w")
+            x += self.body.measure(status)
+        left = x + px(14)
+        right = left + self.esc.measure("Esc") + px(12)
+        self.create_text((left + right)//2, y, text="Esc", fill=PAPER, font=self.esc)
+        self.create_text(right + px(6), y, text=hint, fill="#D4DBE7", font=self.hint, anchor="w")
+        w = right + px(22) + self.hint.measure(hint)
+        self.configure(width=w)
+        im = Image.new("RGB", (w*3, self.h*3), self.key)
+        draw = ImageDraw.Draw(im)
+        draw.rounded_rectangle((0, 0, w*3-1, self.h*3-1), self.h*3//2,
+                               fill="#17202F", outline="#435164", width=px(3))
+        draw.rounded_rectangle((left*3, (y-px(10))*3, right*3, (y+px(10))*3),
+                               px(15), fill="#303C50", outline="#526174", width=px(3))
+        self.bg = _photo(im, w, self.h)
+        self.tag_lower(self.create_image(0, 0, image=self.bg, anchor="nw"))
+
+    def level(self, volume):
+        if self.meter:
+            tick = round(math.sqrt(max(0, min(1, volume))) * (len(self.wave) - 1))
+            if tick != self.tick:
+                self.itemconfigure(self.meter, image=self.wave[tick])
+                self.tick = tick
 
 
 class Microphone(tk.Button):
@@ -111,7 +182,7 @@ class Microphone(tk.Button):
         self.surfaces = []
         for color in ((GREEN, "#066652") if self.live else (BLUE, "#1549BE")):
             im = Image.new("RGBA", (3*w, 3*h))
-            ImageDraw.Draw(im).rounded_rectangle((0, 0, 3*w-1, 3*h-1), self.px(36), fill=color)
+            ImageDraw.Draw(im).rounded_rectangle((0, 0, 3*w-1, 3*h-1), self.px(66), fill=color)
             im.alpha_composite(icon, (3*w//2 - self.px(162), 3*(h-side)//2))
             self.surfaces.append(_photo(im, w, h))
         self._hover(self.hover)
@@ -142,7 +213,7 @@ def composer(parent, px):
     border = tk.Label(shell, bg=PAPER, bd=0)
     border.place(relwidth=1, relheight=1)
     inside = frame(shell, PAPER)
-    inside.pack(fill="x", padx=px(13), pady=px(11))
+    inside.pack(fill="x", padx=(px(14), px(8)), pady=px(8))
     cache = {}
     focused = False
 
