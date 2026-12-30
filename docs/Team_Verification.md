@@ -1,5 +1,36 @@
 # 团队版 Windows 实包验收
 
+## 本版升级和同包复验
+
+本次从应用提交 [`e2a872a`](https://github.com/F00L42/SkydiveNPU/tree/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc) 干净检出，复用本机已安装的构建工具和传输库，重建的 14 文件管理员 ZIP 与[黄区交接单](Yellow_Agent.md)中的 SHA256 相同。分别用 v3 和 `f3b7c91` 归档中对应的 7 个文件模拟安装目录，`--existing` 均通过，加入待替换的 `liblivenet.new` 后均拒绝升级。现场仍需用实际部署目录检查，并另验权重。
+
+[复验脚本](../bench/team_distribution.py)用 `f3b7c91` 的网关模块建站，先用本次客户端登记 1 份，关闭该邀请。随后将网关替换为本次 ARM64 包中的 Python 模块，保留原地址、证书、端口、站点编号和 SQLite 授权库。原设备可重连，授权库未新增设备。脚本调用真实的 `deploy.gateway` 命令，按以下顺序检查。[聚合结果与基础包摘要](evidence/team-distribution-v1.json)
+
+| 操作 | 本次结果 |
+| --- | --- |
+| 创建新邀请，管理员从基础包封一份 ZIP | 只新增预期的 `Skydive/.local/sites.json`，基础包其他每项内容不变 |
+| 解压 9 份，先登记前 8 份，再关闭新邀请 | 得到 8 个不同设备编号，第 9 份首次登记返回 `invalid_invite` |
+| 再次重启网关，原 8 份安装各跑 4 轮 | 32/32 正确，其中 16 条合成语音匹配。64 次模型许可和 64 次回执，峰值 4 路，无插队和占用残留 |
+| 按第三份安装的设备编号定向撤权 | 该安装返回 `invalid_device`，同批另外 7 份和升级前的 1 份都能通过检查。原 ZIP 摘要不变 |
+
+另用本次基础包跑下文 `bench.team_smoke`，80/80 项完成、43/43 条应识别音频匹配。8 台在线时，第 9 台的检查为 `busy`，与上表的邀请已关闭分属两个场景。另在 Windows CPython 3.9.25 上运行独立校验器和新版网关，完成新站初始化、同包登记及重启后的 32 项任务。
+
+**均为同一台 Windows 上的回环验证。** 使用真实便携 EXE、TLS、DPAPI 和 DLL，后端为合成画面、预录 PCM、模拟识别与模型。没有执行 ARM64 原生库、黄区网络、NPU、真人收音或多台物理 Windows 验收。
+
+复现时在含本脚本及历史提交的当前仓库运行。按交接单准备同版、未配置的 `runs\team`，使用中文 SAPI 合成音频，不使用个人配置、真实录音或在线站点。省略 `--upgrade` 可从本次新版网关建站。输出必须是新路径。
+
+~~~powershell
+if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }
+powershell.exe -NoProfile -File .\bench\parallel_voice.ps1 -OutDir runs\distribution-audio
+if ($LASTEXITCODE) { throw 'Audio generation failed' }
+.\.venv\Scripts\python.exe -m bench.team_distribution --kit runs\team --audio runs\distribution-audio --upgrade --out runs\distribution.json
+if ($LASTEXITCODE) { throw 'Distribution rehearsal failed' }
+.\.venv\Scripts\python.exe -m bench.team_smoke --client runs\team\Skydive-Windows-x64-team.zip --audio runs\distribution-audio --out runs\distribution-smoke
+if ($LASTEXITCODE) { throw 'Team smoke failed' }
+~~~
+
+## 首次团队版实包验收
+
 > 以下数字属于 `f3b7c91` 历史版本。新版见[Windows 离线验证](Offline_Results.md)，包含同一份传输库、五档并发和每台 540 轮的测试。下方复跑步骤使用当前工具。
 
 2026-12-29，代码 [f3b7c91](https://github.com/F00L42/SkydiveNPU/tree/f3b7c9175f7d7ff1f89955fe4f586ba4c8fce1e5)。在一台 Windows x64 主机上，把同一个已配置的团队 ZIP 解压到独立目录，启动独立的 `Skydive.exe` 进程。六路同步发令时，观察到 **4 路运行、2 路排队**。合计 **80/80 个应完成的操作命中，43/43 条应识别的音频匹配**。两次单独中断均无点击。未观察到跨桌面误操作、串音、重复点击或排队超时。[逐场景 JSON、包哈希和时延](evidence/team-windows.json)

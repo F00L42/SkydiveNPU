@@ -1,5 +1,7 @@
 # SkydiveNPU · Windows 客户端
 
+**黄区现有部署升级**　从[黄区 Agent 交接单](docs/Yellow_Agent.md)开始，先核对原容器、卡位、挂载和访问条件，再按原协议选择升级分支。[Discussion #1](https://github.com/F00L42/SkydiveNPU/discussions/1) · [速查](docs/Yellow_Quick.md) · [同包登记、重启与撤权复验](docs/Team_Verification.md)
+
 **先离线试界面。** 完整解压新版 Windows 包，双击 `Skydive` 目录内绿色播放图标 `Skydive-Demo.exe`。也可以执行 `.\Skydive.exe --offline-demo`，源码环境执行 `.\Skydive.ps1 --offline-demo`。可试开麦动画、输入、停止和日志，不连接服务，不采集或操作桌面。蓝色纸飞机 `Skydive.exe` 和旧参数 `--preview` 都会启动真实客户端。
 
 **只检查文字越界时，可单独带[轻量预览包](docs/Preview.md)。** 解压后，`Preview` 里只有离线演示和显示自检两个程序。打开 `Layout_Check.html` 对照 10 项实际显示情况，记录发生位置、缩放与切换时机。无需配置站点或启动服务。
@@ -22,7 +24,7 @@
 
 排查“说完怎么还没动”或“多人接入谁在等”时，用浏览器打开[离线诊断页](docs/Trace_Review.html)。可以先拖入 `Examples` 中的两份样本，[用 5 号桌面练习读数](docs/Trace_Review.md#用同一次-8-桌面回放练习)。查看现场文件前点「清空」，按[两端导出步骤](docs/Trace_Review.md)导入统计 JSON，原始日志留在原机。
 
-同事领取管理员封装的 `team-01.zip`，完整解压，收起敏感内容后双击 `Skydive\Skydive.exe`。预配置包接入后可自动开麦并共享全桌面。需要手动开启时先用 `.\Skydive.exe --standby`。实体 Esc 暂停，进入「设置 → 服务…」可添加、测试和切换服务。团队包内有可重复登记的限时邀请，请勿公开上传。历史版本见[首次团队部署](docs/Team_Deployment.md)和[当时的实包验收](docs/Team_Verification.md)。
+同事只需领取管理员封装的同一份 `team-ui.zip`，完整解压，收起敏感内容后双击 `Skydive\Skydive.exe`。预配置包接入后可自动开麦并共享全桌面。需要手动开启时先用 `.\Skydive.exe --standby`。实体 Esc 暂停，进入「设置 → 服务…」可添加、测试和切换服务。每个安装首次连接时独立登记。团队包内有可重复登记的限时邀请，请勿公开上传。历史版本见[首次团队部署](docs/Team_Deployment.md)和[当时的实包验收](docs/Team_Verification.md#首次团队版实包验收)。
 
 ## v3 个人包与旧体验版
 

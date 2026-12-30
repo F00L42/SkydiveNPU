@@ -1,6 +1,6 @@
 # 黄区四卡团队部署与 v3 升级
 
-> 本文对应固定源码 `f3b7c91`。收到含 `KIT-SHA256SUMS` 的新物料时，请使用[同包升级与回退手册](Offline_Upgrade.md)。两版基础包的校验值不能混用。
+> **本页归档的是 `f3b7c91`。** 当前升级请先读[黄区 Agent 交接单](Yellow_Agent.md)，按[同包升级与回退手册](Offline_Upgrade.md)操作。已有团队版要保留原授权库。两版基础包的校验值不能混用。
 
 **给管理员**　准备一次服务、一次邀请和一份 Windows ZIP。在登记窗口内，给第七位同事发同一份 ZIP 即可。部署 [f3b7c91](https://github.com/F00L42/SkydiveNPU/tree/f3b7c9175f7d7ff1f89955fe4f586ba4c8fce1e5) 的客户端、网关、ASR 和模型服务，沿用原版 vLLM-Ascend。已发布的 v3 资产保持原样。
 

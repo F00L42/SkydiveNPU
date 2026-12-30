@@ -1,21 +1,40 @@
-## 团队版速查 · 黄区 4 卡 910B4
+## 黄区团队版速查 · 升级现有四卡服务
 
-[新装与升级](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Deployment.md) · [HTTPS 网关、打包、撤权](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Gateway.md) · [六路实包记录](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Verification.md)
+[黄区 Agent 交接单](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Yellow_Agent.md) · [本版完整步骤](https://github.com/F00L42/SkydiveNPU/blob/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc/docs/Offline_Upgrade.md) · [证书与撤权](https://github.com/F00L42/SkydiveNPU/blob/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc/docs/Team_Gateway.md) · [原帖](https://github.com/F00L42/SkydiveNPU/discussions/1) · [现场差异](https://github.com/F00L42/SkydiveNPU/discussions/1#discussioncomment-20868092)
 
-**管理员**　使用同版 [f3b7c91](https://github.com/F00L42/SkydiveNPU/tree/f3b7c9175f7d7ff1f89955fe4f586ba4c8fce1e5) 客户端、网关和服务。原有 v3 先按升级手册第 2B 节备份、停服、处理旧授权和服务密钥。确认同事能访问内网 HTTPS 网关。每个新终端先设团队参数，以下命令只查看状态。
+**用 [`e2a872a`](https://github.com/F00L42/SkydiveNPU/tree/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc) 的两端包和网关。** 客户端标识 `src-92c2eba9235d`。从管理员物料取整个 `team/`，仅有源码先照原帖「只有源码时」一节备料。v3 的公开 ZIP 和 `f3b7c91` 的旧校验值不适用。上次现场为 910B3 物理 4–7，按本次实际分配核对。仅有 SSH 或未获准内网 TLS 与 HTTP/1.1 Upgrade 时，保留旧服务。
 
-```bash
+**① 先不停服预检。** 【按现场替换】宿主机目录、容器名、挂载、卡位和站点地址。摘要适用于本次原件，自建包换成可信构建机另行提供的摘要。
+
+~~~bash
+(
+  set -eu
+  cd /data/incoming/skydive/team
+  echo '58630ed5791df5eb251680a0f0e1ad8b0790fa9812eeb073592588c27f36b391  KIT-SHA256SUMS' | sha256sum -c -
+  sha256sum -c KIT-SHA256SUMS
+  python3 -I -S deploy/release.py --dir . --existing /opt/skydive-stage1
+)
+~~~
+
+**② `ok/tests/existing_checked` 全为 true 后，按交接单第 2 节和升级手册 3B 切换。** 先排空、停旧入口，再停本实例模型、ASR，确认锁与卡已释放。备份代码、运行目录、配置和密钥。沿用原容器、卡映射和外置权重，不重跑 `bootstrap.sh`。权重仅容器可见时将 3B 的校验行换为 `docker exec -w /app skydive-b4 python deploy/weights.py --verify-only`。v3 先隔离本项目旧 SSH 授权。已有团队站点保留原授权库、证书、URL 和端口，禁止重做 `init`。
+
+**③ 切换后每个新终端先设参数。** 下段只查状态。按升级手册第 4 节先 ASR、`--asr-only`，再模型、`--team`，最后 `activate`。确认 `request-fifo-v1`、8 路音频、1 个识别线程、5/5 串行、2/2 和 4/4 并发探针、三项计数归零。冷启动慢时先查日志，勿重复拉起。
+
+~~~bash
 cd /opt/skydive-stage1
 unset CLIENTS
 export PROFILE=q4 TP=4 ONLINE_LIMIT=8 MODEL_SEQS=4 MODEL_WAIT_MS=5000
+export CONTAINER=skydive-b4
 bash deploy/service.sh status
-```
+~~~
 
-按新手册第 3 节启动并验证 ASR、Qwen4。确认 `admission=request-fifo-v1`，再按网关手册初始化一次、启动网关、生成一份 `team-01.zip`。邀请默认开放 24 小时，设备自登记起有效 7 天。分发同一份 ZIP，无需给每个同事生成 SSH 密钥。只发给获准体验的人，登记完可关闭邀请。
+**④ 只发一份 `team-ui.zip`。** 按交接单第 4 节，首次建站 `init` 一次，已有站点 `list` 后按需 `invite`。启动 `serve`，核对 `/v1/info`，用 `deploy.gateway package` 封装本套 `team/Skydive-Windows-x64-team.zip`。只向获准成员私发同一份成品，另告知其 SHA256。邀请可重复使用，示例登记窗口 24 小时，新站设备有效期 168 小时。全员登记后按 `invite_id` 执行 `close`，已登记设备仍可用。严禁公开该包或转交个人解压目录。
 
-**同事**　完整解压，收起敏感内容，双击 `Skydive\Skydive.exe`。接入后自动共享桌面和开麦。8 个在线位置和 4 路推理独立计算，等待推理时仍可更新画面。Esc 暂停后点「设置 → 服务…」，可填写其他机器的网关地址、指纹、邀请码，测试并切换。切换后手动恢复。
+**⑤ 体验与验收。** 完整解压到新的可写目录。绿色 `Skydive-Demo.exe` 离线看长回答、长批注和提示，复查现场缩放与四角。蓝色 `Skydive.exe` 接入后自动共享全桌面并开麦，先收起敏感内容，要手动启动用 `--standby`。`--preview` 会真实连接。实体 Esc 暂停共享和收音，白色停止只结束任务，断开释放席位。
 
-同机 Windows 实包和模拟服务已验证六人在线、四路按请求排队和切站，NPU 容量与多机真人语音需现场复验。下文仅供旧 SSH 个人包部署或回退。
+管理员先 `--self-test`，再 `--check`。首次检查会登记，0 可接入、3 满员、1 失败。必须继续实测桌面流、真人语音、插话和接管。用同包按 1 → 2 → 4 → 6 → 8 台验证，在途最多 4、每轮排队上限 5 秒，第 9 台满员提示忙。关邀请后验证原目录重连、新登记被拒。计数未回零、误操作或串用立即停止扩大发放，按升级手册第 7 节回退。按交接单第 6 节脱敏回传，未测档位单列。**现有实包结果为本机模拟，黄区容量待实测。**
+
+以下仅供退回 v3 SSH 个人包时查阅。
 
 ---
 

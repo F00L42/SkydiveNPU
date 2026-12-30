@@ -1,0 +1,25 @@
+{
+  "scope": "Windows x64 loopback, one host, synthetic boards and fixture ASR/model, no NPU",
+  "previous_gateway": "f3b7c9175f7d7ff1f89955fe4f586ba4c8fce1e5",
+  "packages": {
+    "Skydive-Windows-x64-team.zip": "2cd4ca989ceebd230f794dc607ed161b604d8c3fcea8f659a39a03f8e4c8beac",
+    "skydive-team-arm64.tar.gz": "f81eee2836172703519ec0270a798ebd3884bbd42afc6b739d86b011b887175b",
+    "KIT-SHA256SUMS": "58630ed5791df5eb251680a0f0e1ad8b0790fa9812eeb073592588c27f36b391",
+    "livenet.dll": "f73c45eccd2c6f172c1f9deae120e63a422e283f657c0aa7a53b630d9ffcc643"
+  },
+  "previous_device_reused": true,
+  "new_devices": 8,
+  "closed_invite_rejected": true,
+  "after_restart": {
+    "correct": 32,
+    "matched_wav": 16,
+    "max_active": 4,
+    "grants": 64,
+    "receipts": 64,
+    "fifo_violations": 0,
+    "leaked": 0
+  },
+  "revoked_rejected": 1,
+  "remaining_ready": 7,
+  "unchanged_zip": true
+}
