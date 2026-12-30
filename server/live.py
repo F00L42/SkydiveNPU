@@ -1,6 +1,7 @@
 """Run FlashCUA over liblivenet on a trusted network. See server/README.md."""
 import argparse
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import json
 import os
@@ -10,7 +11,7 @@ import threading
 from pathlib import Path
 
 from . import add_clients_argument, check_peer_capacity
-from .connection import client_options, connected
+from .connection import BridgeClosures, client_options, connected
 from .frames import now, wire
 from .replay import Replay
 from .scheduler import PROTOCOL, Scheduler
@@ -136,11 +137,12 @@ async def reject(link, message):
 
 class Active:
     """Only activity from this desktop can renew its own slot."""
-    def __init__(self, link, run, factory, initial, scheduler):
+    def __init__(self, link, run, factory, initial, scheduler, workers):
         self.link = link
         self.touch()
         self.task = asyncio.create_task(connected(
-            link, run, factory, initial=initial, activity=self.touch, scheduler=scheduler))
+            link, run, factory, initial=initial, activity=self.touch, scheduler=scheduler,
+            workers=workers))
 
     def touch(self):
         self.last_use = now()
@@ -148,11 +150,12 @@ class Active:
 
 class Admission:
     """Bounded online desktops, with connection queueing on legacy servers only."""
-    def __init__(self, run, factory, clients=1, *, scheduler=None):
+    def __init__(self, run, factory, clients=1, *, scheduler=None, workers=None):
         limit = 16 if scheduler else 5
         if type(clients) is not int or not 1 <= clients <= limit:
             raise ValueError(f"clients must be in 1..{limit}")
         self.scheduler = scheduler
+        self.workers = workers
         self.run, self.factory, self.clients = run, factory, clients
         self.active = run / "active"
         self.sessions, self.waiters = [], []
@@ -166,7 +169,8 @@ class Admission:
         return self.sessions[0].task if self.sessions else None
 
     async def grant(self, link, initial=()):
-        self.sessions.append(Active(link, self.run, self.factory, initial, self.scheduler))
+        self.sessions.append(Active(link, self.run, self.factory, initial, self.scheduler,
+                                    self.workers))
         self.active.touch()
         # Enter connected's cleanup block before shutdown can cancel this slot.
         await asyncio.sleep(0)
@@ -244,6 +248,13 @@ def publish(path, data):
     tmp.replace(path)
 
 
+def probe_size(run):
+    try:
+        return (run / "probes.jsonl").stat().st_size
+    except FileNotFoundError:
+        return 0
+
+
 async def serve(a, *, replay_factory=None):
     if not os.environ.get("LIVE_KEY", "").strip():
         raise SystemExit("Set a non-empty LIVE_KEY in the process environment.")
@@ -271,6 +282,7 @@ async def serve(a, *, replay_factory=None):
                     await asyncio.sleep(.1)
             if a.model:
                 from .model import load
+                probe_start = probe_size(a.run)
                 factory = await stack.enter_async_context(load(a))
                 mode = "qwen4"
             else:
@@ -284,27 +296,47 @@ async def serve(a, *, replay_factory=None):
         scheduler = None
         if a.model_seqs is not None:
             scheduler = Scheduler(a.model_seqs, a.model_wait_ms)
+            instance = scheduler.instance_id
             readiness.update(admission=PROTOCOL, online_limit=a.clients,
-                             model_seqs=a.model_seqs, model_wait_ms=a.model_wait_ms)
-            publish(state, dict(online=0, model_active=0, model_waiters=0))
-        admission = Admission(a.run, factory, a.clients, scheduler=scheduler)
+                             model_seqs=a.model_seqs, model_wait_ms=a.model_wait_ms,
+                             instance_id=instance)
+            # Same-host TEAM gateway only. If local UDP is unavailable use
+            # the normal QUIC disconnect path and do not advertise a port.
+            with contextlib.suppress(OSError):
+                stream, bridges = await asyncio.get_running_loop().create_datagram_endpoint(
+                    BridgeClosures, local_addr=("127.0.0.1", 0))
+                stack.callback(stream.close)
+                scheduler.bridges = bridges
+                readiness["gateway_close_port"] = stream.get_extra_info("sockname")[1]
+            if a.model:
+                # The probe log is append-only. Bound the gate to bytes
+                # written during this load, even on a reused run directory.
+                readiness.update(probe_start=probe_start, probe_end=probe_size(a.run))
+            publish(state, dict(instance_id=instance, online=0, model_active=0, model_waiters=0))
+        # Each idle link may block for 100 ms. Keep accept, close and other
+        # default-executor users responsive even on small CPU hosts.
+        workers = stack.enter_context(ThreadPoolExecutor(
+            max_workers=a.clients, thread_name_prefix="live-rx"))
+        admission = Admission(a.run, factory, a.clients, scheduler=scheduler, workers=workers)
         publish(ready, readiness)
         print("ready", json.dumps(readiness), flush=True)
         check_at = state_at = 0
+        online = 0
         try:
             while True:
                 link = await asyncio.to_thread(net.accept, listener, 200)
                 await admission.update(link)
                 if scheduler and scheduler.failed:
                     raise RuntimeError("Model stream cleanup failed. Restart the engine.")
-                if scheduler and now() >= state_at:
-                    state_at = now() + 1000
-                    # A Windows status reader can briefly deny a rename. The
-                    # gateway already treats old snapshots as unknown load.
+                if scheduler and (now() >= state_at or online != len(admission.sessions)):
+                    # A Windows reader can briefly deny a rename. Retry on
+                    # the next tick without disconnecting established users.
                     with contextlib.suppress(PermissionError):
-                        publish(state, dict(online=len(admission.sessions),
+                        publish(state, dict(instance_id=instance, online=len(admission.sessions),
                                             model_active=len(scheduler.running),
                                             model_waiters=sum(scheduler.pending.values())))
+                        online = len(admission.sessions)
+                        state_at = now() + 1000
                 if now() >= check_at:
                     check_at = now() + 5000
                     if admission.sessions:

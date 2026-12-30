@@ -244,6 +244,11 @@ class Session(flash.Session):
         for pending in self.deferred:
             self._say(*pending)
         self.deferred.clear()
+        if self.said:
+            # A terminal event finishing after a queued instruction can
+            # overwrite the wake-up from _say. Keep that instruction live
+            # through its first *and subsequent* nonterminal actions.
+            self.resting = False
         self.confirming = self.resync_sent = self.switching = False
         self.source_view = None
         self._retry_terminal()

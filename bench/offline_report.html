@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SkydiveNPU · Windows 离线体验报告</title>
+<style>
+:root{--ink:#172a2d;--sub:#526367;--teal:#006b57;--mint:#9bf5d2;--paper:#f7f9f7;--line:#d8e0dd;
+      --warn:#984514;--faint:#e8f3ee;--old:#85949e;--new:#087f65;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.66 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+     -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+h1,h2,h3,p,figure,dl,dd{margin:0}
+h1,h2,h3,button,strong{font-weight:650}
+h1{font-size:clamp(30px,3.7vw,52px);line-height:1.24;letter-spacing:-.035em}
+h2{font-size:clamp(22px,2.1vw,30px);letter-spacing:-.02em;line-height:1.3}
+h3{font-size:18px;line-height:1.5}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:4px}
+a:hover{color:var(--teal)}
+p{color:var(--sub);max-width:65em}
+main,footer,.inner{max-width:1184px;margin-inline:auto;padding-inline:32px}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header .inner,nav,.brand,.switches,.intro,.numbers,.index,.controls,figcaption,.heading,.legend,.pairline,.metric,.summary{display:flex;align-items:center}
+header .inner,.intro,figcaption,.heading,.pairline,.metric{justify-content:space-between}
+header .inner{padding-block:18px;gap:10px;flex-wrap:wrap}
+.brand{font-size:18px;gap:9px;font-weight:700;letter-spacing:-.04em}
+.brand svg{color:var(--teal)}
+nav{gap:24px;flex-wrap:wrap}
+nav a{font-weight:550;text-decoration:none;color:#394e51;font-size:14px}
+.intro{gap:30px;background:#122d2f;color:white;border-radius:22px;padding:38px 42px;margin-top:28px}
+.intro p{color:#d1dfdc;margin-top:14px;max-width:37em}
+.intro .kicker{color:var(--mint);display:block;margin-bottom:11px}
+.kicker,.index,.unit,.legend,.mini,.tag{font-size:13px;line-height:1.5}
+.index,.kicker{color:var(--teal);font-weight:700;letter-spacing:.08em}
+.index{gap:12px;flex-shrink:0;margin-bottom:10px}
+.index::before{content:"";width:20px;height:2px;background:var(--new)}
+.hero{width:40%;max-width:420px;text-align:center}
+.hero img{max-width:100%;height:auto;display:block;margin:auto;border-radius:999px}
+.hero p{font-size:13px;margin:14px auto 0;color:#c9ded6}
+.numbers{background:white;border:1px solid var(--line);border-radius:18px;margin-top:14px;padding:22px 8px;align-items:stretch}
+.numbers>div{flex:1;padding:0 24px;border-right:1px solid var(--line)}
+.numbers>div:last-child{border:0}
+dt,.unit,.mini,.legend,figcaption,.tag{color:var(--sub)}
+dd{font-size:clamp(21px,2.55vw,34px);font-weight:650;letter-spacing:-.04em}
+dd span{font-weight:450;font-size:14px;letter-spacing:0;color:var(--sub);margin-left:5px}
+section{margin-block:56px;scroll-margin-top:24px}
+.heading{align-items:end;gap:14px 20px;flex-wrap:wrap;margin-bottom:20px}
+.heading p{margin-top:9px}
+.controls{gap:10px;flex-wrap:wrap;max-width:100%}
+.switches{gap:2px;background:#e6ebe8;padding:4px;border-radius:11px;flex-wrap:wrap;max-width:100%}
+button{font:inherit;font-size:14px;line-height:1.4;min-height:34px;cursor:pointer;border:0;background:transparent;color:#46595a;
+       border-radius:8px;padding:7px 13px;text-align:center}
+button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #20302e1f;color:var(--teal);font-weight:650}
+button:hover{background:#ffffffb3}
+:focus-visible{outline:3px solid #1976bb;outline-offset:3px}
+.two,.trio,.wide{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+.wide{grid-template-columns:1.55fr 1fr}
+.card,details{border:1px solid var(--line);border-radius:18px;padding:24px;background:white;min-width:0}
+.card h3+p,.card p+p{margin-top:8px}
+.before,.after{padding:0;display:flex;flex-flow:column}
+figcaption{gap:12px;padding:16px 20px;flex-wrap:wrap;font-size:14px}
+.stamp{font-weight:650;color:var(--ink)}
+.after .stamp,.good{color:var(--teal)}
+.bad{color:var(--warn)}
+.canvas{flex:1;display:grid;place-items:center;background:#e8edef;
+        padding:17px;min-height:190px;grid-template-columns:minmax(0,1fr)}
+.canvas img{display:block;max-width:100%;height:auto}
+.canvas img.pill{border-radius:999px}
+figcaption+div+p{padding:16px 20px;line-height:1.55;font-size:14px}
+.gallery{margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:22px}
+.gallery .switches{margin:14px 0;display:grid;grid-template-columns:repeat(3,1fr)}
+.gallery .canvas{border-radius:12px;min-height:220px}
+#screen{max-height:452px;object-fit:contain}
+details{margin-top:14px;padding:15px 22px}
+summary{cursor:pointer;font-weight:600;color:var(--teal)}
+details[open] summary{margin-bottom:12px}
+.mini{display:block;margin-top:12px}
+.matrix{margin-top:16px}
+#timeline{margin-top:16px;--waiting:#b57724;--finish:#425da7}
+#timeline select{font:inherit;max-width:100%;border:1px solid #bfcfc9;background:#fff;color:var(--ink);border-radius:9px;padding:7px 12px}
+#timeline .heading{align-items:center;margin-bottom:14px}
+.sequence{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(310px,1fr);gap:24px;align-items:start}
+.sequence .mini{margin-top:8px}
+.sequence .legend{color:var(--sub);font-size:13px;gap:10px 14px}
+.sequence .legend span:nth-child(1)::before,.tick.waiting{background:repeating-linear-gradient(120deg,#976015 0 2px,#fece7c 2px 5px)}
+.sequence .legend span:nth-child(2)::before,.tick.click{background:var(--teal)}
+.sequence .legend span:nth-child(3)::before,.tick.finish{background:var(--finish)}
+.lane{display:grid;grid-template-columns:68px minmax(0,1fr) 60px;align-items:center;gap:7px;width:100%;padding:8px 6px;min-height:39px;
+      font-size:13px;line-height:1.5;white-space:nowrap;text-align:left;box-shadow:none}
+.lane span:last-child{text-align:right}
+button.lane:hover{background:#f1f6f4}
+button.lane[aria-pressed=true]{background:var(--faint);box-shadow:inset 3px 0 var(--teal)}
+.chartAxis{color:var(--sub);font-size:12px;font-weight:500;margin-top:6px}
+.scale{display:flex;justify-content:space-between;gap:3px}
+.track{position:relative;background:repeating-linear-gradient(90deg,#d6e1dd 0 1px,#edf1f0 1px 25%);height:15px;border-radius:3px}
+.tick{position:absolute;top:1px;bottom:1px;border-radius:2px}
+.tick.waiting{top:4px;bottom:4px}
+#turnFocus{background:var(--paper);border-radius:12px;padding:14px 16px;min-width:0}
+#turnFocus h3{font-size:16px}
+#turnFocus td,#turnFocus th{padding:5px 3px;font-size:13px}
+#turnFocus table{margin-top:12px}
+#turnFocus p{line-height:1.55}
+#turnFocus tbody tr:first-child{color:var(--teal)}
+#turnFocus tbody tr:nth-child(2){font-weight:650}
+#network .heading{margin:32px 0 14px}
+#network .card .mini{display:block;margin-top:12px}
+#network td,#network th{overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right}
+th{font-weight:600}
+th:first-child,td:first-child{text-align:left}
+thead{color:var(--sub);font-size:13px}
+tbody tr:last-child>*{border:0}
+tr[data-current=true]{background:var(--faint)}
+.legend{gap:14px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;vertical-align:middle;width:16px;height:7px;background:var(--old);margin-right:6px;border-radius:8px}
+.legend span:last-child::before{background:var(--new)}
+.pairline{gap:12px;align-items:start}
+.pairline>span{flex-shrink:0;font-size:14px;font-weight:650}
+.pair{padding:17px 0;border-bottom:1px solid var(--line)}
+.pair:last-child{border:0;padding-bottom:0}
+.pair .mini{margin:1px 0 7px}
+.bar{display:flex;gap:14px;align-items:center}
+.bar span{flex:0 0 86px;text-align:right;font-size:14px;font-weight:600}
+.rail{height:9px;background:#f0f3f2;flex:1;border-radius:3px}
+.fill{height:100%;min-width:1px;background:var(--old);border-radius:3px}
+.bar.current .fill{background:var(--new)}
+.bar.current span{color:var(--teal)}
+.callout{background:var(--faint);border-radius:13px;padding:16px 18px;margin-top:18px;color:#234c41}
+.callout.warn{background:#fff4e9;color:#844010}
+.card .metric{padding-block:12px;border-bottom:1px solid var(--line);gap:8px;flex-wrap:wrap}
+#options:not(:empty){margin-top:14px}
+.metric strong{color:var(--teal);font-size:18px;letter-spacing:-.01em}
+.metric:last-child{border-bottom:0}
+.card>.mini+table{margin-top:12px}
+.trio .tag{margin-bottom:4px;display:block}
+.trio strong{font-size:25px;letter-spacing:-.025em;color:var(--teal)}
+.trio p{margin-top:10px;font-size:14px}
+footer{padding-bottom:42px;color:var(--sub);font-size:13px}
+footer div{padding-top:16px;border-top:1px solid var(--line)}
+footer p{margin:6px 0}
+code{font-family:Consolas,monospace;word-break:break-all}
+[hidden]{display:none!important}
+@media(max-width:930px){
+  .sequence{grid-template-columns:minmax(0,1fr);gap:14px}
+  .wide{grid-template-columns:minmax(0,1fr)}
+  .intro{padding:28px}
+  .gallery{grid-template-columns:1fr 1.2fr}
+  .gallery .switches{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .numbers>div{padding:0 14px}
+  .numbers dt{font-size:13px}
+}
+@media(max-width:730px){
+  main,footer,.inner{padding-inline:16px}
+  header .inner{padding-block:14px}
+  nav{gap:12px}
+  nav a{font-size:13px}
+  .intro{flex-direction:column;align-items:start;gap:22px;margin-top:16px;padding:23px}
+  .hero{width:100%;align-self:center}
+  .hero p{margin-top:9px;font-size:12px}
+  .numbers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 0;padding-block:16px}
+  .numbers>div:nth-child(even){border:0}
+  .numbers>div{padding:0 10px}
+  .two,.trio,.gallery{grid-template-columns:minmax(0,1fr);gap:12px}
+  .gallery .switches{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .card:not(figure),details{padding:16px}
+  .heading{align-items:start}
+  .canvas{min-height:116px;padding:10px}
+  .gallery .canvas{min-height:128px}
+  section{margin-block:36px}
+  th,td{font-size:12px;padding:9px 3px}
+  .pairline,.metric{font-size:14px}
+  button{padding-inline:10px}
+  .matrix th[scope=col]{font-size:11px}
+}
+@media(max-width:410px){
+  #timeline .lane{grid-template-columns:55px minmax(0,1fr) 49px;gap:4px;padding-inline:5px;font-size:11px}
+  #timeline .scale span:nth-child(2){display:none}
+  #timeline .legend,#turnFocus td,#turnFocus th{font-size:12px}
+  #turnFocus{padding:12px}
+  .gallery .switches{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .numbers dt,.controls button,button{font-size:12px}
+  .pairline{flex-wrap:wrap;gap:3px 12px}
+  .card:not(figure),details{padding:13px}
+}
+@media print{
+  body{background:white}
+  header nav,.switches button:not([aria-pressed=true]){display:none}
+  .intro{background:white;color:black;padding:16px 0}
+  .intro p,.intro .kicker{color:var(--ink)}
+  section{margin:20px 0}
+  .pair,figure,tr,.trio .card{break-inside:avoid}
+}
+</style>
+</head>
+
+
+<body>
+<header>
+  <div class="inner">
+    <div class="brand">
+      <svg width="29" height="29" viewBox="0 0 28 28" aria-hidden="true">
+        <path stroke="currentColor" stroke-width="3.5" fill="none" stroke-linecap="round"
+              d="M3 12v4M8.5 7v14M14 3v22M19.5 9v10M25 12v4"/>
+      </svg>SkydiveNPU
+    </div>
+    <nav aria-label="章节">
+      <a href="#ui">界面</a><a href="#latency">响应</a><a href="#queue">并发</a>
+      <a href="#edges">打断与语音</a><a href="#bounds">验证范围</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <div>
+      <span class="kicker">WINDOWS &nbsp; / &nbsp; 本机离线验证</span>
+      <h1>桌面体验与并发实测</h1>
+      <p>对比文字布局、暂停响应和排队等待。使用打包客户端、虚拟桌面任务与预录音频，模型和识别由本地程序模拟。全程未用 NPU。</p>
+    </div>
+    <div class="hero">
+      <img id="pill" alt="新版悬浮条显示录音、当前步骤、键盘、停止与 Esc 暂停">
+      <p>150% 缩放下的 Windows 原生窗口截图</p>
+    </div>
+  </div>
+  <dl class="numbers" id="headline"></dl>
+  <noscript>请在本地浏览器允许本页脚本，或阅读随附的 Offline_Results.md。</noscript>
+  <section id="ui">
+    <div class="heading">
+      <div>
+        <div class="index">01 &nbsp; 界面</div>
+        <h2>文字能否装进背景</h2>
+        <p>同一台机器、同一段中文。切换内容和缩放档，查看实际排版与边界测量。</p>
+      </div>
+      <div class="controls">
+        <div class="switches" role="group" aria-label="内容" id="compare"></div>
+        <div class="switches" role="group" aria-label="缩放比例" id="scale"></div>
+      </div>
+    </div>
+    <div class="two" id="screens" aria-live="polite"></div>
+    <div class="card gallery">
+      <div>
+        <h3>操作时看到什么</h3>
+        <div class="switches" id="gallery" role="group" aria-label="界面状态"></div>
+        <p id="caption" aria-live="polite"></p>
+      </div>
+      <div class="canvas"><img id="screen" alt=""></div>
+    </div>
+    <details>
+      <summary>查看工作区与实际缩放</summary>
+      <p>在屏幕外创建真实 Tk 窗口，模拟三种可用工作区。小窗口会限制面板缩放。每格为实际缩放百分比，表头为请求值。</p>
+      <div id="areas" class="matrix"></div>
+      <span class="mini" id="journey"></span>
+      <span class="mini" id="native"></span>
+      <span class="mini" id="fontStress" hidden></span>
+    </details>
+  </section>
+  <section id="latency">
+    <div class="heading">
+      <div>
+        <div class="index">02 &nbsp; 响应</div>
+        <h2>一次操作的各段耗时</h2>
+        <p>每组独立计时，条形长度仅在同一项内可比。数值越小越快。</p>
+      </div>
+      <div class="legend"><span>改动前</span><span>本版</span></div>
+    </div>
+    <div class="wide">
+      <div class="card">
+        <div id="costTab" class="switches" role="group" aria-label="测试环节"></div>
+        <div id="lines" aria-live="polite"></div>
+      </div>
+      <div class="card">
+        <h3 id="contextTitle"></h3>
+        <p id="context"></p>
+        <div id="options"></div>
+        <div id="details"></div>
+        <div class="callout" id="caveat"></div>
+      </div>
+    </div>
+    <details id="motion" hidden>
+      <summary>切换键鼠速度，比较三档本地耗时</summary>
+      <p>毫秒 · 每格 32 次。使用合成光标和键盘，逐次核对按下、移动和松开。均衡档沿用原有目标间隔。</p>
+      <div class="switches" id="speedMode" role="group" aria-label="键鼠速度统计"></div>
+      <div id="speedRows" class="matrix"></div>
+      <span class="mini">普通文字样本含中文、表情、换行与 Tab。快速和均衡的普通字输入规则相同。谨慎档每个文字片段至多增加五次 8 ms 等待。实际字符由应用接收的时机、远端模型与操作后等待画面另测。</span>
+    </details>
+  </section>
+  <section id="queue">
+    <div class="heading">
+      <div>
+        <div class="index">03 &nbsp; 并发</div>
+        <h2>四个处理席位，多少人在等</h2>
+        <p>每轮 1 至 8 个 Windows 客户端同时发起任务。模拟模型每次占用约 650 毫秒，一个任务进入模型两次。</p>
+      </div>
+      <div id="load" class="switches" role="group" aria-label="实包测试档"></div>
+    </div>
+    <div class="two">
+      <div class="card" id="run" aria-live="polite"></div>
+      <div class="card" id="wait"></div>
+    </div>
+    <div class="card matrix">
+      <h3>同一套回放的 P95</h3>
+      <span class="mini">单位为毫秒。排队按模型请求统计，首动作按任务统计。文字从发送计时，WAV 从最后一段有效声音计时。各列不能相加。</span>
+      <div id="trials"></div>
+    </div>
+    <div class="card" id="timeline" hidden>
+      <div class="heading">
+        <div>
+          <h3>同一轮里，八台电脑怎样轮流使用四个名额</h3>
+          <p>选择一轮，再点任一行看两次请求。这里的 96 个任务已计入 8 路分档。</p>
+        </div>
+        <select id="turnRound" aria-label="选择八路回放轮次"></select>
+      </div>
+      <div class="sequence">
+        <div>
+          <div class="legend"><span>排队</span><span>点击</span><span>确认完成</span></div>
+          <div class="lane chartAxis"><span>客户端</span><span class="scale" id="ticks"></span><span>等待 ms</span></div>
+          <div id="turnLanes" role="group" aria-label="选择客户端"></div>
+          <p class="mini">横轴用同一服务的时钟，零点是本轮最早收到文字或整句识别结果的时刻。实色条是模拟模型占用。两段之间要等回执和新画面，空白处没有占用名额。</p>
+        </div>
+        <div id="turnFocus" aria-live="polite"></div>
+      </div>
+      <p class="mini">时间均为毫秒。左侧合计保留一位小数，详情保留记录的精度。首击计到任务板记录命中，诊断文件的首次输入计到执行返回。服务端时间按本轮零点标记，排队和占用是单独记录的时长。两端时钟不能直接相减。</p>
+    </div>
+    <details>
+      <summary>长测期间的进程资源</summary>
+      <p>第 1 轮、此后每 20 轮和结束时采样。客户端为各进程求和，服务端为本地模拟服务。只展示采样点。</p>
+      <div id="memory"></div>
+      <span class="mini">私有提交量单位为 MiB。峰值取所列采样点，不能单凭这段记录排除长期泄漏。</span>
+    </details>
+    <div id="network" hidden>
+      <div class="heading">
+        <div>
+          <h3>有一台网络变慢，其他七台会受什么影响</h3>
+          <p id="networkTotal"></p>
+        </div>
+        <div id="traffic" class="switches" role="group" aria-label="输入方式"></div>
+      </div>
+      <div class="two">
+        <div class="card">
+          <h3>首动作 P95 · 毫秒</h3>
+          <div id="networkSplit" aria-live="polite"></div>
+          <span class="mini" id="cohort"></span>
+        </div>
+        <div class="card">
+          <h3>全组加入延迟 · P95 毫秒</h3>
+          <div id="networkAll" aria-live="polite"></div>
+          <span class="mini">同一台 Windows 上的独立加密连接。按每次成功任务合并计时，不能将小样本的变化归因到某一个环节。</span>
+        </div>
+      </div>
+      <details>
+        <summary>查看传输条件、方向阻塞和连接中断</summary>
+        <p>每个连接单独限制上下行。每次读入最多 16 KiB，加入确定性的延迟变化，保留传输顺序。对照为本地回环，普通连接单向加 18 ± 3 毫秒、限 4 MiB/s，慢连接加 55 ± 12 毫秒、限 1 MiB/s。第一台变化时其余七台始终使用普通连接。模拟不含丢包、真实广域网、NPU 或真人语音。</p>
+        <div class="two matrix">
+          <div>
+            <h3>第一台按停止 · 最长耗时</h3>
+            <div id="stopLink"></div>
+            <span class="mini" id="stopNote"></span>
+          </div>
+          <div>
+            <h3>一台异常离开 · 中位数</h3>
+            <div id="dropLink"></div>
+            <span class="mini" id="dropNote"></span>
+          </div>
+        </div>
+        <div class="two matrix" id="contention" hidden>
+          <div>
+            <h3>Windows 心跳文件并发读写</h3>
+            <div id="heartRows"></div>
+          </div>
+          <p class="mini">每版 8 个线程共读 102,400 次，另一线程连续发布 12,800 次。读端只对短时权限冲突有限重试，写端发生冲突时保留旧文件，由服务下次重发。比较两侧的失败次数。此处刻意制造冲突，不能估算 Linux 现场的可用率。</p>
+        </div>
+      </details>
+    </div>
+  </section>
+  <section id="edges">
+    <div class="heading">
+      <div>
+        <div class="index">04 &nbsp; 打断与语音</div>
+        <h2>取消之后，旧动作还会执行吗</h2>
+      </div>
+    </div>
+    <div class="trio" id="safety"></div>
+    <details id="ordering" hidden>
+      <summary>插话之后，上一条结果会不会提前结束新任务</summary>
+      <div class="heading">
+        <h3 id="orderTitle"></h3>
+        <div id="orderMode" class="switches" role="group" aria-label="任务接入方式"></div>
+      </div>
+      <p id="orderCount"></p>
+      <div class="two"><div id="orderTable"></div><div id="orderRollout"></div></div>
+      <p class="mini">分开升级可定位差异。客户端检查旧回复是否属于当前指令，服务端保证旧回合结束后，新指令仍能继续。此处用两版源码交叉回放，未运行旧版服务器镜像。</p>
+      <p class="mini">给虚拟窗口一条新指令，按固定脚本点击一次后结束。每格覆盖三类旧结果、四种传递顺序和一至两次插话。成功要求每句仅被消费一次，点击和新结果各一次，无迟到旧结果、额外停止或未归还的名额。已在插话前展示的旧结果不算迟到。</p>
+      <p class="mini">两版均运行项目锁定的 FlashCUA 会话。这里直接提供整句事件，令牌由脚本给出，仅验证程序时序，不测识别、推理或口头停止。</p>
+    </details>
+    <details>
+      <summary>查看独立 CPU 语音分段测试</summary>
+      <div id="speech"></div>
+    </details>
+  </section>
+  <section id="bounds">
+    <div class="heading">
+      <div>
+        <div class="index">05 &nbsp; 验证范围</div>
+        <h2>现场还要验证什么</h2>
+      </div>
+    </div>
+    <div class="two">
+      <div class="card">
+        <h3>先验证真实桌面与输入</h3>
+        <p>在黄区用原字体、系统文本大小和显示器组合复现旧问题。检查跨屏拖动、中文输入法、遮挡目标、Esc、按键释放与麦克风开关。</p>
+        <p>本页截图只包含测试窗口。未采集用户桌面或麦克风，未控制日常应用。</p>
+      </div>
+      <div class="card">
+        <h3>再验证模型与语音</h3>
+        <p>检查服务身份、模型与识别探针。实机分档测排队、首 token、首动作、完成率与超时。分别报告单人和多人、合成与真人、单轮与持续任务。</p>
+        <p>此处不能推出语音准确率、真人打断成功率、NPU 吞吐或黄区容量。</p>
+      </div>
+    </div>
+    <details><summary>环境、基线和文件摘要</summary><div id="identity"></div></details>
+  </section>
+</main>
+<footer><div>SkydiveNPU &nbsp; / &nbsp; Windows 离线实验记录 · 图像和数据均已内嵌，本页不连接网络。</div></footer>
+<script>
+"use strict"
+const {report: R, images} = /*OFFLINE_DATA*/
+const $ = id => document.getElementById(id)
+const num = n => n.toLocaleString("en-US",{maximumFractionDigits:4})
+const pct = x => num(Math.round(x*1000)/10)+"%"
+function el(tag, text, cls) {
+  const node = document.createElement(tag)
+  if (text !== undefined) node.textContent = text
+  if (cls) node.className = cls
+  return node
+}
+function row(name, value) {
+  const node = el("div", undefined, "metric")
+  node.append(el("span",name),el("strong",value))
+  return node
+}
+function image(key, alt) {
+  const photo = el("img")
+  photo.src = images[key]
+  photo.alt = alt
+  return photo
+}
+function grid(cols, rows, current) {
+  const table=el("table")
+  const header=table.createTHead().insertRow()
+  for (const title of cols) {
+    const th=el("th",title)
+    th.scope="col"
+    header.append(th)
+  }
+  const body=table.createTBody()
+  rows.forEach((values,i)=>{
+    const r=body.insertRow()
+    if (i===current) r.dataset.current="true"
+    const title=el("th",values[0])
+    title.scope="row"
+    r.append(title)
+    for (const x of values.slice(1)) r.append(el("td",x))
+  })
+  return table
+}
+function choose(key, labels, first, select) {
+  const group=$(key)
+  for (const [i,label] of labels.entries()) {
+    const b=el("button",label)
+    b.type="button"
+    b.addEventListener("click",()=>{
+      for (const item of group.children) item.setAttribute("aria-pressed", String(b===item))
+      select(i)
+    })
+    group.append(b)
+  }
+  group.children[first].click()
+}
+
+
+const {ui, costs:C, smoke, matrix, soak, voice, cancel} = R
+const runs = [...matrix,soak]
+const sum = (a, select) => a.reduce((n,r)=>n+select(r),0)
+$("pill").src=images["strip-step"]
+for (const [label,value,unit] of [
+  ["窗口状态检查", sum(ui.areas, a=>sum(a.rows, r=>r.states)), "次"],
+  ["图像一致性", C.exact, "帧"],
+  ["实包分档回放", sum(matrix,t=>t.correct), "任务"],
+  ["8 路持续回放", soak.correct, "任务"]]) {
+  const group=el("div"), dd=el("dd",num(value))
+  dd.append(el("span",unit))
+  group.append(el("dt",label),dd)
+  $("headline").append(group)
+}
+let kind="guard", scale=150
+function compare() {
+  $("screens").replaceChildren()
+  for (const m of ui.comparisons.filter(m=>m.requested===scale)) {
+    const old=m.version==="old"
+    const figure=el("figure",undefined,"card "+(old?"before":"after"))
+    const name=old?"改动前 · "+R.baseline.slice(0,7):"本版"
+    const [x,y,X,Y]=m.note_bbox
+    const [w,h]=m.area
+    const note=kind==="note"
+    const delta=m.available-m.notice
+    const title=note?(x<0||y<0||X>w||Y>h?"超出可视区":"完整落在区域内"):
+      delta<0?"超宽 "+(-delta)+" px":"余量 "+delta+" px"
+    const detail=note?"批注范围 ("+[x,y].join(", ")+") 至 ("+[X,Y].join(", ")+")，区域 "+w+" × "+h+" px":
+      "提示行需要 "+m.notice+" px，容器可用 "+m.available+" px。"
+    const label=el("figcaption")
+    label.append(el("span",name,"stamp"),el("strong",title,old?"bad":"good"))
+    const frame=el("div",undefined,"canvas")
+    frame.append(image([m.version,scale,kind].join("-"),name+"，"+scale+"% 下的"+(note?"批注":"停止提示")))
+    figure.append(label,frame,el("p",detail))
+    $("screens").append(figure)
+  }
+}
+choose("compare",["停止提示","长批注"],0,i=>{kind=i?"note":"guard";compare()})
+choose("scale",["100%","150%","200%"],1,i=>{scale=[100,150,200][i];compare()})
+const shots=[
+  ["开麦等待","strip-opening","黄色表示设备还未就绪。此时可以取消开麦或发送文字，看到录音中再说指令。"],
+  ["录音","strip-listening","语音开关和 Esc 始终可见。悬浮条不抢走当前应用的焦点。"],
+  ["执行","strip-step","当前步骤直接显示在条上。白色按钮停止本次任务，Esc 暂停桌面共享和收音。"],
+  ["接入排队","strip-queued","等待可用连接时显示队位，按 Esc 可取消这次接入。"],
+  ["暂停","paused","暂停时保留连接。点击键盘输入文字，或重新开麦。"],
+  ["输入","keyboard","Enter 发送，Shift + Enter 换行。超过四行的内容可在输入框内滚动。"],
+  ["等待模型","queue","已接入服务，正在等一个模型席位。仍可暂停和修改指令。"],
+  ["停止","strip-stopped","停止当前任务与关闭收音是两个动作。录音状态始终由麦克风一侧显示。"],
+  ["实时日志","working","查看刚发送的指令和执行步骤。向上翻阅时，新记录不会把视线拉回底部。"],
+  ["长日志","expanded","长内容可按条展开。日志保留最近 100 条，顶部记录过期后无法继续定位。"],
+  ["长回答","answer","面板给出短预览。点击展开实时日志查看后文。"],
+  ["批注","annotation","靠近边缘时，批注随当前可用区域换行和移位。超过限定行数时显示省略号。"]
+]
+if(R.speed) shots.push(
+  ["演示回答","demo-answer","离线演示可切换到长回答。点击预览可展开本地示例记录。"],
+  ["演示批注","demo-note","点击演示窗口内的浅蓝色区域，检查不同位置的折行和边界。"],
+  ["演示停止","demo-guard","从示例菜单调出自动停止提示，直接在目标电脑核对字体和背景宽度。"]
+)
+choose("gallery",shots.map(x=>x[0]),5,i=>{
+  const [name,id,note]=shots[i]
+  $("screen").src=images[id]
+  $("screen").className=id.startsWith("strip-")?"pill":""
+  $("screen").alt=name+"，150% 缩放"
+  $("caption").textContent=note
+})
+$("areas").append(grid(["请求",...ui.areas.map(a=>a.width+"×"+a.height)],
+  ui.areas[0].rows.map((r,i)=>[r.requested+"%",...ui.areas.map(a=>pct(a.rows[i].scale))])))
+const flow=ui.areas[0].rows[0].journey
+if(ui.text){
+  $("fontStress").hidden=false
+  $("fontStress").textContent="用 "+ui.text.samples+" 组混合文字和 "+ui.text.scales+
+    " 档比例复测网址、长路径、表情和组合字符。"+num(ui.text.labels)+" 次提示未超出背景，"+
+    num(ui.text.notes)+" 次批注避开了目标点。额外字号只在测试控件内设置，不代表已覆盖系统辅助功能。"
+}
+$("journey").textContent="每组另查 "+flow.transitions+" 次连续交互，包括暂停保留草稿、停止保留收音、继续发送、打开与清空日志。另在 "+ui.strip_rounding.scales+" 档有效缩放下检查 "+num(ui.strip_rounding.states)+" 种悬浮条状态，覆盖文字边界、排队序号与按钮位置。"
+$("native").textContent="另查 "+ui.native_placements+" 种原生窗口摆放。操作条、批注与关闭按钮均未抢走前台焦点，捕获排除标记为 0x11。"+(ui.strip_hits?"在 "+ui.strip_hits.states+" 个状态下，系统命中 "+ui.strip_hits.controls+" 个控件中心，"+(ui.strip_hits.padding+ui.strip_hits.corners)+" 处透明留白和圆角均放行。":"")+"检查在屏幕外完成，未跨实体显示器。"
+
+function pair(label, hint, a, b) {
+  const part=el("div",undefined,"pair")
+  const title=el("div",undefined,"pairline")
+  const difference=a>0?Math.round((b/a-1)*1000)/10:null
+  title.append(el("strong",label),el("span",difference===null?"":(difference>0?"+":"")+difference+"%",
+             b>a?"bad":"good"))
+  part.append(title,el("span",hint,"mini"))
+  for(const [i,n] of [a,b].entries()){
+    const r=el("div",undefined,"bar"+(i?" current":""))
+    const rail=el("div",undefined,"rail"), fill=el("div",undefined,"fill")
+    fill.style.width=pct(n/Math.max(a,b,0.001))
+    rail.append(fill)
+    r.setAttribute("aria-label",document.querySelectorAll("#latency .legend span")[i].textContent+" "+num(n)+" 毫秒")
+    r.append(rail,el("span",num(n)+" ms"))
+    part.append(r)
+  }
+  return part
+}
+function box(title, text, rows, caveat, warn=false) {
+  $("contextTitle").textContent=title
+  $("context").textContent=text
+  $("details").replaceChildren(...rows.map(x=>row(...x)))
+  $("caveat").textContent=caveat
+  $("caveat").className="callout"+(warn?" warn":"")
+}
+function overview(tab, option) {
+  const labels=tab===5?["串行处理","独立图像线程"]:["改动前","本版"]
+  document.querySelectorAll("#latency .legend span").forEach((el,i)=>{el.textContent=labels[i]})
+  if (option===undefined) {
+    const alternatives={
+      1:["统计量",["平均耗时","P95"],0],
+      2:["阅读方式",["翻看历史","跟随最新"],0],
+      4:["测试连接数",["4 路","8 路","16 路"],2],
+      5:["占用来源",["CPU 计算","模拟阻塞"],0],
+      6:["统计量",["中位数","P95"],0]
+    }[tab]
+    $("options").replaceChildren()
+    if(alternatives) {
+      const [name,labels,def]=alternatives
+      const buttons=el("div",undefined,"switches")
+      buttons.id="alternative"
+      buttons.setAttribute("role","group")
+      buttons.setAttribute("aria-label",name)
+      $("options").append(buttons)
+      choose("alternative",labels,def,i=>overview(tab,i))
+      return
+    }
+  }
+  const items=[]
+  const push=(...p)=>items.push(pair(...p))
+  const {old,new:now}=C
+  if (tab===0){
+    for (const [k,title] of [["stop_drop","停止到模拟松键"],["pause_drop","暂停到模拟松键"],
+                             ["stop_ctrl","停止到发出控制包"],["send_text","提交文字到发出"]]){
+      const l=old.times_ms[k],r=now.times_ms[k]
+      push(title,"P95 · 每版 "+l.n+" 次",l.p95,r.p95)
+    }
+    const a=C.audio
+    push("音频缓冲区就绪到分发","P95 · 每版 "+num(a.event.chunks)+" 个合成缓冲区",
+         a.polling.dispatch_ms.p95,a.event.dispatch_ms.p95)
+    for (const [key,label] of [["open-pause","开设备时暂停"],["start-pause","开始采样时暂停"],
+                              ["reset-pause","复位时暂停"],["open-text","开设备时提交文字"]]){
+      push(label,"P95 · 每版 24 次 · 模拟驱动阻塞",old.mic[key].response_ms.p95,now.mic[key].response_ms.p95)
+    }
+    const early=g=>Object.values(g.mic).reduce((n,r)=>n+r.responded_while_blocked,0)
+    box("麦克风还在启动时能否暂停","按键释放使用模拟输入。合成缓冲区间隔 20 毫秒。另将驱动调用阻塞约 160 毫秒，测到客户端发出暂停或文字指令。",
+      [["静音静止时取帧 / 10 秒",old.shared_idle.frames+" → "+now.shared_idle.frames],
+       ["暂停时取帧 / 10 秒",old.paused.frames+" → "+now.paused.frames],
+       ["暂停时循环 / 10 秒",old.paused.session_iterations+" → "+now.paused.session_iterations],
+       ["驱动返回前响应 / 96 次",early(old)+" → "+early(now)],
+       ["开麦途中暂停后仍开始采样 / 24 次",old.mic["open-pause"].driver_starts+" → "+now.mic["open-pause"].driver_starts]],
+      "只测客户端内部路径。实际 Esc 到系统按键释放、声卡延迟和说完话到首动作需另测。")
+  } else if (tab===1){
+    for (const [key,g] of Object.entries(C.pixels)) {
+      const title=({"idle-4k":"4K 静止桌面","caret-4k":"4K 光标变化"})[key]||key.replace("x"," × ")
+      const measure=option?"p95":"mean"
+      push(title,(option?"P95":"均值")+" · 每版 "+g.timed+" 帧",g.baseline[measure],g.current[measure])
+    }
+    const g=C.pixels["1280x736"]
+    const change=k=>{
+      const delta=g.current[k]-g.baseline[k]
+      return (delta>0?"+":"")+num(Math.round(delta*1000)/1000)+" ms"
+    }
+    box("复用静止画面，局部更新小改动","前三项是相同录屏的目标分辨率，后两项是合成 4K 输入。包含像素转换、编码和保护检查。",
+      [["负载与还原结果一致",num(C.exact)+" 帧"],["随机裁剪比对",num(C.random_check.trials)+" 次"],
+       ["1280 × 736 均值变化",change("mean")],["1280 × 736 P95 变化",change("p95")]],
+      "变化取本版减对照，正值表示变慢。计时从原始像素开始，不含系统取屏、网络或推理。",g.current.p95>g.baseline.p95)
+  } else if (tab===2){
+    old.log.forEach((p,i)=>{
+      if (p.reading !== (option===0)) return
+      const q=now.log[i]
+      push(num(p.length)+" 字记录",(option?"跟随末尾":"向上阅读")+"时追加 · P95 · 每版 32 次",p.p95_ms,q.p95_ms)
+    })
+    const retained=a=>a.log.filter(r=>r.reading&&r.start===r.end).length
+    const seen=a=>sum(a.log,r=>r.reading?0:r.bottom_visible)
+    box("阅读位置与最新消息","在真实 Tk 文本控件内滚动最近 100 条记录，分别测跟随末尾和翻看历史。",
+      [["保留阅读位置",retained(old)+"/4 → "+retained(now)+"/4"],
+       ["末尾能见新记录",seen(old)+"/128 → "+seen(now)+"/128"],
+       ["单条保留上限","320 → 4,096 字"]],
+      "日志预览与展开分开处理。当前阅读行滚出历史上限时仍会过期。")
+  } else if (tab===3){
+    for(const [i,title] of ["单连接串行","8 路同时接入"].entries()){
+      for(const [key,label] of [["upgrade_ms","升级"],["through_hello_ms","后端握手"]]){
+        push(title+"至"+label,"回环 TLS · P95 · 每版 80 次",C.tls.old[i][key].p95,C.tls.new[i][key].p95)
+      }
+    }
+    const connections=k=>C.tls[k][0].tls_connections/C.tls[k][0].sessions
+    box("复用接入时的 TLS 连接","客户端和网关都支持时，预约后沿用同一条连接升级。每个组合各测串行和八路。",
+      [["每次接入的 TLS 连接",connections("old")+" → "+connections("new")],
+       ["旧客户端接新网关",connections("old-client")+" 条"],["新客户端接旧网关",connections("old-gateway")+" 条"]],
+      "这组只到后端握手，不含 QUIC 或真实站点网络。握手次数减少一半并不保证总耗时减半。")
+  } else if (tab===4) {
+    const width=[4,8,16][option]
+    const positions=old.ingress.map((x,i)=>x.clients===width?i:-1).filter(i=>i>=0)
+    for(const i of positions){
+      const p=old.ingress[i],q=now.ingress[i],scenario={empty:"空心跳",tiles:"局部更新",burst:"大帧突发"}[p.profile]
+      push(scenario+"时停止确认","另一条连接 · P95 · 120 次",p.retired_ms.p95,q.retired_ms.p95)
+      if(p.profile!=="empty") push(scenario+"全部处理完",(width-1)+" 路图像 · P95 · 120 次",
+                                   p.burst_complete_ms.p95,q.burst_complete_ms.p95)
+    }
+    box("保护控制消息的响应时间",width+" 路内存队列里，"+(width-1)+" 路同时送图，另一路发停止。图像解码交给工作线程，同一桌面仍按顺序提交。",
+      [["4 路 / 8 路 / 16 路","每档 3 组"],["图像尺寸","1280 × 736"]],
+      "线程切换也有成本。应同时看空心跳与整批局部更新的尾时延。16 路仅用于隔离测试，未提高实包在线上限。",true)
+  } else if (tab===5) {
+    const f=R.frames
+    const work=option?[["capture","取屏"],["encode","编码"]]:[["resize","缩放"],["compress","压缩"]]
+    let before=0, after=0, late=0
+    for (const [stage,label] of work) {
+      for (const [event,action] of [["stop","停止"],["pause","暂停"],["takeover","人工接管"]]) {
+        const key=stage+"-"+event, a=f.inline[key], b=f.worker[key]
+        before+=a.responded_while_blocked
+        after+=b.responded_while_blocked
+        late+=b.published_before_stop
+        push(label+"时"+action,"发出控制包 P95 · 每组 24 次",a.stop_ms.p95,b.stop_ms.p95)
+      }
+    }
+    const cost=(k,s)=>num(f.delivery[k][s].median_paired_ms)+" ms"
+    box("图像处理时能否立即停止",option?
+      "模拟取屏或编码阻塞约 160 毫秒。保持相同代码，只切换图像处理线程。":
+      "同一版本交替跑两条路径。用合成 4K 图做缩放，压缩目标为 1280 × 736。计时从停止请求到控制包交给内存连接。",
+      [["画面处理结束前响应 / 144 次",before+" → "+after],
+       ["独立线程中断后仍发旧帧",late+" 帧"],
+       ["帧内容、保护样本和回执一致",sum(Object.values(f.delivery),x=>x.checked)+" 组"],
+       ["常规回放首帧差值中位数",cost("1280x736","cold")],
+       ["常规回放后续帧差值中位数",cost("1280x736","steady")],
+       ["4K 静止后续帧差值中位数",cost("idle-4k","steady")]],
+      "逐帧相减后取中位数，正值表示独立线程耗时更长。没有调用系统取屏、物理按键或真实网络。")
+  } else if (tab===6) {
+    const k=option?"p95":"median"
+    for (const [event,title] of [["click","单击"],["double","双击"],["triple","三击"],["drag","拖动"],
+              ["drag_stop","拖动时停止到松开"],["drag_takeover","拖动时人工接管到松开"]]) {
+      push(title,(option?"P95":"中位数")+" · 每版 32 次",old.gestures[event][k],now.gestures[event][k])
+    }
+    box("保留轨迹，减少等待","按原先的目标间隔移动。Windows 的普通超时可能等到下一个系统时钟周期。专用计时器允许停止和人工接管提前唤醒。",
+      [["每次拖动轨迹","起点 + 12 步"],["逐项核对输入序列","每版 192 次"],
+       ["打断时机","开始拖动，按下按钮后"]],
+      "实际运行客户端动作执行器。虚拟鼠标在内存中响应，不操作系统指针、真实按键和应用。")
+  }
+  $("lines").replaceChildren(...items)
+}
+choose("costTab",["控制","图像","日志","接入","服务端",...(R.frames?["取屏中断","鼠标"]:[])],0,overview)
+if(R.speed) {
+  $("motion").hidden=false
+  choose("speedMode",["中位数","P95","最慢一次"],0,i=>{
+    const stat=["median","p95","worst"][i]
+    const rows=[["单击","click"],["双击","double"],["三击","triple"],["拖动","drag"],
+      ["组合键","shortcut"],["文字","text"],["停止到松开","drag_stop"],["接管到松开","drag_takeover"]]
+    $("speedRows").replaceChildren(grid(["操作","谨慎","均衡","快速"],rows.map(([name,key])=>
+      [name,...["deliberate","balanced","fast"].map(m=>R.speed[m][key][stat].toFixed(2))])))
+  })
+}
+
+
+function title(t) {
+  return t===soak?"8 路长测":t.clients+" 路"
+}
+function focusTrial(i) {
+  const t=runs[i], s=t.server, e=t.events
+  $("run").replaceChildren(el("h3",title(t)+" · "+t.rounds+" 轮"),
+    row("完成且目标正确",num(t.correct)+" / "+num(t.clients*t.rounds)),
+    row("WAV 模板匹配",num(t.matched)+" / "+num(t.clients*t.rounds/2)),
+    row("诊断可配对的连接",t.paired+" / "+t.clients),
+    ...(R.frames?[row("图像线程正常启动和退出",t.frame_workers+" / "+t.clients)]:[]),
+    row("进入 / 释放",num(e.model_acquire)+" / "+num(e.model_release)),
+    row("最长排队",num(s.max_model_wait_ms)+" ms"),
+    row("文字完成 P95",num(t.modes.text.done_ms.p95)+" ms"),
+    el("p","最短客户端有效跨度 "+num(Math.round(t.min_active_s/6)/10)+" 分钟，包含启动与退出的进程试验耗时 "+
+       num(Math.round(t.elapsed_s/6)/10)+" 分钟。","mini"))
+  $("wait").replaceChildren(el("h3","等待和占用 · "+title(t)),
+    row("同时使用席位峰值",s.max_active+" / 4"),
+    row("排队中位数",num(s.model_wait_ms.median)+" ms"),
+    row("排队 P95",num(s.model_wait_ms.p95)+" ms"),
+    row("模拟占用 P95",num(s.simulated_hold_ms.p95)+" ms"),
+    row("WAV 从起始到首动作 P95",num(t.modes.wav.first_action_from_start_ms.p95)+" ms"),
+    row("WAV 从尾音到完成 P95",num(t.modes.wav.done_ms.p95)+" ms"),
+    el("p","排队以一次模型请求为单位。一次任务的后续请求也会重新排队，文字与语音共享席位。","mini"))
+  $("trials").replaceChildren(grid(["档位","任务数","排队","文字首动作","WAV 首动作"],
+   runs.map(r=>[title(r),num(r.correct),num(r.server.model_wait_ms.p95),
+                num(r.modes.text.first_action_ms.p95),num(r.modes.wav.first_action_ms.p95)]),i))
+}
+choose("load",runs.map(title),runs.length-1,focusTrial)
+if(R.timeline){
+  $("timeline").hidden=false
+  const picker=$("turnRound"), lanes=$("turnLanes")
+  const label=(i,r)=>(i+1)+" 号 "+(r.mode==="wav"?"语音":"文字")
+  const ms=n=>num(n)
+  let active=0
+  for(const i of R.timeline.keys()){
+    const kind=["全员文字","全员语音","单号语音","双号语音"][i%4]
+    picker.append(new Option("第 "+(i+1)+" 轮 · "+kind,i))
+  }
+  function show(index){
+    active=index
+    const round=picker.selectedIndex+1
+    const task=R.timeline[round-1][active], turns=task.turns
+    for(const [j,b] of Array.from(lanes.children).entries()) b.setAttribute("aria-pressed",String(j===index))
+    const intro=task.mode==="wav"?"从尾音到收到识别结果 "+ms(task.heard_ms)+"，到首击 ":"从发送到首击 "
+    const fields=[["帧号 / 动作号",t=>t.frame+" / "+t.act],["排队时长",t=>ms(t.wait_ms)],
+                  ["占用时长",t=>ms(t.hold_ms)],["进入队列",t=>ms(t.enter)],["拿到名额",t=>ms(t.start)],
+                  ["发出动作",t=>ms(t.action)],["归还名额",t=>ms(t.release)],["收到回执",t=>ms(t.did)]]
+    $("turnFocus").replaceChildren(el("h3","第 "+round+" 轮 · "+label(index,task)),
+      el("p","客户端"+intro+ms(task.first_ms)+"，到完成 "+ms(task.done_ms)+"。","mini"),
+      grid(["服务端","点击 #"+turns[0].seq,"确认 #"+turns[1].seq],fields.map(([k,f])=>[k,...turns.map(f)])),
+      el("p","服务端在 "+ms(task.at)+" 收到指令。点击后先释放名额，确认完成时重新排队。# 是本次试验的排队序号。","mini"))
+  }
+  function draw(){
+    const group=R.timeline[picker.selectedIndex]
+    const end=Math.max(500,Math.ceil(Math.max(...group.map(r=>r.turns[1].did))/500)*500)
+    $("ticks").replaceChildren(...[0,end/2,end].map(k=>el("span",num(k))))
+    lanes.replaceChildren()
+    group.forEach((task,i)=>{
+      const button=el("button",undefined,"lane"), track=el("span",undefined,"track")
+      button.type="button"
+      track.setAttribute("aria-hidden","true")
+      function bar(a,b,cls){
+        const tick=el("i",undefined,"tick "+cls)
+        tick.style.left=(100*a/end)+"%"
+        tick.style.width=(100*(b-a)/end)+"%"
+        track.append(tick)
+      }
+      task.turns.forEach((t,j)=>{
+        bar(t.enter,t.start,"waiting")
+        bar(t.start,t.release,j?"finish":"click")
+      })
+      const total=num(Math.round(sum(task.turns,t=>t.wait_ms)*10)/10)
+      button.append(el("span",label(i,task)),track,el("span",total))
+      button.setAttribute("aria-label",label(i,task)+"，共排队 "+total+" 毫秒")
+      button.addEventListener("click",()=>show(i))
+      lanes.append(button)
+    })
+    show(active)
+  }
+  picker.addEventListener("change",draw)
+  draw()
+}
+const observations=soak.observations
+const resources=[]
+for (const [name,key] of [["8 个客户端合计","clients_total"],["网关","gateway"],["模拟服务","replay"]]) {
+  for (const [metric,k] of [["提交量","private_mib"],["句柄","handles"]]) {
+    const series=observations.map(t=>t[key][k])
+    resources.push([name+" · "+metric,...[series[0],Math.max(...series),series.at(-1)].map(num)])
+  }
+}
+$("memory").append(grid(["进程","首轮","采样峰值","末轮"],resources))
+if (R.stability) {
+  $("network").hidden=false
+  const {links, recoveries: D}=R.stability
+  const parts=links.scenarios
+  $("networkTotal").textContent="每组重复 "+links.repeat+" 次，合计 "+num(links.correct)+
+    " 个任务完成、"+links.stop_count+" 次主动停止。使用同版安装包。"
+  choose("traffic",["文字","WAV"],0,i=>{
+    const key=i?"wav":"text"
+    const ref=parts["middle-8"], mix=parts["mixed-8"]
+    const first=t=>num(t[key].first_action_ms.p95)
+    const final=t=>num(t[key].done_ms.p95)
+    $("networkSplit").replaceChildren(grid(["条件","第一台","其余七台"],[
+      ["全组普通",first(ref.first),first(ref.peers)],
+      ["第一台慢",first(mix.first),first(mix.peers)]],1))
+    $("networkAll").replaceChildren(grid(["档位","本地首动作","慢网首动作","慢网完成 P95"],
+      [1,4,8].map(n=>{
+        const base=parts["local-"+n].timing, delayed=parts["delay-"+n].timing
+        return [n+" 路",first(base),first(delayed),final(delayed)]
+      })))
+    $("cohort").textContent=(i?"从最后一段有效声音起算。":"从文本发出起算。")+
+      "两种条件下分别统计第一台 "+ref.first[key].first_action_ms.n+" 个任务，其余七台 "+
+      ref.peers[key].first_action_ms.n+" 个任务。其余七台完成 P95 为 "+final(ref.peers)+" 和 "+final(mix.peers)+" 毫秒。"+
+      "组内启动时差最大值分别为 "+num(ref.max_skew_ms)+" 和 "+num(mix.max_skew_ms)+" 毫秒。到达顺序会影响谁先取得名额。"
+  })
+  const stops=side=>parts["stop-"+side].stops
+  const longest=(side,key)=>num(Math.max(...stops(side).map(s=>s[key])))
+  $("stopLink").append(grid(["阻塞","本地释放","交给传输","收到确认"],["up","down"].map(side=>
+    [side==="up"?"上行":"下行",...["stop_to_release_ms","stop_to_ctrl_ms","stop_to_retired_ms"].map(k=>longest(side,k))])))
+  const emitted=side=>sum(stops(side),s=>s.sent_actions)
+  $("stopNote").textContent="每个方向测 "+links.repeat+" 次，单向阻塞 1.4 秒。以上从本地停止起计时，单位毫秒。"+
+    "上行阻塞时服务端向被叫停的桌面发出 "+emitted("up")+" 个动作，下行阻塞时发出 "+emitted("down")+
+    " 个。虚拟桌面在停止后没有执行旧动作。"
+  $("dropLink").append(grid(["离开方式","释放名额","服务断开"],
+    [["active","执行中退出"],["queued","排队中退出"],["revoked","撤销设备"]].map(([k,name])=>{
+      const t=D.distributions[k]
+      return [name,t.released_ms?num(t.released_ms.median):"未占用",num(t.disconnected_ms.median)]
+    })))
+  $("dropNote").textContent="从触发异常起算，单位毫秒。共 "+D.notified+" 次，离开后新发动作 "+D.late_action+
+    " 个，其余会话 "+D.peers_correct+" 个任务正确，重新接入后 "+D.reopened_correct+" 个语音模板匹配。"
+  if (R.stability.contention) {
+    const h=R.stability.contention
+    $("contention").hidden=false
+    $("heartRows").append(grid(["读端","读取失败","重命名失败"],
+      [[h.previous,"单次"],[h.current,"有限重试"]].map(([r,k])=>[k,num(r.read_denied),num(r.rename_denied)])))
+  }
+}
+const s=smoke.scenarios
+const planned=sum(Object.values(s),r=>r.correct)+smoke.silence.correct
+const n=sum(voice.rows,r=>r.matched)
+for(const [name,number,note] of [
+  ["实包回环",num(planned)+" 个目标正确",
+   "覆盖文字、WAV、混合、站点切换和四路静音。两次本地停止均收到服务确认，观察 500 毫秒未见后续旧动作。第九路收到忙碌状态。"],
+  ["内存队列边界",num(cancel.stopped)+" 次停止确认",
+   num(cancel.trials)+" 轮，"+num(cancel.withdrawn)+" 次排队取消，"+num(cancel.corrections)+" 次改口沿用排位，"+
+   num(cancel.expired)+" 次超时。另注入 "+num(cancel.late_packets)+" 个迟到包，未触发旧动作。"],
+  ["CPU 语音分段",num(n)+" 份匹配",
+   "同一批 100 条合成语音分别在七组并发与延时下回放。核对分块、终点和 PCM 摘要，未判断说话内容或人声插话。"]]){
+  const b=el("div",undefined,"card")
+  b.append(el("span",name,"tag"),el("strong",number),el("p",note))
+  $("safety").append(b)
+}
+if(R.replies) {
+  $("ordering").hidden=false
+  const edges=[["prefill","首段输出前"],["partial","结果生成中"],["complete","内容已完整"],
+               ["final","末包发出后"],["reported","回合已上报"]]
+  choose("orderMode",["合计","按连接","按请求"],0,i=>{
+    const modes=[["legacy","team"],["legacy"],["team"]][i]
+    const total=(v,k,edge)=>sum(modes,m=>sum(edge?[edge]:edges.map(e=>e[0]),e=>R.replies[v][m][e][k]))
+    const fraction=(v,key)=>total(v,"passed",key)+" / "+total(v,"total",key)
+    $("orderTitle").textContent="通过 "+fraction("new")+" 组"
+    $("orderCount").textContent="插话后仍显示旧结果的次数从 "+total("old","late_old")+
+      " 降至 "+total("new","late_old")+"。新任务正常显示一次结果的组数从 "+total("old","new_once")+
+      " 升至 "+total("new","new_once")+"。"
+    $("orderTable").replaceChildren(grid(["插话时点","对照通过","本版通过"],
+      edges.map(([key,name])=>[name,fraction("old",key),fraction("new",key)])))
+    $("orderRollout").replaceChildren(grid(["升级范围","通过","迟到旧结果"],
+      [["old","均未更新"],["old-server","只更新客户端"],["old-client","只更新服务端"],["new","两端更新"]]
+      .map(([v,label])=>[label,fraction(v),total(v,"late_old")]),3))
+  })
+}
+$("speech").append(grid(["并行流","模拟耗时/块","匹配数","分块数","终点数"],
+  voice.rows.map(t=>[t.streams,t.delay_ms+" ms",t.matched+"/"+t.cases,t.chunks,t.finals])),
+  el("p","Silero "+voice.settings.silero+" · Torch "+voice.settings.torch+
+     "。使用 "+voice.settings.vad_threshold+" 阈值、"+voice.settings.vad_start_frames+
+     " 帧启动、"+voice.settings.silence_ms+" 毫秒静音。","mini"))
+const env=C.environment
+$("identity").append(el("p","Windows x64 · "+env.logical_cpus+" 个逻辑处理器 · Python "+
+  env.python+" · Tk "+ui.tk+" · NumPy "+env.numpy+" · Pillow "+env.pillow))
+for(const [k,v] of [["对照提交",R.baseline],...Object.entries(R.packages)]){
+  $("identity").append(el("span",k+(k==="对照提交"?"":" · SHA-256"),"mini"),el("code",v))
+}
+</script>
+</body>
+</html>

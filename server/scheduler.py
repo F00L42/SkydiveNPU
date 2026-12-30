@@ -6,6 +6,8 @@ Its insertion order is the ready order. Only the head can start a generation.
 import asyncio
 import contextlib
 import itertools
+import threading
+import uuid
 
 from .frames import now, wire
 
@@ -25,6 +27,8 @@ class Scheduler:
             raise ValueError("invalid model_wait_ms")
         self.limit = model_seqs
         self.wait_ms = wait_ms
+        self.instance_id = uuid.uuid4().hex
+        self.bridges = None
         self.sequence = itertools.count(1)
         self.pending = {}
         self.running = set()
@@ -127,6 +131,7 @@ class Desktop:
         self.min_frame = self.end = -1
         self.job = self.missing = None
         self.retiring = self.resync = False
+        self.decoding = threading.Event()
 
     def event(self, kind, **values):
         self.session.record(kind, seq=self.seq, active=len(self.scheduler.running),
@@ -193,7 +198,7 @@ class Desktop:
     def frame(self, t):
         s = self.session
         f = s.latest
-        if (self.retiring or not s.active or f is None or f.n <= s.used
+        if (self.retiring or self.decoding.is_set() or not s.active or f is None or f.n <= s.used
                 or f.n < self.min_frame or f.t < self.end or f.acted < s.need
                 or t - f.at > 1000 or not s.fresh(f)):
             return None

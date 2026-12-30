@@ -358,6 +358,7 @@ def test_old_mouseup_cannot_reposition_pointer_or_inject_modifiers(live):
 
 
 def test_desktop_never_uses_client_foreground_and_checks_process_reuse(monkeypatch):
+    monkeypatch.setattr(desktop, "input_desktop", lambda: True)
     desk = object.__new__(desktop.Desk)
     desk.size, desk.hwnd = (128, 96), None
     desk.previous, desk.generation = None, 0

@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>SkydiveNPU · 显示自检对照</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172c36;--muted:#526771;--paper:#f3f7f7;--line:#dce5e7;--accent:#006d5c;--mint:#e1f4ee;--red:#9e4018;--pale:#fff1e7}
+body{margin:0;color:var(--ink);background:white;font:15px/1.7 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+button,select{font:inherit;text-align:left;color:inherit;background:white;border:1px solid #c3d4d5;border-radius:9px;padding:8px 14px;cursor:pointer;max-width:100%;min-width:0}
+button:hover,select:hover{border-color:var(--accent)}
+:focus-visible{outline:3px solid #1d8b80;outline-offset:3px}
+[hidden]{display:none!important}
+header{background:#202628;color:white}
+.container,main{max-width:1200px;margin:auto;padding:0 clamp(16px,4vw,48px)}
+.container,.line,.buttons{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.container{min-height:68px;font-size:14px;padding-block:14px}
+.container svg{width:27px;height:27px}
+.container strong{font-size:20px;letter-spacing:-.4px}
+.container span{padding-left:14px;border-left:1px solid #627073;color:#f2fafa}
+header small{margin-left:auto;color:#aeead6}
+main{padding-block:36px 54px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,3vw,34px);line-height:1.38;letter-spacing:-.5px}
+h2{font-size:20px;line-height:1.5}
+p{color:var(--muted)}
+.intro{display:grid;grid-template-columns:1.15fr 1fr;gap:32px;align-items:center}
+.intro p{margin-top:10px;max-width:38em}
+#drop{padding:20px 24px;border:1px dashed #83aba7;border-radius:14px;background:#f6faf9}
+#drop.active{background:var(--mint);border-color:var(--accent)}
+#drop small,small{font-size:13px}
+#drop small{display:block;color:var(--muted);margin-top:8px}
+#load{background:var(--accent);color:white;border-color:var(--accent);font-weight:600}
+#load:hover{background:#005447}
+#message{font-size:14px;margin-top:9px;color:var(--red)}
+.block{margin-top:28px;border-top:1px solid var(--line);padding-top:24px}
+.line{justify-content:space-between}
+.badge{display:inline-block;color:var(--accent);background:var(--mint);border-radius:7px;padding:4px 11px;font-size:14px;font-weight:600}
+.bad{color:var(--red);background:var(--pale)}
+#info,#extra,#tips{margin-top:8px;font-size:14px}
+#extra{color:var(--red)}
+#scope{display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:100%}
+#scope label{font-size:14px;color:var(--muted)}
+#which{font-weight:600}
+#jump{color:var(--red);border-color:#e8b393}
+#groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+#groups button{padding:16px 19px;border:1px solid #c8d8d7;border-radius:13px;line-height:1.5}
+#groups button[aria-pressed=true]{color:var(--accent);background:#effaf5;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#groups b,#groups span,#groups small{display:block}
+#groups b{font-size:15px}
+#groups span{font-size:23px;font-weight:650;margin:6px 0}
+#groups small{color:var(--muted)}
+#groups .flag span{color:var(--red)}
+#summary{background:var(--paper);border-radius:12px;padding:16px 20px;margin-bottom:26px;border-left:4px solid var(--accent)}
+#summary.alert{border-color:var(--red);background:#fff8f2}
+#summary p{margin-top:6px;font-size:14px}
+#details{margin-top:12px;border:1px solid var(--line);border-radius:12px}
+.row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2.25fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:14px;padding:13px 18px}
+.row+.row{border-top:1px solid var(--line)}
+.row.head{background:var(--paper);border-radius:12px 12px 0 0;font-size:13px;color:#435962}
+.row small{color:var(--muted);display:block}
+.row span{font-size:14px}
+.row .pick{font-weight:600;font-size:14px;line-height:1.55;border:0;border-radius:0;padding:0;text-decoration:underline;text-decoration-color:#acbdbe;text-underline-offset:4px;color:var(--accent);justify-self:start}
+.row .pick:hover{text-decoration-color:currentColor}
+.row .badge{justify-self:start;padding:4px 9px;font-size:13px}
+#back{color:var(--accent);font-size:14px;padding-block:5px}
+footer{border-top:1px solid var(--line);margin-top:32px;padding-top:20px;color:var(--muted);font-size:13px}
+footer p+p{margin-top:8px}
+code{font-family:Consolas,monospace;font-size:.96em}
+@media(max-width:830px){
+.intro{grid-template-columns:1fr;gap:18px}
+#groups button{padding:13px}
+.row{padding-inline:14px;gap:12px}
+}
+@media(max-width:670px){
+header small{display:none}
+.container{min-height:60px;gap:9px}
+main{padding-block:22px 30px}
+#drop{padding:16px}
+#groups{gap:7px}
+#groups button{padding:11px 8px;display:flex;flex-direction:column;align-items:flex-start}
+#groups b,#groups small{font-size:12px}
+#groups span{font-size:17px}
+#summary{padding:14px 16px}
+.row.head{display:none}
+.row{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:start}
+.row>:nth-child(2),.row>:nth-child(3){grid-column:1/-1}
+.row>:last-child{grid-row:1;grid-column:2}
+.row>:nth-child(3){color:var(--muted);font-size:13px}
+.comparing .row>:nth-child(3)::before{content:"开发机同档　"}
+.row [data-label]::before{content:attr(data-label) "　"}
+.row:nth-child(2){border-top:0}
+}
+@media(max-width:410px){
+#groups{grid-template-columns:1fr}
+#groups button{display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 12px;gap:0 12px}
+#groups span{grid-column:2;grid-row:1/3}
+#groups b{font-size:14px}
+#scope{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:6px}
+#scope label{display:block}
+}
+</style>
+</head>
+<body>
+<header><div class="container">
+  <svg viewBox="0 0 32 32" fill="none" stroke="#82ecd1" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 12 29 3l-9 26-6-12Z"/><path d="M14 17 29 3"/></svg>
+  <strong>SkydiveNPU</strong><span>显示自检对照</span><small>离线查看 · 仅处理自检 JSON</small>
+</div></header>
+<main>
+  <div class="intro">
+    <div><h1>文字距离边界还有多远？</h1>
+      <p>在出现问题的电脑上运行 <code>Skydive-Display.exe</code>，点「导出 JSON…」。把文件拖到这里，找到具体的提示、批注位置或悬浮条状态。</p></div>
+    <div id="drop">
+      <div class="buttons">
+        <input type="file" id="file" accept=".json,application/json" hidden>
+        <button type="button" id="load">选择自检文件</button>
+        <button type="button" id="reset">恢复内置记录</button>
+      </div>
+      <small>每次一份，最多 2 MiB。仅在本页读取，不保存、不上传。</small>
+      <div id="message" role="alert" hidden></div>
+    </div>
+  </div>
+  <section class="block" aria-label="选择显示条件">
+    <div class="line">
+      <div class="buttons"><b class="badge" id="source"></b><strong id="overall" role="status"></strong></div>
+      <div id="scope">
+        <label for="which">显示条件</label><select id="which"></select>
+        <button id="jump" hidden>查看首个异常</button>
+      </div>
+    </div>
+    <p id="info"></p><p id="extra"></p>
+    <nav aria-label="选择控件" id="groups"></nav>
+    <div id="summary"><strong id="result"></strong><p id="method"></p></div>
+  </section>
+  <section aria-label="逐项测量">
+    <div class="line"><h2 id="heading" tabindex="-1"></h2><button id="back" hidden>返回本档全部样例</button></div>
+    <p id="tips"></p>
+    <div id="details"></div>
+  </section>
+  <footer>
+    <p id="meta"></p>
+    <p>主屏使用启动时的工作区和字体，副屏按探测值模拟。参考档统一使用 3840 × 2100 的虚拟工作区。只有版本、条件名、工作区、请求和有效缩放均匹配时，才列出开发机的同档余量。主屏还要匹配分辨率与 DPI。页面不会重新测量这台电脑。</p>
+    <p>自检只测固定样例。文字按设计缩短且仍能辨认或展开时可以通过。即使都通过，也要在出问题的屏幕复查实际绘制、字体替换、输入法候选窗和跨屏拖动。</p>
+  </footer>
+  <noscript>请允许本地 JavaScript 后查看自检对照。</noscript>
+</main>
+<script>
+"use strict"
+const base=/*DISPLAY_REFERENCE*/
+const kinds=["notice","note","strip"]
+const scales=[100,125,150,175,200,225,250,300]
+const names={notice:"提示与回答",note:"屏幕批注",strip:"悬浮条"}
+const labels={
+  model_timeout:"推理排队超时",model_slow:"推理超时",hold_timeout:"已松开按键",asr_busy:"语音服务繁忙",
+  too_many:"指令过多",focus:"失去焦点",stale:"画面未更新",user:"手动接管",blocked:"输入受限",invalid:"动作无效",
+  repeat:"重复操作",short:"短回答",long:"长回答",path:"长路径",url:"连续长网址",fallback:"符号与混排"
+}
+const positions=["左上","右上","右下","左下","中央"]
+const titles=["处理中","排队第 4 位","输入文字","自动停止","第 999 步","超长步骤"]
+const samples={
+  notice:Object.keys(labels),
+  note:["long","path","fallback"].flatMap(k=>positions.map((_,i)=>k+"-"+(i+1))),
+  strip:["off","on"].flatMap(k=>titles.map((_,i)=>k+"-"+(i+1)))
+}
+function nameOf(group,key){
+  if(group==="notice")return labels[key]
+  const [key1,i]=key.split("-")
+  if(group==="note")return (key1==="long"?"长批注":labels[key1])+" · "+positions[i-1]
+  return (key1==="on"?"录音":"静音")+" · "+titles[i-1]
+}
+function condition(label){
+  if(label==="native")return "主屏"
+  const [type,n]=label.split("-")
+  return type==="display"?"副屏 "+n+" · 模拟":"参考缩放 "+n+"%"
+}
+function valid(ok){
+  if(!ok)throw Error("invalid display report")
+}
+function shape(obj,fields){
+  const keys=typeof fields==="string"?fields.split(" "):fields
+  valid(obj!==null && typeof obj==="object" && !Array.isArray(obj) &&
+        Object.keys(obj).length===keys.length && keys.every(k=>Object.hasOwn(obj,k)))
+}
+const integer=(n,lo=1)=>Number.isSafeInteger(n)&&n>=lo&&n<=1000000
+const size=v=>Array.isArray(v)&&v.length===2&&v.every(x=>integer(x))
+const same=(a,b)=>a.length===b.length&&a.every((n,i)=>n===b[i])
+function inspectItem(group,key,item,c){
+  if(group==="note" && item?.missing===true){
+    shape(item,"ok missing")
+    valid(item.ok===false)
+    return
+  }
+  const fields=group==="notice"?"width height panel_height":group==="note"?"edge padding clear":"width height edge gap"
+  shape(item,"ok folded "+fields)
+  valid(typeof item.ok==="boolean" && typeof item.folded==="boolean")
+  for(const k of fields.split(" ")){
+    if(k==="clear")valid(typeof item[k]==="boolean")
+    else valid(integer(item[k], ["edge","gap","padding"].includes(k)?-1000000:1))
+  }
+  // An inconsistent positive result is invalid. A failed probe can reflect
+  // text or widget checks not retained in the numeric export.
+  if(!item.ok)return
+  if(group==="notice")valid(item.width<=c.content && item.height<=c.max_detail && item.panel_height<=c.max_height &&
+                    (!item.folded||["short","long","path","url","fallback"].includes(key)))
+  else if(group==="note")valid(item.clear && item.edge>=0 && item.padding>0)
+  else valid(item.edge>0 && item.gap>0 && item.width<=c.max_strip)
+}
+function inspect(doc){
+  shape(doc,"schema version ok tk preferred_font displays cases summary")
+  shape(doc.version,"source package")
+  valid(doc.schema==="skydive-display-v1" && typeof doc.ok==="boolean" &&
+        typeof doc.preferred_font==="boolean" && typeof doc.tk==="string" &&
+        /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(doc.tk))
+  const {package:pkg,source:tag}=doc.version
+  valid(typeof pkg==="string"&&/^[0-9a-f]{64}$/.test(pkg)&&
+        typeof tag==="string"&&/^src-[0-9a-f]{12}$/.test(tag))
+  valid(Array.isArray(doc.displays) && doc.displays.length>=1 && doc.displays.length<=64)
+  const expected=[]
+  for(const [i,d] of doc.displays.entries()){
+    shape(d,"primary screen work dpi")
+    valid(d.primary===(i===0)&&size(d.screen)&&size(d.work)&&
+       d.work.every((v,j)=>v<=d.screen[j]) && (d.dpi===null||integer(d.dpi)&&d.dpi<=9600))
+    if(i===0 || d.dpi)expected.push([i===0?"native":"display-"+(i+1),d.work,i===0?null:d.dpi/96])
+  }
+  for(const n of scales)expected.push(["reference-"+n,[3840,2100],n/100])
+  valid(Array.isArray(doc.cases) && doc.cases.length===expected.length)
+  shape(doc.summary,kinds)
+  const stats={}
+  for(const group of kinds)stats[group]={checked:0,folded:0,issues:[]}
+  for(const [i,c] of doc.cases.entries()){
+    const [label,work,requested]=expected[i]
+    const dims="content max_strip max_detail max_height header controls linespace text_width"
+    shape(c,"label requested effective strip_scale work groups "+dims)
+    valid(c.label===label && size(c.work) && same(c.work,work) &&
+        [c.requested,c.effective,c.strip_scale].every(x=>Number.isFinite(x)&&x>0&&x<=100) &&
+        (!requested || Math.abs(requested-c.requested)<=0.000051) &&
+        dims.split(" ").every(k=>integer(c[k])))
+    shape(c.groups,kinds)
+    for(const group of kinds){
+      const entries=c.groups[group], totals=stats[group]
+      shape(entries,samples[group])
+      for(const key of samples[group]){
+        const item=entries[key]
+        inspectItem(group,key,item,c)
+        totals.checked++
+        if(!item.ok)totals.issues.push([label,key])
+        if(item.folded)totals.folded++
+      }
+    }
+  }
+  for(const k of kinds){
+    const row=doc.summary[k], totals=stats[k]
+    shape(row,"checked failed folded issues")
+    valid(row.checked===totals.checked && row.folded===totals.folded &&
+          row.failed===totals.issues.length && Array.isArray(row.issues) && row.issues.length===row.failed &&
+          row.issues.every((pair,i)=>Array.isArray(pair)&&same(pair,totals.issues[i])))
+  }
+  valid(doc.ok===(doc.displays.every(d=>d.dpi!==null)&&kinds.every(k=>!stats[k].issues.length)))
+  return doc
+}
+function matching(doc,c){
+  if(doc===base || doc.version.package!==base.version.package || doc.version.source!==base.version.source)return null
+  const ref=base.cases.find(x=>x.label===c.label)
+  if(!ref||!same(ref.work,c.work)||ref.requested!==c.requested||
+     ref.effective!==c.effective||ref.strip_scale!==c.strip_scale)return null
+  if(c.label==="native" && (doc.displays[0].dpi!==base.displays[0].dpi ||
+     !same(doc.displays[0].screen,base.displays[0].screen)))return null
+  return ref
+}
+function measurements(c,group,key){
+  const item=c.groups[group][key]
+  let margin=null,text,issue=""
+  if(group==="notice"){
+    margin=c.content-item.width
+    text="宽 "+item.width+" / "+c.content+"，正文高 "+item.height+" / "+c.max_detail+"，面板高 "+item.panel_height+" / "+c.max_height
+    if(margin<0)issue="提示过宽"
+    else if(item.height>c.max_detail)issue="正文过高"
+    else if(item.panel_height>c.max_height)issue="面板过高"
+  }else if(group==="note"){
+    if(item.missing){text="没有生成批注";issue="缺测"}
+    else{
+      margin=item.padding
+      text="离区域边缘 "+item.edge+"，文字内距 "+item.padding+"，"+(item.clear?"避开目标":"遮住目标")
+      if(!item.clear)issue="遮挡"
+      else if(item.edge<0)issue="背景越界"
+      else if(item.padding<=0)issue="文字贴边"
+    }
+  }else{
+    margin=item.gap
+    text="宽 "+item.width+" / "+c.max_strip+"，离外框 "+item.edge+"，离键盘按钮 "+item.gap
+    if(item.edge<=0)issue="文字贴边"
+    else if(item.gap<=0)issue="按钮重叠"
+    else if(item.width>c.max_strip)issue="条过宽"
+  }
+  return {margin,text,ok:item.ok,issue:issue||(!item.ok?"需复核":""),folded:item.folded===true}
+}
+const $=id=>document.getElementById(id)
+function el(tag,text,css){
+  const node=document.createElement(tag)
+  node.textContent=text
+  if(css)node.className=css
+  return node
+}
+const percent=v=>(v*100).toFixed(2)+"%"
+const distance=n=>n===null?"缺测":n+" px"
+const metric={notice:"宽度余量",note:"最小文字内距",strip:"键盘按钮间距"}
+const guide={
+  notice:"先查提示宽度、正文高度和整窗高度。长回答可通过预览展开。尺寸合格却显示异常时，核对实机文字、字体与预览入口。",
+  note:"文字到背景外框须留正间距，背景不越出批注区域，也不能遮住目标点。在演示框点四角和中央，再复查实际屏幕。",
+  strip:"文字到外框、文字到键盘按钮都要有正间距。展开输入、切换静音并试左右停靠，留意状态变长时的瞬间裁切。"
+}
+let doc=inspect(base),index=0,group="notice",focusKey="",generation=0
+function failure(){
+  for(const [i,c] of doc.cases.entries()){
+    for(const k of kinds){
+      const sample=samples[k].find(s=>!c.groups[k][s].ok)
+      if(sample)return [i,k,sample]
+    }
+  }
+  return null
+}
+function selectCase(i,k=group,key=""){
+  index=i
+  group=k
+  focusKey=key
+  $("which").selectedIndex=i
+  render()
+}
+function useReport(report){
+  doc=report
+  const builtIn=doc===base
+  $("source").textContent=builtIn?"内置开发机样本":"已导入自检记录"
+  const records=Object.values(doc.summary)
+  const sum=key=>records.reduce((n,r)=>n+r[key],0)
+  $("overall").textContent="共 "+sum("checked")+" 项 · "+(sum("failed")?sum("failed")+" 项需复核":
+    doc.ok?"固定样例通过":"部分 DPI 缺测")
+  const warnings=[]
+  if(!doc.preferred_font)warnings.push("没有检测到首选字体，请核对 Windows 字体设置。")
+  const missing=doc.displays.flatMap((screen,i)=>screen.dpi?[]:[i?"副屏 "+(i+1):"主屏"])
+  if(missing.length)warnings.push(missing.join("、")+" 的 DPI 缺测。"+
+    (!doc.displays[0].dpi?"主屏按面板比例估算悬浮条。":"")+
+    (doc.displays.slice(1).some(x=>!x.dpi)?"缺测的副屏未生成模拟档。":""))
+  if(doc.version.package!==base.version.package||doc.version.source!==base.version.source)
+    warnings.push("版本与内置记录不同，已关闭开发机数值对照。")
+  $("extra").textContent=warnings.join(" ")
+  $("extra").hidden=!warnings.length
+  $("meta").textContent="版本 "+doc.version.source+" · Tk "+doc.tk+
+    " · 首选字体"+(doc.preferred_font?"可用":"缺失")+" · Windows 基础包 SHA256　"+doc.version.package
+  $("which").replaceChildren()
+  for(const c of doc.cases){
+    const bad=kinds.some(k=>Object.values(c.groups[k]).some(row=>!row.ok))
+    $("which").add(new Option(condition(c.label)+(bad?" · 待查":""),c.label))
+  }
+  const first=failure()
+  $("jump").hidden=!first
+  selectCase(first?.[0]??0,first?.[1]??"notice")
+}
+function render(){
+  const c=doc.cases[index]
+  const display=c.label==="native"?doc.displays[0]:c.label.startsWith("display-")?
+        doc.displays[Number(c.label.split("-")[1])-1]:null
+  $("info").textContent=(display?display.screen.join(" × ")+" 屏幕 · "+(display.dpi?display.dpi+" DPI":"DPI 缺测")+" · ":"")+
+      "工作区 "+c.work.join(" × ")+" · 面板 "+percent(c.effective)+" · 悬浮条 "+percent(c.strip_scale)+
+      " · 正文行高 "+c.linespace+" px · 样句宽 "+c.text_width+" px"
+  for(const k of kinds){
+    const button=$("g-"+k)
+    const values=Object.values(c.groups[k])
+    const passed=values.filter(v=>v.ok).length
+    const failed=values.length-passed
+    button.setAttribute("aria-pressed",String(k===group))
+    button.classList.toggle("flag",Boolean(failed))
+    button.replaceChildren(el("b",names[k]),el("span",passed+" / "+values.length),
+        el("small",failed?failed+" 项待查":"全部通过 · "+values.filter(v=>v.folded).length+" 项缩短"))
+  }
+  const all=samples[group].map(key=>({key,...measurements(c,group,key)}))
+  const issues=all.filter(x=>!x.ok)
+  const least=all.filter(x=>x.margin!==null).sort((a,b)=>a.margin-b.margin)[0]
+  const out=issues[0]||least
+  $("result").textContent=condition(c.label)+" · "+nameOf(group,out.key)+"　"+
+    (issues.length?"首个异常为「"+out.issue+"」":"最小"+metric[group]+"为 "+distance(out.margin))
+  $("summary").classList.toggle("alert",Boolean(issues.length))
+  $("method").textContent=guide[group]
+  $("heading").textContent=focusKey?nameOf(group,focusKey)+" · 各档对照":names[group]+" · 本档明细"
+  $("back").hidden=!focusKey
+  const help=focusKey?"点条件名称返回对应档位。":"点样例名称对照所有档位，异常及余量小的样例优先。"
+  $("tips").textContent=help+" 尺寸单位为像素。"+
+    (doc===base?"当前显示内置数据，导入记录后可对照同档的"+metric[group]+"。":
+     "同档列显示开发机的"+metric[group]+"。无法对照时显示横线。")
+  const head=el("div","","row head")
+  $("details").classList.toggle("comparing",doc!==base)
+  for(const t of [focusKey?"显示条件":"样例","本次测量",doc===base?metric[group]:"开发机同档","结论"])head.append(el("span",t))
+  $("details").replaceChildren(head)
+  const list=focusKey?doc.cases.map((r,i)=>[i,focusKey]):
+    all.sort((a,b)=>Number(a.ok)-Number(b.ok)||(a.ok?a.margin-b.margin:0)).map(v=>[index,v.key])
+  for(const [i,key] of list){
+    const chosen=doc.cases[i]
+    const record=measurements(chosen,group,key)
+    const row=el("div","","row")
+    const pick=el("button",focusKey?condition(chosen.label):nameOf(group,key),"pick")
+    pick.onclick=()=>{
+      selectCase(i,group,focusKey?"":key)
+      $("heading").focus()
+    }
+    const title=el("div","")
+    title.append(pick,el("small",focusKey?percent(group==="strip"?chosen.strip_scale:chosen.effective):key))
+    const body=el("span",record.text)
+    if(doc!==base)body.append(el("small",metric[group]+"　"+distance(record.margin)))
+    const ref=matching(doc,chosen)
+    const refMargin=ref?measurements(ref,group,key).margin:null
+    const comparison=el("span",ref?distance(refMargin):doc===base?distance(record.margin):"—")
+    if(doc===base)comparison.setAttribute("data-label",metric[group])
+    if(refMargin!==null && record.margin!==null){
+      const n=record.margin-refMargin
+      comparison.append(el("small",n===0?"余量相同":"本次 "+(n>0?"+":"")+n+" px"))
+    }
+    const outcome=record.issue||(record.folded?"通过 · 缩短":"通过")
+    row.append(title,body,comparison,el("b",outcome,record.ok?"badge":"badge bad"))
+    $("details").append(row)
+  }
+}
+function message(text){
+  $("message").hidden=!text
+  $("message").textContent=text
+}
+async function readFiles(files){
+  const ticket=++generation
+  try{
+    valid(files.length===1 && files[0].size>0 && files[0].size<=2*1024*1024)
+    message("正在检查文件…")
+    const content=await files[0].text()
+    if(ticket!==generation)return
+    const report=inspect(JSON.parse(content))
+    useReport(report)
+    message("")
+  }catch{
+    if(ticket===generation)message("未切换记录。请选择单份完整的显示自检 v1 JSON，最多 2 MiB。")
+  }
+}
+function reset(){
+  generation++
+  $("file").value=""
+  message("")
+  useReport(base)
+}
+for(const k of kinds){
+  const button=el("button",names[k])
+  button.id="g-"+k
+  button.onclick=()=>selectCase(index,k)
+  $("groups").append(button)
+}
+$("which").onchange=e=>selectCase(e.target.selectedIndex)
+$("jump").onclick=()=>{
+  const pos=failure()
+  if(pos)selectCase(pos[0],pos[1])
+}
+$("back").onclick=()=>{selectCase(index);$("heading").focus()}
+$("reset").onclick=reset
+$("load").onclick=()=>$("file").click()
+$("file").onchange=e=>{
+  const files=Array.from(e.target.files)
+  e.target.value=""
+  if(files.length)readFiles(files)
+}
+document.addEventListener("dragover",e=>{
+  e.preventDefault()
+  if(e.dataTransfer?.types.includes("Files"))$("drop").classList.add("active")
+})
+document.addEventListener("dragleave",e=>{if(!e.relatedTarget)$("drop").classList.remove("active")})
+document.addEventListener("drop",e=>{
+  e.preventDefault()
+  $("drop").classList.remove("active")
+  if(e.dataTransfer?.files.length)readFiles(Array.from(e.dataTransfer.files))
+})
+window.addEventListener("pagehide",reset)
+reset()
+</script>
+</body>
+</html>

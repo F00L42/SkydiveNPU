@@ -4,11 +4,16 @@
 
 ## 团队版按轮调度
 
-[完整部署步骤](../docs/Team_Deployment.md) · [网关与授权](../docs/Team_Gateway.md) · [本机实包验证](../docs/Team_Verification.md)
+[本版部署、复用 v3、回退](../docs/Offline_Upgrade.md) · [网关与授权](../docs/Team_Gateway.md) · [性能与测试边界](../docs/Offline_Results.md)
 
 清除旧的 `CLIENTS` 后设置 `PROFILE=q4 TP=4 ONLINE_LIMIT=8 MODEL_SEQS=4 MODEL_WAIT_MS=5000`。在线桌面和语音流上限相同，推理并发独立。使用 Python 3.11+ 容器。服务端 `--clients 8 --model-seqs 4 --model-wait-ms 5000`，ASR 进程 `--clients 8 --request-fifo`，vLLM `--max-num-seqs 4`。团队模式关闭后台视觉预热。
 
 [调度器](scheduler.py)按就绪顺序发放单轮许可，缺图和等回执时不占用许可。终止旧任务后等引擎清理完再归还许可。每台桌面有独立的动作历史、音频缓存与 VAD，单个 ASR 工作线程按流轮转执行。查看 `runs/q4/state.json` 中的在线数、推理数和队列长度，逐轮明细见 `events.jsonl`。
+
+- [收包与解码](connection.py)使用与在线上限匹配的独立线程池。每桌面最多一项接收或解码在途。工作线程只计算，不发送重同步、不发布帧。事件循环提交结果。待解码图像会阻止用旧画面获得许可，空画面心跳不会。
+- [语音工作线程](asr/worker.py)按语音流隔离缓冲和回传。`asr_chunk` 记录本机分块排队、处理和交付等待。现场以 `ears.ready` 协商是否支持离线探针排空。真实断开会撤销剩余的识别工作。
+- 本版 TEAM 的 `ready` 和 `state.json` 带同一启动编号。网关拒绝状态不匹配或心跳过期的新接入，既有连接仍可收尾。通过 `deploy/check_team.py --run runs/q4 --team` 复核本次探针，勿把历史追加内容误当作当前成功。
+- [按连接核对耗时](../docs/Offline_Upgrade.md#可选排查同一连接分段看)使用标准库和两端本机时间。现场保留原日志，按需输出有限的计数和分位数。授权、会话、语音和模型的时间不可直接相加。
 
 ## v3 多台桌面同时操作
 
@@ -210,8 +215,10 @@ python -m pytest tests/test_asr.py -k synthetic_preroll_equivalence -q
 
 | 分块 | 归一化逐字一致 | 复核后意图及参数正确 | CER | 本机复核明细 |
 |---|---:|---:|---:|---|
-| `--frames 8`，480 ms | 88/100 | 91/100 | 2.410% | [逐条结果](../runs/asr-replay-1/strict-review/scores.jsonl) |
-| `--frames 10`，600 ms | 93/100 | 96/100 | 1.205% | [逐条结果](../runs/asr-replay-10/strict-review/scores.jsonl) |
+| `--frames 8`，480 ms | 88/100 | 91/100 | 2.410% | `runs/asr-replay-1/strict-review/scores.jsonl` |
+| `--frames 10`，600 ms | 93/100 | 96/100 | 1.205% | `runs/asr-replay-10/strict-review/scores.jsonl` |
+
+上表保留历史实验的本地路径，均从仓库根目录算起。逐条转写与复核记录不随源码或部署包分发。
 
 批量回放只读取指定的 16 kHz 单声道测试文件 `001.wav` 至 `100.wav`，输出转写和逐条得分。须在隔离的测试目录执行，不能把真实用户会话当作语料。
 

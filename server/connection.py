@@ -1,15 +1,60 @@
 """One authenticated Live link. Its decoder, command queues and ASR stream die together."""
 import asyncio
 import contextlib
+import hashlib
 import json
 import math
+import re
 import struct
 import uuid
 
 from .asr import ONSET_HEADER
-from .frames import Decoder, now, wire
+from .frames import Decoder, Missing, now, wire
 from .scheduler import Desktop, PROTOCOL
 from .speech_prime import for_stream
+
+
+class BridgeClosures(asyncio.DatagramProtocol):
+    """Best-effort, loopback-only notification of a terminated TLS bridge.
+
+    The gateway retains 32 random bytes. Only their digest is sent through
+    the upgraded connection and bound to one receive task. No request can
+    open a session here. Unknown, duplicate and late notices have no effect.
+    QUIC cleanup remains authoritative if no notification arrives.
+    """
+    def __init__(self):
+        self.readers = {}
+
+    def bind(self, marker, desktop):
+        if (not isinstance(marker, str) or not re.fullmatch("[0-9a-f]{64}", marker)
+                or marker in self.readers):
+            raise ValueError("Invalid bridge registration")
+        reader = asyncio.current_task()
+        self.readers[marker] = (reader, desktop)
+
+        def forget(task):
+            entry = self.readers.get(marker)
+            if entry and entry[0] is task:
+                self.readers.pop(marker)
+
+        reader.add_done_callback(forget)
+
+    def datagram_received(self, data, addr):
+        if addr[0] != "127.0.0.1" or len(data) != 32:
+            return
+        entry = self.readers.get(hashlib.sha256(data).hexdigest())
+        if not entry:
+            return
+        reader, desk = entry
+        if reader.done() or reader.cancelling():
+            return
+        # Fence the desktop synchronously on the scheduler's event loop.
+        # Its normal cancellation path awaits generation abort, closes ASR
+        # and drains the reader before returning the online slot.
+        reader.cancel()
+        with contextlib.suppress(ConnectionError):
+            desk.stop()
+        desk.session.record("gateway_disconnect")
 
 
 class Ears:
@@ -70,6 +115,18 @@ class Ears:
                 m = json.loads(line)
                 if self.desktop and self.desktop.retiring:
                     continue
+                timing = m.pop("timing", None)
+                if self.desktop and isinstance(timing, dict):
+                    # Only locally measured numbers from the ASR socket.
+                    fields = {k: timing.get(k) for k in ("queue_ms", "run_ms", "deliver_ms")}
+                    if (type(timing.get("final")) is bool
+                            and all(type(v) in (int, float) and math.isfinite(v) and v >= 0
+                                    for v in fields.values())):
+                        self.s.record("asr_chunk", final=timing["final"], **fields)
+                # Private timing-only messages never become partial words or
+                # otherwise cross the desktop link.
+                if not m:
+                    continue
                 if self.desktop and m.get("busy"):
                     self.s.record("asr_busy")
                     self.desktop.fail("ASR busy", asr_error=True)
@@ -124,17 +181,43 @@ def pair(size):
     return size
 
 
-async def receive(s, ears):
+def _read(decoder, decoding):
+    packet = decoder.link.recv(100)
+    if not packet:
+        return None
+    kind, data = packet
+    t = now()
+    if kind == wire.FRAME:
+        # Fence expensive, image-bearing updates. A valid header-only
+        # heartbeat preserves the pixels. Briefly fencing every heartbeat
+        # would let later requests overtake a ready FIFO head at 10 Hz.
+        if decoding is not None and len(data) > wire._frame.size:
+            decoding.set()
+        data = decoder.decode(t, data)
+        if decoding is not None and isinstance(data, Missing):
+            decoding.set()
+    return kind, data, t
+
+
+async def receive(s, ears, workers=None):
+    """One outstanding receive OR decode per desktop. Never queue a chain of deltas."""
     decoder = Decoder(s.link, s.record)
     desk = ears.desktop
+    registered = False
+    loop = asyncio.get_running_loop()
     while True:
-        msg = await asyncio.to_thread(s.link.recv, 100)
+        msg = await loop.run_in_executor(workers, _read, decoder, desk.decoding if desk else None)
         if not msg:
             continue
-        kind, b = msg
-        t = now()
+        kind, b, t = msg
+        del msg
         if kind == wire.FRAME:
-            frame = decoder.parse(t, b)
+            # Only the loop can change the decoder base, ACKs, logs or ASR.
+            frame = decoder.commit(b)
+            del b
+            if desk:
+                desk.decoding.clear()
+                s.wake.set()  # even a duplicate releases the frame fence
             if frame is not None:
                 s.frame(frame)
                 if ears.prime:
@@ -155,6 +238,12 @@ async def receive(s, ears):
             await ears.audio(b)
         elif kind == wire.CTRL:
             m = json.loads(b)
+            if "bridge" in m:
+                if not desk or registered or set(m) != {"bridge"} or not desk.scheduler.bridges:
+                    raise ValueError("Unexpected bridge registration")
+                desk.scheduler.bridges.bind(m["bridge"], desk)
+                registered = True
+                continue
             if desk and ("stop" in m or "audio_close" in m):
                 floor = m["audio_until"]
                 if not math.isfinite(floor):
@@ -192,7 +281,7 @@ async def receive(s, ears):
                 await ears.close()
 
 
-async def connected(link, run, factory, *, initial=(), activity=None, scheduler=None):
+async def connected(link, run, factory, *, initial=(), activity=None, scheduler=None, workers=None):
     session_id = "live" + uuid.uuid4().hex
     with (run / "events.jsonl").open("a", encoding="utf-8", buffering=1) as log:
         def record(kind, **fields):
@@ -206,7 +295,8 @@ async def connected(link, run, factory, *, initial=(), activity=None, scheduler=
         tasks, ears = [], None
         idle = False
         try:
-            record("connect", rtt_ms=link.rtt())
+            record("connect", rtt_ms=link.rtt(),
+                   instance_id=scheduler.instance_id if scheduler else None)
             if scheduler:
                 link.send(wire.LOG, wire.ctrl(admission=PROTOCOL, epoch=0, session=session_id))
             s = factory(link, record)
@@ -218,7 +308,7 @@ async def connected(link, run, factory, *, initial=(), activity=None, scheduler=
                 s._control(now(), options)
             desktop = Desktop(s, scheduler) if scheduler else None
             ears = Ears(run / "ears.sock", s, desktop)
-            tasks = [asyncio.create_task(receive(s, ears)),
+            tasks = [asyncio.create_task(receive(s, ears, workers)),
                      asyncio.create_task((desktop or s).run())]
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:

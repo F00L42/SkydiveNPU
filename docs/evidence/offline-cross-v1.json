@@ -1,0 +1,1569 @@
+{
+  "schema": "historical-windows-loopback-v1",
+  "scope": "Earlier build before the explicit gateway close notification. BoardModel + template WAV simulation. No NPU. Not pooled with same-DLL tests.",
+  "packages": {
+    "Skydive-Windows-x64-team.zip": "a2bdb0bd89251ec3b6be1b1a36a631b01a491173cdfc82c8dc3e285c12a6ac7c",
+    "skydive-team-arm64.tar.gz": "c28ad12108f36a9b82cff09dbca1f235655ff37d5ab163a172305d1463bc0d87",
+    "KIT-SHA256SUMS": "2c8b846e2235ac930bc5fb1c5945dfaceb01908b3a5f83c079b7508bcae440cb",
+    "livenet.dll": "f73c45eccd2c6f172c1f9deae120e63a422e283f657c0aa7a53b630d9ffcc643"
+  },
+  "peer_dll_sha256": "1ef50ee122ba9b4362ffe4f55b526e993a14385f8e465eb4118c5b802c569139",
+  "peer_dll_evidence": "Rechecked source default path and local binary after the run. Initial harness did not record the loaded module hash.",
+  "smoke": {
+    "scenarios": {
+      "text": {
+        "clients": 6,
+        "rounds": 3,
+        "expected": 18,
+        "complete": 18,
+        "correct": 18,
+        "missing": 0,
+        "failed": 0,
+        "wrong": 0,
+        "duplicate": 0,
+        "transcripts": 0,
+        "matched": 0,
+        "stopped": 0,
+        "A": {
+          "connections": 6,
+          "sessions": 6,
+          "turns": 36,
+          "max_active": 4,
+          "timeouts": 0
+        }
+      },
+      "voice": {
+        "clients": 6,
+        "rounds": 3,
+        "expected": 18,
+        "complete": 18,
+        "correct": 18,
+        "missing": 0,
+        "failed": 0,
+        "wrong": 0,
+        "duplicate": 0,
+        "transcripts": 18,
+        "matched": 18,
+        "stopped": 0,
+        "A": {
+          "connections": 6,
+          "sessions": 6,
+          "turns": 36,
+          "max_active": 4,
+          "timeouts": 0
+        }
+      },
+      "mixed": {
+        "clients": 6,
+        "rounds": 2,
+        "expected": 12,
+        "complete": 12,
+        "correct": 12,
+        "missing": 0,
+        "failed": 0,
+        "wrong": 0,
+        "duplicate": 0,
+        "transcripts": 6,
+        "matched": 6,
+        "stopped": 0,
+        "A": {
+          "connections": 6,
+          "sessions": 6,
+          "turns": 24,
+          "max_active": 3,
+          "timeouts": 0
+        }
+      },
+      "stop_text": {
+        "clients": 6,
+        "rounds": 1,
+        "expected": 5,
+        "complete": 5,
+        "correct": 5,
+        "missing": 0,
+        "failed": 0,
+        "wrong": 0,
+        "duplicate": 0,
+        "transcripts": 0,
+        "matched": 0,
+        "stopped": 1,
+        "stop_ack_ms": {
+          "n": 1,
+          "median": 2.5,
+          "p95": 2.5
+        },
+        "steps_after_stop": 0,
+        "A": {
+          "connections": 6,
+          "sessions": 6,
+          "turns": 11,
+          "max_active": 4,
+          "timeouts": 0
+        }
+      },
+      "stop_voice": {
+        "clients": 6,
+        "rounds": 1,
+        "expected": 5,
+        "complete": 5,
+        "correct": 5,
+        "missing": 0,
+        "failed": 0,
+        "wrong": 0,
+        "duplicate": 0,
+        "transcripts": 5,
+        "matched": 5,
+        "stopped": 1,
+        "stop_ack_ms": {
+          "n": 1,
+          "median": 3.7,
+          "p95": 3.7
+        },
+        "steps_after_stop": 0,
+        "A": {
+          "connections": 6,
+          "sessions": 5,
+          "turns": 10,
+          "max_active": 4,
+          "timeouts": 0
+        }
+      },
+      "switch_to_B": {
+        "clients": 6,
+        "rounds": 1,
+        "expected": 6,
+        "complete": 6,
+        "correct": 6,
+        "missing": 0,
+        "failed": 0,
+        "wrong": 0,
+        "duplicate": 0,
+        "transcripts": 6,
+        "matched": 6,
+        "stopped": 0,
+        "A": {
+          "connections": 5,
+          "sessions": 5,
+          "turns": 10,
+          "max_active": 4,
+          "timeouts": 0
+        },
+        "B": {
+          "connections": 1,
+          "sessions": 1,
+          "turns": 2,
+          "max_active": 1,
+          "timeouts": 0
+        }
+      },
+      "return_to_A": {
+        "clients": 6,
+        "rounds": 1,
+        "expected": 6,
+        "complete": 6,
+        "correct": 6,
+        "missing": 0,
+        "failed": 0,
+        "wrong": 0,
+        "duplicate": 0,
+        "transcripts": 0,
+        "matched": 0,
+        "stopped": 0,
+        "A": {
+          "connections": 6,
+          "sessions": 6,
+          "turns": 12,
+          "max_active": 4,
+          "timeouts": 0
+        }
+      },
+      "eight": {
+        "clients": 8,
+        "rounds": 1,
+        "expected": 8,
+        "complete": 8,
+        "correct": 8,
+        "missing": 0,
+        "failed": 0,
+        "wrong": 0,
+        "duplicate": 0,
+        "transcripts": 8,
+        "matched": 8,
+        "stopped": 0,
+        "A": {
+          "connections": 8,
+          "sessions": 8,
+          "turns": 16,
+          "max_active": 4,
+          "timeouts": 0
+        }
+      }
+    },
+    "silence": {
+      "silent_streams": 4,
+      "silent_turns": 0,
+      "correct": 2
+    },
+    "ninth": "busy"
+  },
+  "matrix": [
+    {
+      "elapsed_s": 44.141,
+      "correct": 12,
+      "matched": 6,
+      "clients": 1,
+      "rounds": 12,
+      "modes": {
+        "text": {
+          "expected": 6,
+          "complete": 6,
+          "correct": 6,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 6,
+            "median": 653.1,
+            "p95": 657.5
+          },
+          "first_action_from_start_ms": {
+            "n": 6,
+            "median": 653.5,
+            "p95": 658.1
+          },
+          "done_ms": {
+            "n": 6,
+            "median": 1308.5,
+            "p95": 1313.7
+          }
+        },
+        "wav": {
+          "expected": 6,
+          "complete": 6,
+          "correct": 6,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 6,
+            "median": 860.0,
+            "p95": 873.0
+          },
+          "first_action_from_start_ms": {
+            "n": 6,
+            "median": 2640.0,
+            "p95": 2653.0
+          },
+          "done_ms": {
+            "n": 6,
+            "median": 1516.8,
+            "p95": 1530.2
+          },
+          "heard_ms": {
+            "n": 6,
+            "median": 213.0,
+            "p95": 215.8
+          }
+        }
+      },
+      "paired": 1,
+      "server": {
+        "max_active": 1,
+        "max_pending": 1,
+        "max_model_wait_ms": 0.168,
+        "leaked": 0,
+        "fifo_violations": 0,
+        "nonmonotonic_grants": 0,
+        "lifecycle_errors": 0,
+        "model_wait_ms": {
+          "n": 24,
+          "median": 0.1,
+          "p95": 0.2
+        },
+        "simulated_hold_ms": {
+          "n": 24,
+          "median": 646.1,
+          "p95": 661.9
+        },
+        "asr_queue_ms": {
+          "n": 24,
+          "median": 0.0,
+          "p95": 0.1
+        },
+        "simulated_asr_ms": {
+          "n": 24,
+          "median": 0.0,
+          "p95": 0.2
+        },
+        "changed_packet_decode_ms": {
+          "n": 24,
+          "median": 2.6,
+          "p95": 4.7
+        }
+      },
+      "events": {
+        "connect": 1,
+        "disconnect": 1,
+        "frame": 373,
+        "model_enter": 24,
+        "model_acquire": 24,
+        "action": 24,
+        "model_release": 24,
+        "did": 24,
+        "asr_chunk": 24,
+        "heard": 6
+      },
+      "observations": [
+        {
+          "round": 1,
+          "elapsed_s": 6.74,
+          "clients_total": {
+            "private_mib": 282.64,
+            "rss_mib": 79.39,
+            "handles": 261
+          },
+          "gateway": {
+            "private_mib": 15.95,
+            "rss_mib": 29.94,
+            "handles": 184
+          },
+          "replay": {
+            "private_mib": 269.07,
+            "rss_mib": 61.27,
+            "handles": 246
+          }
+        },
+        {
+          "round": 12,
+          "elapsed_s": 41.84,
+          "clients_total": {
+            "private_mib": 285.0,
+            "rss_mib": 81.0,
+            "handles": 263
+          },
+          "gateway": {
+            "private_mib": 16.23,
+            "rss_mib": 30.22,
+            "handles": 184
+          },
+          "replay": {
+            "private_mib": 273.97,
+            "rss_mib": 65.86,
+            "handles": 301
+          }
+        }
+      ],
+      "min_active_s": 35.119
+    },
+    {
+      "elapsed_s": 53.187,
+      "correct": 24,
+      "matched": 12,
+      "clients": 2,
+      "rounds": 12,
+      "modes": {
+        "text": {
+          "expected": 12,
+          "complete": 12,
+          "correct": 12,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 12,
+            "median": 651.1,
+            "p95": 657.9
+          },
+          "first_action_from_start_ms": {
+            "n": 12,
+            "median": 651.5,
+            "p95": 658.4
+          },
+          "done_ms": {
+            "n": 12,
+            "median": 1307.2,
+            "p95": 1314.2
+          }
+        },
+        "wav": {
+          "expected": 12,
+          "complete": 12,
+          "correct": 12,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 12,
+            "median": 852.4,
+            "p95": 864.9
+          },
+          "first_action_from_start_ms": {
+            "n": 12,
+            "median": 2657.1,
+            "p95": 2681.5
+          },
+          "done_ms": {
+            "n": 12,
+            "median": 1509.7,
+            "p95": 1518.0
+          },
+          "heard_ms": {
+            "n": 12,
+            "median": 210.7,
+            "p95": 215.0
+          }
+        }
+      },
+      "paired": 2,
+      "server": {
+        "max_active": 2,
+        "max_pending": 2,
+        "max_model_wait_ms": 0.274,
+        "leaked": 0,
+        "fifo_violations": 0,
+        "nonmonotonic_grants": 0,
+        "lifecycle_errors": 0,
+        "model_wait_ms": {
+          "n": 48,
+          "median": 0.1,
+          "p95": 0.2
+        },
+        "simulated_hold_ms": {
+          "n": 48,
+          "median": 644.2,
+          "p95": 655.3
+        },
+        "asr_queue_ms": {
+          "n": 48,
+          "median": 0.1,
+          "p95": 0.4
+        },
+        "simulated_asr_ms": {
+          "n": 48,
+          "median": 0.1,
+          "p95": 0.2
+        },
+        "changed_packet_decode_ms": {
+          "n": 48,
+          "median": 2.9,
+          "p95": 4.9
+        }
+      },
+      "events": {
+        "connect": 2,
+        "disconnect": 2,
+        "frame": 815,
+        "model_enter": 48,
+        "model_acquire": 48,
+        "action": 48,
+        "model_release": 48,
+        "did": 48,
+        "asr_chunk": 48,
+        "heard": 12
+      },
+      "observations": [
+        {
+          "round": 1,
+          "elapsed_s": 9.61,
+          "clients_total": {
+            "private_mib": 556.74,
+            "rss_mib": 150.23,
+            "handles": 522
+          },
+          "gateway": {
+            "private_mib": 16.43,
+            "rss_mib": 30.39,
+            "handles": 200
+          },
+          "replay": {
+            "private_mib": 277.76,
+            "rss_mib": 69.82,
+            "handles": 278
+          }
+        },
+        {
+          "round": 12,
+          "elapsed_s": 48.84,
+          "clients_total": {
+            "private_mib": 568.41,
+            "rss_mib": 161.38,
+            "handles": 526
+          },
+          "gateway": {
+            "private_mib": 16.71,
+            "rss_mib": 30.62,
+            "handles": 200
+          },
+          "replay": {
+            "private_mib": 286.64,
+            "rss_mib": 78.61,
+            "handles": 339
+          }
+        }
+      ],
+      "min_active_s": 39.256
+    },
+    {
+      "elapsed_s": 58.719,
+      "correct": 48,
+      "matched": 24,
+      "clients": 4,
+      "rounds": 12,
+      "modes": {
+        "text": {
+          "expected": 24,
+          "complete": 24,
+          "correct": 24,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 24,
+            "median": 651.3,
+            "p95": 653.6
+          },
+          "first_action_from_start_ms": {
+            "n": 24,
+            "median": 651.9,
+            "p95": 654.5
+          },
+          "done_ms": {
+            "n": 24,
+            "median": 1316.9,
+            "p95": 1333.2
+          }
+        },
+        "wav": {
+          "expected": 24,
+          "complete": 24,
+          "correct": 24,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 24,
+            "median": 856.1,
+            "p95": 871.5
+          },
+          "first_action_from_start_ms": {
+            "n": 24,
+            "median": 2649.0,
+            "p95": 2675.9
+          },
+          "done_ms": {
+            "n": 24,
+            "median": 1509.3,
+            "p95": 1530.1
+          },
+          "heard_ms": {
+            "n": 24,
+            "median": 212.4,
+            "p95": 226.4
+          }
+        }
+      },
+      "paired": 4,
+      "server": {
+        "max_active": 4,
+        "max_pending": 4,
+        "max_model_wait_ms": 1.238,
+        "leaked": 0,
+        "fifo_violations": 0,
+        "nonmonotonic_grants": 0,
+        "lifecycle_errors": 0,
+        "model_wait_ms": {
+          "n": 96,
+          "median": 0.1,
+          "p95": 0.6
+        },
+        "simulated_hold_ms": {
+          "n": 96,
+          "median": 644.5,
+          "p95": 665.9
+        },
+        "asr_queue_ms": {
+          "n": 90,
+          "median": 0.1,
+          "p95": 0.6
+        },
+        "simulated_asr_ms": {
+          "n": 90,
+          "median": 0.1,
+          "p95": 0.5
+        },
+        "changed_packet_decode_ms": {
+          "n": 96,
+          "median": 3.5,
+          "p95": 8.3
+        }
+      },
+      "events": {
+        "connect": 4,
+        "disconnect": 4,
+        "frame": 1622,
+        "model_enter": 96,
+        "model_acquire": 96,
+        "action": 96,
+        "model_release": 96,
+        "did": 96,
+        "asr_chunk": 90,
+        "heard": 24
+      },
+      "observations": [
+        {
+          "round": 1,
+          "elapsed_s": 15.14,
+          "clients_total": {
+            "private_mib": 1131.67,
+            "rss_mib": 317.88,
+            "handles": 1047
+          },
+          "gateway": {
+            "private_mib": 17.13,
+            "rss_mib": 30.88,
+            "handles": 232
+          },
+          "replay": {
+            "private_mib": 303.76,
+            "rss_mib": 95.55,
+            "handles": 318
+          }
+        },
+        {
+          "round": 12,
+          "elapsed_s": 54.36,
+          "clients_total": {
+            "private_mib": 1138.92,
+            "rss_mib": 324.18,
+            "handles": 1052
+          },
+          "gateway": {
+            "private_mib": 17.67,
+            "rss_mib": 31.31,
+            "handles": 232
+          },
+          "replay": {
+            "private_mib": 309.87,
+            "rss_mib": 101.64,
+            "handles": 379
+          }
+        }
+      ],
+      "min_active_s": 39.213
+    },
+    {
+      "elapsed_s": 67.531,
+      "correct": 72,
+      "matched": 36,
+      "clients": 6,
+      "rounds": 12,
+      "modes": {
+        "text": {
+          "expected": 36,
+          "complete": 36,
+          "correct": 36,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 36,
+            "median": 654.9,
+            "p95": 1308.6
+          },
+          "first_action_from_start_ms": {
+            "n": 36,
+            "median": 655.6,
+            "p95": 1309.8
+          },
+          "done_ms": {
+            "n": 36,
+            "median": 1310.1,
+            "p95": 1962.5
+          }
+        },
+        "wav": {
+          "expected": 36,
+          "complete": 36,
+          "correct": 36,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 36,
+            "median": 857.1,
+            "p95": 1285.2
+          },
+          "first_action_from_start_ms": {
+            "n": 36,
+            "median": 2549.0,
+            "p95": 3105.2
+          },
+          "done_ms": {
+            "n": 36,
+            "median": 1554.5,
+            "p95": 2091.5
+          },
+          "heard_ms": {
+            "n": 36,
+            "median": 215.7,
+            "p95": 229.9
+          }
+        }
+      },
+      "paired": 6,
+      "server": {
+        "max_active": 4,
+        "max_pending": 4,
+        "max_model_wait_ms": 652.428,
+        "leaked": 0,
+        "fifo_violations": 0,
+        "nonmonotonic_grants": 0,
+        "lifecycle_errors": 0,
+        "model_wait_ms": {
+          "n": 144,
+          "median": 0.2,
+          "p95": 639.1
+        },
+        "simulated_hold_ms": {
+          "n": 144,
+          "median": 642.8,
+          "p95": 654.3
+        },
+        "asr_queue_ms": {
+          "n": 126,
+          "median": 0.2,
+          "p95": 0.8
+        },
+        "simulated_asr_ms": {
+          "n": 126,
+          "median": 0.1,
+          "p95": 0.5
+        },
+        "changed_packet_decode_ms": {
+          "n": 144,
+          "median": 3.7,
+          "p95": 7.2
+        }
+      },
+      "events": {
+        "connect": 6,
+        "disconnect": 6,
+        "frame": 2624,
+        "model_enter": 144,
+        "model_acquire": 144,
+        "action": 144,
+        "model_release": 144,
+        "did": 144,
+        "asr_chunk": 126,
+        "heard": 36
+      },
+      "observations": [
+        {
+          "round": 1,
+          "elapsed_s": 20.11,
+          "clients_total": {
+            "private_mib": 1694.71,
+            "rss_mib": 475.42,
+            "handles": 1572
+          },
+          "gateway": {
+            "private_mib": 17.84,
+            "rss_mib": 31.5,
+            "handles": 264
+          },
+          "replay": {
+            "private_mib": 329.18,
+            "rss_mib": 120.7,
+            "handles": 375
+          }
+        },
+        {
+          "round": 12,
+          "elapsed_s": 63.12,
+          "clients_total": {
+            "private_mib": 1704.95,
+            "rss_mib": 484.05,
+            "handles": 1578
+          },
+          "gateway": {
+            "private_mib": 18.32,
+            "rss_mib": 31.7,
+            "handles": 264
+          },
+          "replay": {
+            "private_mib": 331.33,
+            "rss_mib": 123.07,
+            "handles": 419
+          }
+        }
+      ],
+      "min_active_s": 42.367
+    },
+    {
+      "elapsed_s": 76.968,
+      "correct": 96,
+      "matched": 48,
+      "clients": 8,
+      "rounds": 12,
+      "modes": {
+        "text": {
+          "expected": 48,
+          "complete": 48,
+          "correct": 48,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 48,
+            "median": 655.1,
+            "p95": 1310.5
+          },
+          "first_action_from_start_ms": {
+            "n": 48,
+            "median": 656.0,
+            "p95": 1313.4
+          },
+          "done_ms": {
+            "n": 48,
+            "median": 1642.2,
+            "p95": 2626.7
+          }
+        },
+        "wav": {
+          "expected": 48,
+          "complete": 48,
+          "correct": 48,
+          "missing": 0,
+          "first_action_ms": {
+            "n": 48,
+            "median": 864.2,
+            "p95": 1388.5
+          },
+          "first_action_from_start_ms": {
+            "n": 48,
+            "median": 2608.8,
+            "p95": 3208.6
+          },
+          "done_ms": {
+            "n": 48,
+            "median": 1836.2,
+            "p95": 2672.8
+          },
+          "heard_ms": {
+            "n": 48,
+            "median": 215.9,
+            "p95": 228.1
+          }
+        }
+      },
+      "paired": 8,
+      "server": {
+        "max_active": 4,
+        "max_pending": 7,
+        "max_model_wait_ms": 657.011,
+        "leaked": 0,
+        "fifo_violations": 0,
+        "nonmonotonic_grants": 0,
+        "lifecycle_errors": 0,
+        "model_wait_ms": {
+          "n": 192,
+          "median": 0.4,
+          "p95": 651.6
+        },
+        "simulated_hold_ms": {
+          "n": 192,
+          "median": 647.2,
+          "p95": 660.0
+        },
+        "asr_queue_ms": {
+          "n": 174,
+          "median": 0.3,
+          "p95": 1.1
+        },
+        "simulated_asr_ms": {
+          "n": 174,
+          "median": 0.1,
+          "p95": 0.5
+        },
+        "changed_packet_decode_ms": {
+          "n": 192,
+          "median": 3.9,
+          "p95": 9.3
+        }
+      },
+      "events": {
+        "connect": 8,
+        "disconnect": 8,
+        "frame": 3817,
+        "model_enter": 192,
+        "model_acquire": 192,
+        "action": 192,
+        "model_release": 192,
+        "did": 192,
+        "asr_chunk": 174,
+        "heard": 48
+      },
+      "observations": [
+        {
+          "round": 1,
+          "elapsed_s": 25.7,
+          "clients_total": {
+            "private_mib": 2262.82,
+            "rss_mib": 636.57,
+            "handles": 2096
+          },
+          "gateway": {
+            "private_mib": 18.53,
+            "rss_mib": 32.1,
+            "handles": 296
+          },
+          "replay": {
+            "private_mib": 352.16,
+            "rss_mib": 142.55,
+            "handles": 417
+          }
+        },
+        {
+          "round": 12,
+          "elapsed_s": 72.44,
+          "clients_total": {
+            "private_mib": 2278.42,
+            "rss_mib": 649.06,
+            "handles": 2101
+          },
+          "gateway": {
+            "private_mib": 19.17,
+            "rss_mib": 32.34,
+            "handles": 296
+          },
+          "replay": {
+            "private_mib": 354.85,
+            "rss_mib": 146.49,
+            "handles": 459
+          }
+        }
+      ],
+      "min_active_s": 46.061
+    }
+  ],
+  "soak": {
+    "elapsed_s": 2331.953,
+    "correct": 4320,
+    "matched": 2160,
+    "clients": 8,
+    "rounds": 540,
+    "modes": {
+      "text": {
+        "expected": 2160,
+        "complete": 2160,
+        "correct": 2160,
+        "missing": 0,
+        "first_action_ms": {
+          "n": 2160,
+          "median": 655.4,
+          "p95": 1310.1
+        },
+        "first_action_from_start_ms": {
+          "n": 2160,
+          "median": 656.1,
+          "p95": 1311.2
+        },
+        "done_ms": {
+          "n": 2160,
+          "median": 1724.3,
+          "p95": 2628.5
+        }
+      },
+      "wav": {
+        "expected": 2160,
+        "complete": 2160,
+        "correct": 2160,
+        "missing": 0,
+        "first_action_ms": {
+          "n": 2160,
+          "median": 862.0,
+          "p95": 1392.0
+        },
+        "first_action_from_start_ms": {
+          "n": 2160,
+          "median": 2614.3,
+          "p95": 3211.9
+        },
+        "done_ms": {
+          "n": 2160,
+          "median": 2050.3,
+          "p95": 2690.9
+        },
+        "heard_ms": {
+          "n": 2160,
+          "median": 215.3,
+          "p95": 227.7
+        }
+      }
+    },
+    "paired": 8,
+    "server": {
+      "max_active": 4,
+      "max_pending": 7,
+      "max_model_wait_ms": 662.258,
+      "leaked": 0,
+      "fifo_violations": 0,
+      "nonmonotonic_grants": 0,
+      "lifecycle_errors": 0,
+      "model_wait_ms": {
+        "n": 8640,
+        "median": 0.4,
+        "p95": 652.5
+      },
+      "simulated_hold_ms": {
+        "n": 8640,
+        "median": 646.7,
+        "p95": 663.3
+      },
+      "asr_queue_ms": {
+        "n": 7830,
+        "median": 0.2,
+        "p95": 1.1
+      },
+      "simulated_asr_ms": {
+        "n": 7830,
+        "median": 0.1,
+        "p95": 0.5
+      },
+      "changed_packet_decode_ms": {
+        "n": 8640,
+        "median": 3.9,
+        "p95": 7.1
+      }
+    },
+    "events": {
+      "connect": 8,
+      "disconnect": 8,
+      "frame": 174737,
+      "model_enter": 8640,
+      "model_acquire": 8640,
+      "action": 8640,
+      "model_release": 8640,
+      "did": 8640,
+      "asr_chunk": 7830,
+      "heard": 2160
+    },
+    "observations": [
+      {
+        "round": 1,
+        "elapsed_s": 26.73,
+        "clients_total": {
+          "private_mib": 2263.54,
+          "rss_mib": 637.18,
+          "handles": 2096
+        },
+        "gateway": {
+          "private_mib": 18.59,
+          "rss_mib": 32.02,
+          "handles": 296
+        },
+        "replay": {
+          "private_mib": 350.32,
+          "rss_mib": 141.61,
+          "handles": 413
+        }
+      },
+      {
+        "round": 20,
+        "elapsed_s": 107.48,
+        "clients_total": {
+          "private_mib": 2276.17,
+          "rss_mib": 569.26,
+          "handles": 2104
+        },
+        "gateway": {
+          "private_mib": 18.96,
+          "rss_mib": 31.49,
+          "handles": 296
+        },
+        "replay": {
+          "private_mib": 355.64,
+          "rss_mib": 79.64,
+          "handles": 459
+        }
+      },
+      {
+        "round": 40,
+        "elapsed_s": 192.39,
+        "clients_total": {
+          "private_mib": 2277.48,
+          "rss_mib": 570.73,
+          "handles": 2088
+        },
+        "gateway": {
+          "private_mib": 19.21,
+          "rss_mib": 31.48,
+          "handles": 294
+        },
+        "replay": {
+          "private_mib": 356.02,
+          "rss_mib": 80.18,
+          "handles": 457
+        }
+      },
+      {
+        "round": 60,
+        "elapsed_s": 277.25,
+        "clients_total": {
+          "private_mib": 2277.38,
+          "rss_mib": 570.88,
+          "handles": 2088
+        },
+        "gateway": {
+          "private_mib": 19.33,
+          "rss_mib": 31.75,
+          "handles": 294
+        },
+        "replay": {
+          "private_mib": 356.33,
+          "rss_mib": 80.68,
+          "handles": 457
+        }
+      },
+      {
+        "round": 80,
+        "elapsed_s": 362.02,
+        "clients_total": {
+          "private_mib": 2276.36,
+          "rss_mib": 573.69,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.59,
+          "rss_mib": 32.07,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 356.76,
+          "rss_mib": 80.98,
+          "handles": 456
+        }
+      },
+      {
+        "round": 100,
+        "elapsed_s": 446.97,
+        "clients_total": {
+          "private_mib": 2280.44,
+          "rss_mib": 576.01,
+          "handles": 2079
+        },
+        "gateway": {
+          "private_mib": 19.13,
+          "rss_mib": 31.75,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 355.64,
+          "rss_mib": 79.78,
+          "handles": 456
+        }
+      },
+      {
+        "round": 120,
+        "elapsed_s": 532.02,
+        "clients_total": {
+          "private_mib": 2277.89,
+          "rss_mib": 573.05,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.66,
+          "rss_mib": 31.91,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 356.97,
+          "rss_mib": 80.86,
+          "handles": 456
+        }
+      },
+      {
+        "round": 140,
+        "elapsed_s": 617.44,
+        "clients_total": {
+          "private_mib": 2276.5,
+          "rss_mib": 573.61,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.88,
+          "rss_mib": 32.21,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.04,
+          "rss_mib": 81.34,
+          "handles": 456
+        }
+      },
+      {
+        "round": 160,
+        "elapsed_s": 702.47,
+        "clients_total": {
+          "private_mib": 2278.31,
+          "rss_mib": 574.63,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.72,
+          "rss_mib": 32.18,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 356.3,
+          "rss_mib": 80.82,
+          "handles": 456
+        }
+      },
+      {
+        "round": 180,
+        "elapsed_s": 787.73,
+        "clients_total": {
+          "private_mib": 2278.75,
+          "rss_mib": 574.57,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.82,
+          "rss_mib": 31.89,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 355.86,
+          "rss_mib": 80.07,
+          "handles": 456
+        }
+      },
+      {
+        "round": 200,
+        "elapsed_s": 872.59,
+        "clients_total": {
+          "private_mib": 2278.38,
+          "rss_mib": 575.12,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.84,
+          "rss_mib": 32.23,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.06,
+          "rss_mib": 81.29,
+          "handles": 456
+        }
+      },
+      {
+        "round": 220,
+        "elapsed_s": 957.53,
+        "clients_total": {
+          "private_mib": 2277.82,
+          "rss_mib": 574.43,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.93,
+          "rss_mib": 32.21,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.15,
+          "rss_mib": 81.44,
+          "handles": 456
+        }
+      },
+      {
+        "round": 240,
+        "elapsed_s": 1042.45,
+        "clients_total": {
+          "private_mib": 2280.5,
+          "rss_mib": 575.28,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.26,
+          "rss_mib": 31.77,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.09,
+          "rss_mib": 81.52,
+          "handles": 456
+        }
+      },
+      {
+        "round": 260,
+        "elapsed_s": 1127.25,
+        "clients_total": {
+          "private_mib": 2280.07,
+          "rss_mib": 574.79,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 18.89,
+          "rss_mib": 31.7,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 358.19,
+          "rss_mib": 81.44,
+          "handles": 457
+        }
+      },
+      {
+        "round": 280,
+        "elapsed_s": 1212.2,
+        "clients_total": {
+          "private_mib": 2280.63,
+          "rss_mib": 575.41,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.94,
+          "rss_mib": 32.02,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 356.5,
+          "rss_mib": 81.02,
+          "handles": 456
+        }
+      },
+      {
+        "round": 300,
+        "elapsed_s": 1297.03,
+        "clients_total": {
+          "private_mib": 2279.93,
+          "rss_mib": 577.22,
+          "handles": 2079
+        },
+        "gateway": {
+          "private_mib": 19.73,
+          "rss_mib": 32.06,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.18,
+          "rss_mib": 81.45,
+          "handles": 456
+        }
+      },
+      {
+        "round": 320,
+        "elapsed_s": 1381.84,
+        "clients_total": {
+          "private_mib": 2280.11,
+          "rss_mib": 576.22,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.65,
+          "rss_mib": 32.14,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.18,
+          "rss_mib": 81.38,
+          "handles": 456
+        }
+      },
+      {
+        "round": 340,
+        "elapsed_s": 1466.83,
+        "clients_total": {
+          "private_mib": 2279.13,
+          "rss_mib": 575.4,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.11,
+          "rss_mib": 31.8,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.1,
+          "rss_mib": 81.61,
+          "handles": 456
+        }
+      },
+      {
+        "round": 360,
+        "elapsed_s": 1551.62,
+        "clients_total": {
+          "private_mib": 2280.7,
+          "rss_mib": 575.71,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.95,
+          "rss_mib": 31.94,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.25,
+          "rss_mib": 81.77,
+          "handles": 456
+        }
+      },
+      {
+        "round": 380,
+        "elapsed_s": 1636.47,
+        "clients_total": {
+          "private_mib": 2280.57,
+          "rss_mib": 576.79,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.84,
+          "rss_mib": 32.05,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 356.93,
+          "rss_mib": 81.48,
+          "handles": 456
+        }
+      },
+      {
+        "round": 400,
+        "elapsed_s": 1721.44,
+        "clients_total": {
+          "private_mib": 2280.86,
+          "rss_mib": 577.0,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 20.17,
+          "rss_mib": 32.43,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.27,
+          "rss_mib": 81.78,
+          "handles": 456
+        }
+      },
+      {
+        "round": 420,
+        "elapsed_s": 1806.44,
+        "clients_total": {
+          "private_mib": 2280.89,
+          "rss_mib": 577.08,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.7,
+          "rss_mib": 31.93,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.48,
+          "rss_mib": 81.94,
+          "handles": 456
+        }
+      },
+      {
+        "round": 440,
+        "elapsed_s": 1891.28,
+        "clients_total": {
+          "private_mib": 2282.7,
+          "rss_mib": 578.22,
+          "handles": 2079
+        },
+        "gateway": {
+          "private_mib": 19.35,
+          "rss_mib": 31.86,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.48,
+          "rss_mib": 81.95,
+          "handles": 456
+        }
+      },
+      {
+        "round": 460,
+        "elapsed_s": 1976.59,
+        "clients_total": {
+          "private_mib": 2282.31,
+          "rss_mib": 578.35,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.91,
+          "rss_mib": 32.2,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 361.39,
+          "rss_mib": 82.75,
+          "handles": 457
+        }
+      },
+      {
+        "round": 480,
+        "elapsed_s": 2061.41,
+        "clients_total": {
+          "private_mib": 2281.21,
+          "rss_mib": 577.8,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.8,
+          "rss_mib": 32.11,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.48,
+          "rss_mib": 81.67,
+          "handles": 456
+        }
+      },
+      {
+        "round": 500,
+        "elapsed_s": 2146.31,
+        "clients_total": {
+          "private_mib": 2282.33,
+          "rss_mib": 578.2,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.79,
+          "rss_mib": 32.02,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.48,
+          "rss_mib": 81.95,
+          "handles": 456
+        }
+      },
+      {
+        "round": 520,
+        "elapsed_s": 2231.02,
+        "clients_total": {
+          "private_mib": 2283.27,
+          "rss_mib": 579.36,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.07,
+          "rss_mib": 31.81,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.41,
+          "rss_mib": 81.92,
+          "handles": 456
+        }
+      },
+      {
+        "round": 540,
+        "elapsed_s": 2315.97,
+        "clients_total": {
+          "private_mib": 2282.06,
+          "rss_mib": 578.8,
+          "handles": 2080
+        },
+        "gateway": {
+          "private_mib": 19.25,
+          "rss_mib": 31.8,
+          "handles": 293
+        },
+        "replay": {
+          "private_mib": 357.41,
+          "rss_mib": 81.86,
+          "handles": 456
+        }
+      }
+    ],
+    "min_active_s": 2288.553
+  }
+}

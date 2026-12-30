@@ -1,0 +1,50 @@
+{
+  "schema": "windows-trace-review-v1",
+  "sha256": "11254c13be9211b1247057bc227fd41a8676412dcfd8ea8217b2725d127c0de1",
+  "viewports": [
+    [
+      320,
+      720
+    ],
+    [
+      390,
+      844
+    ],
+    [
+      640,
+      480
+    ],
+    [
+      768,
+      576
+    ],
+    [
+      1024,
+      640
+    ],
+    [
+      1280,
+      720
+    ],
+    [
+      1440,
+      900
+    ],
+    [
+      1920,
+      1080
+    ]
+  ],
+  "per_viewport": {
+    "paired": 17,
+    "rejected": 28,
+    "states": 57,
+    "replay_pairs": 8
+  },
+  "replay_sha256": [
+    "3b4568641361f460e253d98b54fadaceca4940fe7d34b653d052165c4922e773",
+    "765dbf308f42b7c0ec14a913547128969290c0d40290f5a187228ee35f8d3bb1"
+  ],
+  "generated_records": true,
+  "production_files": 0
+}

@@ -7,7 +7,9 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1] / "upstream" / "FlashCUA"
-sys.path[:0] = [str(ROOT / "live"), str(ROOT / "ril")]
+# Keep local packages ahead of the upstream live/client.py and server.py,
+# even when this test module is the first in a targeted test run.
+sys.path[:0] = [str(ROOT.parents[1]), str(ROOT / "live"), str(ROOT / "ril")]
 import wire
 from frame_codec import delta_frame
 from ril import Reader, problem

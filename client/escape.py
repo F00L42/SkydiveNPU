@@ -13,21 +13,23 @@ def last_input():
     return _last_input
 
 
-def _mark_input():
+def _mark_input(wake=None):
     global _last_input
     _last_input = time.perf_counter() * 1000
+    if wake is not None:
+        wake()
 
 
-def _keyboard(message, vk, flags, stop):
+def _keyboard(message, vk, flags, stop, wake=None):
     if message not in (0x100, 0x104) or flags & 0x10:  # LLKHF_INJECTED
         return
     if vk == 0x1B:
         stop()
     else:
-        _mark_input()
+        _mark_input(wake)
 
 
-def _mouse(message, flags, x, y, anchor):
+def _mouse(message, flags, x, y, anchor, wake=None):
     if flags & 1:  # LLMHF_INJECTED
         return (x, y) if message == 0x200 else anchor
     if message == 0x200:  # Ignore jitter. Keep a single transient reference point.
@@ -37,13 +39,14 @@ def _mouse(message, flags, x, y, anchor):
             return anchor
     elif message not in (0x201, 0x204, 0x207, 0x20A, 0x20B, 0x20E):
         return anchor
-    _mark_input()
+    _mark_input(wake)
     return x, y
 
 
 class Escape:
-    def __init__(self, callback):
+    def __init__(self, callback, *, wake=None):
         self.callback = callback
+        self.wake = wake
         self.ready = threading.Event()
         self.quit = threading.Event()
         self.ok = False
@@ -76,7 +79,7 @@ class Escape:
             if code == 0 and message in (0x100, 0x104):
                 # KBDLLHOOKSTRUCT { vkCode, scanCode, flags, ... }.
                 data = (W.DWORD * 3).from_address(addr)
-                _keyboard(message, data[0], data[2], self.callback)
+                _keyboard(message, data[0], data[2], self.callback, self.wake)
             return user.CallNextHookEx(None, code, message, addr)
 
         anchor = None
@@ -87,7 +90,7 @@ class Escape:
             if code == 0:
                 # MSLLHOOKSTRUCT { POINT pt, DWORD mouseData, DWORD flags, ... }
                 data = (W.LONG * 4).from_address(addr)
-                anchor = _mouse(message, data[3], data[0], data[1], anchor)
+                anchor = _mouse(message, data[3], data[0], data[1], anchor, self.wake)
             return user.CallNextHookEx(None, code, message, addr)
 
         module = kernel.GetModuleHandleW(None)

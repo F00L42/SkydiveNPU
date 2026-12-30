@@ -1,5 +1,6 @@
 """In-memory checks for Windows input. No image samples or key names are logged."""
 from collections import deque
+import math
 import re
 from typing import NamedTuple
 
@@ -67,6 +68,50 @@ def _changed(a, b, near=None, *, stale=False, scroll=False):
     return bool(region.size and region.mean() >= (.25 if stale else .12))
 
 
+class ReplyOrder:
+    """Match overlapping requests using the existing ordered LOG.turn metadata.
+
+    A cumulative TOKENS packet can be coalesced, or arrive either side of
+    LOG.heard. Only the terminal result needs to wait. The server echoes
+    both text stamps and speech endpoints in turn.heard on the client clock.
+    No task text, clock conversion, or new message is needed.
+    """
+    def __init__(self):
+        self.latest = 0
+        self.floor = 1
+        self.next_frame = 0
+        self.waiting = None
+
+    def request(self, stamp, active, next_frame):
+        self.floor = max(self.floor, self.latest + 1)
+        self.waiting = stamp if active else None
+        self.next_frame = next_frame
+
+    def observe(self, frame):
+        # A picture first captured after the correction cannot be the
+        # source of a previously generated result. Standalone replays do
+        # not need to synthesize LOG.turn for this unambiguous case.
+        if frame >= self.next_frame:
+            self.waiting = None
+
+    def turn(self, turn, acted):
+        n, heard = turn.get("n"), turn.get("heard")
+        if type(n) is not int or not self.latest < n <= acted + 64:
+            return
+        self.latest = n
+        if self.waiting is None or not isinstance(heard, list):
+            return
+        for pair in heard:
+            if (not isinstance(pair, list) or len(pair) != 2
+                    or type(pair[1]) not in (int, float) or not math.isfinite(pair[1])):
+                return
+        if any(pair[1] == self.waiting for pair in heard):
+            self.floor = max(self.floor, n)
+            self.waiting = None
+        else:
+            self.floor = max(self.floor, n + 1)
+
+
 class InputGuard:
     def __init__(self):
         self.samples = {}
@@ -82,9 +127,12 @@ class InputGuard:
         self.count = 0
         self.single = single_button(task)
 
-    def observe(self, n, pixels):
-        h, w = pixels.shape[:2]
-        self.samples[n] = pixels[::max(1, h//72), ::max(1, w//128), :3].copy()
+    def observe(self, n, pixels, *, unchanged=False):
+        if unchanged and n-1 in self.samples:
+            self.samples[n] = self.samples[n-1]
+        else:
+            h, w = pixels.shape[:2]
+            self.samples[n] = pixels[::max(1, h//72), ::max(1, w//128), :3].copy()
         self.samples.pop(n - 96, None)
 
     def reject(self, reason, view):
@@ -104,7 +152,7 @@ class InputGuard:
                     or _changed(self.samples.get(source), self.samples.get(latest), stale=True)):
                 raise Stale()
             return None
-        if name in DRAW | {"noop", "pause"}:
+        if name in {"clear", "noop", "pause"}:
             return None
         if view != latest_view:
             raise FocusChanged()
@@ -120,6 +168,11 @@ class InputGuard:
         if age > MAX_AGE_MS:
             raise Stale()
         points(step, view, units)
+        if name in DRAW:
+            near = tuple(float(v)/scale for v, scale in zip(step[2], units))
+            if _changed(self.samples.get(source), self.samples.get(latest), near, stale=True):
+                raise Stale()
+            return None
         signature = near = None
         if name in ("click", "double", "triple", "right", "middle", "drag"):
             signature = (name,)

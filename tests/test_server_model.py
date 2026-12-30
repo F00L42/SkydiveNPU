@@ -455,6 +455,9 @@ def test_parallel_warmup_overlaps_and_isolates_desktop_histories(model, tmp_path
     (run / "ready").write_text(json.dumps(dict(admission="request-fifo-v1", mode="qwen4",
                                                model_seqs=clients)), encoding="ascii")
     assert verify(run) == [2, clients]
+    info = json.loads((run / "ready").read_bytes())
+    info.update(probe_start=0, probe_end=(run / "probes.jsonl").stat().st_size)
+    assert verify(run, info=info, current=True) == [2, clients]
     summaries[-1]["hits"] -= 1
     (run / "probes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="ascii")
     (run / "ready").touch()
@@ -952,5 +955,44 @@ def test_switch_does_not_enable_disabled_thumbnails_or_add_images(model, tmp_pat
             await s.turn(s.latest)
         assert all(t.small is None for t in s.ctx.turns)
         assert [len(p["multi_modal_data"]["image"]) for p in engine.inputs] == [1, 1]
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("next_entry", ["heard", "say"])
+@pytest.mark.parametrize("status", ["done", "answer", "fail"])
+def test_instruction_during_terminal_survives_subsequent_nonterminal_turn(model, tmp_path, next_entry, status):
+    async def go():
+        engine, link = Engine(), Link()
+        engine.outputs = [[status + '!"first"»'], ["click!5,7»"], ['done!"second"»']]
+        s = model.Session(engine, link, lambda *a, **kw: None, model.options(tmp_path))
+        s.frame(pic(0))
+        s._say(now(), 0, "first")
+        emit = link.send
+        issued = False
+
+        def overlap(kind, data):
+            nonlocal issued
+            emit(kind, data)
+            if kind == wire.TOKENS and not issued:
+                issued = True
+                if next_entry == "heard":
+                    s.heard(dict(sentence="second", last=1, end=2))
+                else:
+                    s._say(now(), 2, "second")
+
+        link.send = overlap
+        await s.turn(s.latest)
+        assert s.said == ["second"] and s.active
+        s.frame(pic(2, view=2))
+        await s.turn(s.latest)
+        assert s.ctx.turns[-1].say == "second" and not s.said and s.active
+        assert s.acts[-1][3] == "«click!5,7»"
+        s._control(now(), dict(did=2, done=3))
+        s.frame(pic(3, view=3))
+        assert selected(s, 4000) == (True, s.latest)
+        await s.turn(s.latest)
+        assert not s.active and len(engine.inputs) == 3
+        assert not s.stopped
 
     asyncio.run(go())

@@ -1,0 +1,255 @@
+{
+  "schema": "windows-disconnect-history-v1",
+  "scope": "Exploratory local Windows builds in run order. Scripted service, temporary devices, virtual boards. Not pooled with delivered results.",
+  "description": "One trial per build, no controlled latency comparison. Times from initiating a process exit or temporary device revocation, not from the completed disconnect.",
+  "runs": {
+    "before_close_signal": {
+      "base_sha256": "a2bdb0bd89251ec3b6be1b1a36a631b01a491173cdfc82c8dc3e285c12a6ac7c",
+      "transport_sha256": "f73c45eccd2c6f172c1f9deae120e63a422e283f657c0aa7a53b630d9ffcc643",
+      "disruptions": [
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "active",
+          "before_acquire": 1,
+          "after_acquire": 0,
+          "after_action": 1,
+          "after_did": 0,
+          "cancelled": 0,
+          "process_exit_ms": 9.66,
+          "released_ms": 639.18,
+          "disconnected_ms": 10518.13
+        },
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "queued",
+          "before_acquire": 0,
+          "after_acquire": 1,
+          "after_action": 1,
+          "after_did": 0,
+          "cancelled": 0,
+          "process_exit_ms": 12.92,
+          "released_ms": 1278.01,
+          "disconnected_ms": 10052.27
+        },
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "revoked",
+          "before_acquire": 0,
+          "after_acquire": 0,
+          "after_action": 0,
+          "after_did": 0,
+          "cancelled": 0,
+          "process_exit_ms": 11275.7,
+          "released_ms": null,
+          "disconnected_ms": 11497.76
+        }
+      ],
+      "reopened_correct": 16,
+      "source_sha256": "1958d2a1e344c27d415874251bc55239163418fa3f2ca60090936c839c21227e",
+      "completed_scenarios": 3,
+      "server": {
+        "connect": 40,
+        "disconnect": 40,
+        "model_acquire": 76,
+        "model_release": 76,
+        "action": 76,
+        "did": 74,
+        "receipt_timeout": 2,
+        "model_cancel": 0,
+        "gateway_disconnect": 0
+      }
+    },
+    "first_signal": {
+      "base_sha256": "c8d5c55a9a982dfbbd90f7ee8659a90d7ce065c7fec8eabf01b6210fadf53341",
+      "transport_sha256": "f73c45eccd2c6f172c1f9deae120e63a422e283f657c0aa7a53b630d9ffcc643",
+      "disruptions": [
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "active",
+          "before_acquire": 1,
+          "after_acquire": 0,
+          "after_action": 0,
+          "after_did": 0,
+          "cancelled": 0,
+          "process_exit_ms": 9.87,
+          "released_ms": 256.58,
+          "disconnected_ms": 413.31
+        },
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "queued",
+          "before_acquire": 0,
+          "after_acquire": 0,
+          "after_action": 0,
+          "after_did": 0,
+          "cancelled": 1,
+          "process_exit_ms": 10.07,
+          "released_ms": null,
+          "disconnected_ms": 216.18
+        },
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "revoked",
+          "before_acquire": 0,
+          "after_acquire": 0,
+          "after_action": 0,
+          "after_did": 0,
+          "cancelled": 0,
+          "process_exit_ms": 584.75,
+          "released_ms": null,
+          "disconnected_ms": 402.79
+        }
+      ],
+      "reopened_correct": 16,
+      "source_sha256": "d586c92e591869feed08c76eb1531b007f02a14dc1549a96a30070b403b400a7",
+      "completed_scenarios": 3,
+      "server": {
+        "connect": 40,
+        "disconnect": 40,
+        "model_acquire": 75,
+        "model_release": 75,
+        "action": 74,
+        "did": 74,
+        "receipt_timeout": 0,
+        "model_cancel": 1,
+        "gateway_disconnect": 3
+      }
+    },
+    "preflight_interrupted": {
+      "base_sha256": "aa5ee409cb5e1b9d0540e8c2a9888d62fa570b1c94fd39c4b3f17e429cf94ed4",
+      "transport_sha256": "f73c45eccd2c6f172c1f9deae120e63a422e283f657c0aa7a53b630d9ffcc643",
+      "disruptions": [
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "active",
+          "before_acquire": 1,
+          "after_acquire": 0,
+          "after_action": 0,
+          "after_did": 0,
+          "cancelled": 0,
+          "notices": 1,
+          "process_exit_ms": 11.42,
+          "released_ms": 2.72,
+          "disconnected_ms": 190.59
+        },
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "queued",
+          "before_acquire": 0,
+          "after_acquire": 0,
+          "after_action": 0,
+          "after_did": 0,
+          "cancelled": 1,
+          "notices": 1,
+          "process_exit_ms": 12.88,
+          "released_ms": null,
+          "disconnected_ms": 190.88
+        }
+      ],
+      "reopened_correct": 16,
+      "source_sha256": "a9c48b391c762815a5d9695d3367a445f0551acae6090422c54087c63e58eeb9",
+      "completed_scenarios": 2,
+      "incomplete": "AccessError before revocation, cause not established"
+    },
+    "after_read_retry": {
+      "base_sha256": "7c91070bd637b338807ffcfea4ee3d01b2f533ab69c0769bc8dd3279f5e80369",
+      "transport_sha256": "f73c45eccd2c6f172c1f9deae120e63a422e283f657c0aa7a53b630d9ffcc643",
+      "disruptions": [
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "active",
+          "before_acquire": 1,
+          "after_acquire": 0,
+          "after_action": 0,
+          "after_did": 0,
+          "cancelled": 0,
+          "notices": 1,
+          "process_exit_ms": 11.21,
+          "released_ms": 2.54,
+          "disconnected_ms": 179.11
+        },
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "queued",
+          "before_acquire": 0,
+          "after_acquire": 0,
+          "after_action": 0,
+          "after_did": 0,
+          "cancelled": 1,
+          "notices": 1,
+          "process_exit_ms": 21.95,
+          "released_ms": null,
+          "disconnected_ms": 203.46
+        },
+        {
+          "peers_ok": 7,
+          "interrupted": 1,
+          "expected": 8,
+          "status": "revoked",
+          "before_acquire": 0,
+          "after_acquire": 0,
+          "after_action": 0,
+          "after_did": 0,
+          "cancelled": 0,
+          "notices": 1,
+          "process_exit_ms": 779.7,
+          "released_ms": null,
+          "disconnected_ms": 447.65
+        }
+      ],
+      "reopened_correct": 16,
+      "source_sha256": "0a45914edbf433303467ae9046811a6f0e61bc7b3863775eeb80780bb51b7afd",
+      "completed_scenarios": 3,
+      "server": {
+        "connect": 40,
+        "disconnect": 40,
+        "model_acquire": 75,
+        "model_release": 75,
+        "action": 74,
+        "did": 74,
+        "receipt_timeout": 0,
+        "model_cancel": 1,
+        "gateway_disconnect": 3
+      }
+    }
+  },
+  "contention": {
+    "readers": 8,
+    "iterations": 3200,
+    "rounds": 4,
+    "counts": {
+      "previous": {
+        "read_ok": 98279,
+        "read_denied": 4121,
+        "published": 8821,
+        "rename_denied": 3979
+      },
+      "current": {
+        "read_ok": 102400,
+        "read_denied": 0,
+        "published": 7520,
+        "rename_denied": 5280
+      }
+    }
+  }
+}

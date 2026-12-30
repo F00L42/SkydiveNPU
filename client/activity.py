@@ -11,7 +11,7 @@ STEPS = {
     "mark": "标记", "arrow": "箭头", "point": "指示", "note": "注释", "clear": "清除标记",
 }
 MAX_ROWS = 100
-MAX_TEXT = 320
+MAX_TEXT = 4096
 
 
 class Row(NamedTuple):
@@ -54,7 +54,7 @@ class Activity:
         # line, even if a step or a status has been displayed since then.
         idx = next((i for i, row in enumerate(self.rows) if row.pending), None)
         pending = event == "words"
-        self._partial = (self._partial + text)[-MAX_TEXT:] if pending else ""
+        self._partial = (self._partial + text)[-320:] if pending else ""
         value = _compact(self._partial if pending else text)
         if idx is None:
             return self._append("语音", value, pending)

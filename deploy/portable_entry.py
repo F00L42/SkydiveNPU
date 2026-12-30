@@ -27,7 +27,7 @@ def self_test(root):
     import mss
     import numpy
     import paramiko
-    from client import audio, panel
+    from client import audio, demo, panel
     from client.reference import DLL, ROOT, wire
     from . import windows
 
@@ -67,6 +67,16 @@ def main():
     root = Path(sys.executable).resolve().parent
     config = isolate(root)
     args = sys.argv[1:]
+    if "--diagnose" in args:
+        if len(args) != 2 or args[0] != "--diagnose":
+            return 1
+        from .diagnose import portable
+        return portable(root, args[1])
+    if "--offline-demo" in args:
+        if args != ["--offline-demo"]:
+            return 1
+        from client.demo import show
+        return show()
     if "--bench-plan" in args:
         # This path never falls back to the interactive application.
         if len(args) != 2 or args[0] != "--bench-plan":
@@ -93,7 +103,11 @@ def main():
         # Never persist SSH host details, credentials or exception arguments.
         code = 1
         report = dict(ok=False, status="error", error=type(exc).__name__)
-        from . import sites
+        from . import relay, sites
+        if check:
+            access = relay.failure_code(exc.__cause__ if isinstance(exc, SystemExit) else exc)
+            if access:
+                report.update(error="AccessError", access=access)
         if (not config.is_file() and not config.with_name("sites.json").is_file()
                 and not (sites._folder(config.with_name("sites.json")) / "sites.json").is_file()
                 and not test):

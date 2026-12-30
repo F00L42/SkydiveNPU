@@ -67,7 +67,7 @@ def main(argv=None, server=None):
     if sys.stdout is not None:
         print("Physical Esc stops input globally. Metrics:", session.out, flush=True)
     try:
-        with Escape(session.stop):
+        with Escape(session.stop, wake=session.input_changed):
             status = run_session(session, server)
     except Exception as error:
         # Connection errors may include details from local SSH configuration.
@@ -96,6 +96,11 @@ def run_session(session, server, standby=None):
         session.relay = relay
         if status and status.get("admission") == "request-fifo-v1":
             session.expected_admission = "request-fifo-v1"
+            # Only a local TLS worker can supply this signal. Remote JSON
+            # cannot carry a threading.Event or install a bridge callback.
+            from deploy.relay import DesktopStatus
+            if isinstance(status, DesktopStatus):
+                session.gateway_status = status
         prior = os.environ.get("LIVE_KEY")
         try:
             os.environ["LIVE_KEY"] = key

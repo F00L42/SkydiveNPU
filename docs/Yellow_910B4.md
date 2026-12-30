@@ -1,5 +1,7 @@
 # SkydiveNPU · 黄区 4 卡 910B4 部署与 Windows 分发
 
+> **收到含 `KIT-SHA256SUMS` 的离线目录时**，从[本版安装与回退手册](Offline_Upgrade.md)开始。下文保留已发布 v3 和固定团队版的物料路径及验收记录。
+
 ## 团队版，六人同包与四路按请求排队
 
 **新部署或从 v3 升级，从[四卡团队部署](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Deployment.md)开始，激活后继续[网关与同包分发](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Gateway.md)。** [固定源码 f3b7c91](https://github.com/F00L42/SkydiveNPU/tree/f3b7c9175f7d7ff1f89955fe4f586ba4c8fce1e5) · [Windows 实包验收](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Team_Verification.md) · [现场回传](https://github.com/F00L42/SkydiveNPU/discussions/1#discussioncomment-20868092)

@@ -1,0 +1,649 @@
+{
+  "schema": 1,
+  "side": "server",
+  "instance_filtered": true,
+  "trace_filtered": false,
+  "malformed_rows_in_file": 0,
+  "sessions": [
+    {
+      "trace": "ec12290000000008",
+      "closed": true,
+      "counts": {
+        "connect": 1,
+        "frame": 490,
+        "say": 6,
+        "model_enter": 24,
+        "model_acquire": 24,
+        "model_release": 24,
+        "did": 24,
+        "asr_chunk": 24,
+        "asr_final": 6,
+        "heard": 6,
+        "disconnect": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "asr_deliver_ms": {
+          "n": 24,
+          "p50": 0.217,
+          "p95": 0.59,
+          "maximum": 0.772
+        },
+        "asr_queue_ms": {
+          "n": 24,
+          "p50": 0.216,
+          "p95": 1.392,
+          "maximum": 4.434
+        },
+        "asr_run_ms": {
+          "n": 24,
+          "p50": 0.146,
+          "p95": 0.334,
+          "maximum": 0.462
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 6550.0,
+          "p95": 58803.0,
+          "maximum": 58803.0
+        },
+        "changed_rx_decode_ms": {
+          "n": 24,
+          "p50": 3.951,
+          "p95": 8.208,
+          "maximum": 8.754
+        },
+        "decode_work_ms": {
+          "n": 490,
+          "p50": 0.014,
+          "p95": 0.061,
+          "maximum": 7.603
+        },
+        "frame_bytes": {
+          "n": 490,
+          "p50": 0.0,
+          "p95": 0.0,
+          "maximum": 58803.0
+        },
+        "model_hold_ms": {
+          "n": 24,
+          "p50": 647.099,
+          "p95": 666.314,
+          "maximum": 669.192
+        },
+        "model_wait_ms": {
+          "n": 24,
+          "p50": 0.219,
+          "p95": 642.117,
+          "maximum": 644.354
+        },
+        "rx_decode_ms": {
+          "n": 490,
+          "p50": 0.398,
+          "p95": 4.557,
+          "maximum": 14.071
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000007",
+      "closed": true,
+      "counts": {
+        "connect": 1,
+        "frame": 475,
+        "say": 6,
+        "model_enter": 24,
+        "model_acquire": 24,
+        "model_release": 24,
+        "did": 24,
+        "asr_chunk": 24,
+        "asr_final": 6,
+        "heard": 6,
+        "disconnect": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "asr_deliver_ms": {
+          "n": 24,
+          "p50": 0.267,
+          "p95": 0.792,
+          "maximum": 0.838
+        },
+        "asr_queue_ms": {
+          "n": 24,
+          "p50": 0.152,
+          "p95": 1.085,
+          "maximum": 2.66
+        },
+        "asr_run_ms": {
+          "n": 24,
+          "p50": 0.166,
+          "p95": 0.628,
+          "maximum": 0.908
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 8991.0,
+          "p95": 58598.0,
+          "maximum": 58598.0
+        },
+        "changed_rx_decode_ms": {
+          "n": 24,
+          "p50": 3.79,
+          "p95": 6.613,
+          "maximum": 7.582
+        },
+        "decode_work_ms": {
+          "n": 475,
+          "p50": 0.015,
+          "p95": 1.188,
+          "maximum": 6.581
+        },
+        "frame_bytes": {
+          "n": 475,
+          "p50": 0.0,
+          "p95": 8240.0,
+          "maximum": 58598.0
+        },
+        "model_hold_ms": {
+          "n": 24,
+          "p50": 646.822,
+          "p95": 667.645,
+          "maximum": 668.115
+        },
+        "model_wait_ms": {
+          "n": 24,
+          "p50": 0.153,
+          "p95": 646.597,
+          "maximum": 647.991
+        },
+        "rx_decode_ms": {
+          "n": 475,
+          "p50": 0.414,
+          "p95": 5.788,
+          "maximum": 13.973
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000006",
+      "closed": true,
+      "counts": {
+        "connect": 1,
+        "frame": 485,
+        "say": 6,
+        "model_enter": 24,
+        "model_acquire": 24,
+        "model_release": 24,
+        "did": 24,
+        "asr_chunk": 18,
+        "asr_final": 6,
+        "heard": 6,
+        "disconnect": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "asr_deliver_ms": {
+          "n": 18,
+          "p50": 0.286,
+          "p95": 0.926,
+          "maximum": 0.926
+        },
+        "asr_queue_ms": {
+          "n": 18,
+          "p50": 0.163,
+          "p95": 2.169,
+          "maximum": 2.169
+        },
+        "asr_run_ms": {
+          "n": 18,
+          "p50": 0.138,
+          "p95": 0.823,
+          "maximum": 0.823
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 6946.0,
+          "p95": 58765.0,
+          "maximum": 58765.0
+        },
+        "changed_rx_decode_ms": {
+          "n": 24,
+          "p50": 3.845,
+          "p95": 8.407,
+          "maximum": 8.779
+        },
+        "decode_work_ms": {
+          "n": 485,
+          "p50": 0.014,
+          "p95": 0.154,
+          "maximum": 7.913
+        },
+        "frame_bytes": {
+          "n": 485,
+          "p50": 0.0,
+          "p95": 0.0,
+          "maximum": 58765.0
+        },
+        "model_hold_ms": {
+          "n": 24,
+          "p50": 647.278,
+          "p95": 663.987,
+          "maximum": 664.905
+        },
+        "model_wait_ms": {
+          "n": 24,
+          "p50": 0.146,
+          "p95": 646.52,
+          "maximum": 649.027
+        },
+        "rx_decode_ms": {
+          "n": 485,
+          "p50": 0.433,
+          "p95": 8.359,
+          "maximum": 14.172
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000005",
+      "closed": true,
+      "counts": {
+        "connect": 1,
+        "frame": 474,
+        "say": 6,
+        "model_enter": 24,
+        "model_acquire": 24,
+        "model_release": 24,
+        "did": 24,
+        "asr_chunk": 18,
+        "asr_final": 6,
+        "heard": 6,
+        "disconnect": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "asr_deliver_ms": {
+          "n": 18,
+          "p50": 0.155,
+          "p95": 0.725,
+          "maximum": 0.725
+        },
+        "asr_queue_ms": {
+          "n": 18,
+          "p50": 0.389,
+          "p95": 2.054,
+          "maximum": 2.054
+        },
+        "asr_run_ms": {
+          "n": 18,
+          "p50": 0.164,
+          "p95": 2.287,
+          "maximum": 2.287
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 8018.0,
+          "p95": 58675.0,
+          "maximum": 58675.0
+        },
+        "changed_rx_decode_ms": {
+          "n": 24,
+          "p50": 4.932,
+          "p95": 11.235,
+          "maximum": 19.401
+        },
+        "decode_work_ms": {
+          "n": 474,
+          "p50": 0.014,
+          "p95": 1.505,
+          "maximum": 13.367
+        },
+        "frame_bytes": {
+          "n": 474,
+          "p50": 0.0,
+          "p95": 7513.0,
+          "maximum": 58675.0
+        },
+        "model_hold_ms": {
+          "n": 24,
+          "p50": 645.332,
+          "p95": 663.937,
+          "maximum": 668.555
+        },
+        "model_wait_ms": {
+          "n": 24,
+          "p50": 0.251,
+          "p95": 642.226,
+          "maximum": 644.155
+        },
+        "rx_decode_ms": {
+          "n": 474,
+          "p50": 0.422,
+          "p95": 5.535,
+          "maximum": 19.401
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000004",
+      "closed": true,
+      "counts": {
+        "connect": 1,
+        "frame": 484,
+        "say": 6,
+        "model_enter": 24,
+        "model_acquire": 24,
+        "model_release": 24,
+        "did": 24,
+        "asr_chunk": 18,
+        "asr_final": 6,
+        "heard": 6,
+        "disconnect": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "asr_deliver_ms": {
+          "n": 18,
+          "p50": 0.176,
+          "p95": 0.956,
+          "maximum": 0.956
+        },
+        "asr_queue_ms": {
+          "n": 18,
+          "p50": 0.247,
+          "p95": 1.61,
+          "maximum": 1.61
+        },
+        "asr_run_ms": {
+          "n": 18,
+          "p50": 0.173,
+          "p95": 0.813,
+          "maximum": 0.813
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 7654.0,
+          "p95": 58573.0,
+          "maximum": 58580.0
+        },
+        "changed_rx_decode_ms": {
+          "n": 24,
+          "p50": 3.021,
+          "p95": 8.957,
+          "maximum": 18.995
+        },
+        "decode_work_ms": {
+          "n": 484,
+          "p50": 0.014,
+          "p95": 0.123,
+          "maximum": 7.932
+        },
+        "frame_bytes": {
+          "n": 484,
+          "p50": 0.0,
+          "p95": 0.0,
+          "maximum": 58580.0
+        },
+        "model_hold_ms": {
+          "n": 24,
+          "p50": 644.804,
+          "p95": 668.96,
+          "maximum": 669.884
+        },
+        "model_wait_ms": {
+          "n": 24,
+          "p50": 0.161,
+          "p95": 639.274,
+          "maximum": 644.401
+        },
+        "rx_decode_ms": {
+          "n": 484,
+          "p50": 0.4,
+          "p95": 4.124,
+          "maximum": 18.995
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000003",
+      "closed": true,
+      "counts": {
+        "connect": 1,
+        "frame": 475,
+        "say": 6,
+        "model_enter": 24,
+        "model_acquire": 24,
+        "model_release": 24,
+        "did": 24,
+        "asr_chunk": 24,
+        "asr_final": 6,
+        "heard": 6,
+        "disconnect": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "asr_deliver_ms": {
+          "n": 24,
+          "p50": 0.205,
+          "p95": 0.629,
+          "maximum": 0.745
+        },
+        "asr_queue_ms": {
+          "n": 24,
+          "p50": 0.182,
+          "p95": 1.288,
+          "maximum": 2.222
+        },
+        "asr_run_ms": {
+          "n": 24,
+          "p50": 0.141,
+          "p95": 0.457,
+          "maximum": 0.72
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 8473.0,
+          "p95": 58724.0,
+          "maximum": 58729.0
+        },
+        "changed_rx_decode_ms": {
+          "n": 24,
+          "p50": 3.778,
+          "p95": 9.354,
+          "maximum": 18.082
+        },
+        "decode_work_ms": {
+          "n": 475,
+          "p50": 0.014,
+          "p95": 1.244,
+          "maximum": 17.13
+        },
+        "frame_bytes": {
+          "n": 475,
+          "p50": 0.0,
+          "p95": 7887.0,
+          "maximum": 58729.0
+        },
+        "model_hold_ms": {
+          "n": 24,
+          "p50": 644.656,
+          "p95": 668.016,
+          "maximum": 670.431
+        },
+        "model_wait_ms": {
+          "n": 24,
+          "p50": 0.258,
+          "p95": 644.766,
+          "maximum": 647.054
+        },
+        "rx_decode_ms": {
+          "n": 475,
+          "p50": 0.446,
+          "p95": 6.82,
+          "maximum": 18.082
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000002",
+      "closed": true,
+      "counts": {
+        "connect": 1,
+        "frame": 490,
+        "say": 6,
+        "model_enter": 24,
+        "model_acquire": 24,
+        "model_release": 24,
+        "did": 24,
+        "asr_chunk": 24,
+        "asr_final": 6,
+        "heard": 6,
+        "disconnect": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "asr_deliver_ms": {
+          "n": 24,
+          "p50": 0.35,
+          "p95": 0.698,
+          "maximum": 1.015
+        },
+        "asr_queue_ms": {
+          "n": 24,
+          "p50": 0.254,
+          "p95": 1.203,
+          "maximum": 2.545
+        },
+        "asr_run_ms": {
+          "n": 24,
+          "p50": 0.165,
+          "p95": 0.393,
+          "maximum": 0.772
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 8487.0,
+          "p95": 58651.0,
+          "maximum": 58657.0
+        },
+        "changed_rx_decode_ms": {
+          "n": 24,
+          "p50": 3.793,
+          "p95": 7.48,
+          "maximum": 7.932
+        },
+        "decode_work_ms": {
+          "n": 490,
+          "p50": 0.014,
+          "p95": 0.068,
+          "maximum": 7.708
+        },
+        "frame_bytes": {
+          "n": 490,
+          "p50": 0.0,
+          "p95": 0.0,
+          "maximum": 58657.0
+        },
+        "model_hold_ms": {
+          "n": 24,
+          "p50": 645.148,
+          "p95": 666.981,
+          "maximum": 668.622
+        },
+        "model_wait_ms": {
+          "n": 24,
+          "p50": 0.293,
+          "p95": 646.881,
+          "maximum": 650.18
+        },
+        "rx_decode_ms": {
+          "n": 490,
+          "p50": 0.434,
+          "p95": 6.555,
+          "maximum": 13.679
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000001",
+      "closed": true,
+      "counts": {
+        "connect": 1,
+        "frame": 474,
+        "say": 6,
+        "model_enter": 24,
+        "model_acquire": 24,
+        "model_release": 24,
+        "did": 24,
+        "asr_chunk": 24,
+        "asr_final": 6,
+        "heard": 6,
+        "disconnect": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "asr_deliver_ms": {
+          "n": 24,
+          "p50": 0.123,
+          "p95": 1.096,
+          "maximum": 1.124
+        },
+        "asr_queue_ms": {
+          "n": 24,
+          "p50": 0.272,
+          "p95": 0.817,
+          "maximum": 1.171
+        },
+        "asr_run_ms": {
+          "n": 24,
+          "p50": 0.154,
+          "p95": 0.656,
+          "maximum": 0.769
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 6997.0,
+          "p95": 58506.0,
+          "maximum": 58517.0
+        },
+        "changed_rx_decode_ms": {
+          "n": 24,
+          "p50": 4.117,
+          "p95": 8.208,
+          "maximum": 8.901
+        },
+        "decode_work_ms": {
+          "n": 474,
+          "p50": 0.014,
+          "p95": 1.35,
+          "maximum": 7.945
+        },
+        "frame_bytes": {
+          "n": 474,
+          "p50": 0.0,
+          "p95": 6359.0,
+          "maximum": 58517.0
+        },
+        "model_hold_ms": {
+          "n": 24,
+          "p50": 646.5,
+          "p95": 668.385,
+          "maximum": 669.141
+        },
+        "model_wait_ms": {
+          "n": 24,
+          "p50": 0.351,
+          "p95": 641.356,
+          "maximum": 641.985
+        },
+        "rx_decode_ms": {
+          "n": 474,
+          "p50": 0.397,
+          "p95": 4.623,
+          "maximum": 13.651
+        }
+      }
+    }
+  ]
+}

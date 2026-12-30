@@ -1,5 +1,7 @@
 # 团队版 Windows 实包验收
 
+> 以下数字属于 `f3b7c91` 历史版本。新版见[Windows 离线验证](Offline_Results.md)，包含同一份传输库、五档并发和每台 540 轮的测试。下方复跑步骤使用当前工具。
+
 2026-12-29，代码 [f3b7c91](https://github.com/F00L42/SkydiveNPU/tree/f3b7c9175f7d7ff1f89955fe4f586ba4c8fce1e5)。在一台 Windows x64 主机上，把同一个已配置的团队 ZIP 解压到独立目录，启动独立的 `Skydive.exe` 进程。六路同步发令时，观察到 **4 路运行、2 路排队**。合计 **80/80 个应完成的操作命中，43/43 条应识别的音频匹配**。两次单独中断均无点击。未观察到跨桌面误操作、串音、重复点击或排队超时。[逐场景 JSON、包哈希和时延](evidence/team-windows.json)
 
 | 场景 | 结果 | 观察 |
@@ -25,15 +27,10 @@
 
 ## 如何复测
 
-先按[部署指南](Team_Deployment.md)构建无凭据基础包。需要本机安装慧慧、康康、瑶瑶等中文 SAPI 语音和源码开发环境的 livenet.dll。在仓库根目录执行以下命令，输出路径使用新目录。若构建时用了 `-NoInstall` 且源码目录没有 DLL，先将本次编译的 DLL 安装到指定位置。
+先按[部署指南](Team_Deployment.md)构建无凭据基础包。本机需安装慧慧、康康、瑶瑶等中文 SAPI 语音。新版工具让本地回放服务从受信任的基础包中临时读取同一份 `livenet.dll`，并将摘要记入 `evidence.json`，无需更改源码目录的 DLL。在仓库根目录执行以下命令，输出路径使用新目录。
 
 ~~~powershell
 if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }
-$dest = '.\upstream\FlashCUA\live\net\target\release'
-if (!(Test-Path "$dest\livenet.dll")) {
-    New-Item -ItemType Directory -Force -Path $dest | Out-Null
-    Copy-Item -LiteralPath .\upstream\rust-tools\win-target\release\livenet.dll -Destination $dest
-}
 powershell.exe -NoProfile -File .\bench\parallel_voice.ps1 -OutDir runs\team-audio
 if ($LASTEXITCODE) { throw 'Audio generation failed' }
 .\.venv\Scripts\python.exe -m bench.team_smoke --client runs\team\Skydive-Windows-x64-team.zip --audio runs\team-audio --out runs\team-check
@@ -41,4 +38,4 @@ if ($LASTEXITCODE) { throw 'Team smoke failed' }
 Get-Content -Raw -Encoding UTF8 .\runs\team-check\evidence.json
 ~~~
 
-测试会在输出目录创建一次性模拟证书、授权库、邀请和测试 ZIP。不要对外分发该目录。脚本结束后关闭自己启动的服务，不触碰现有桌面和麦克风。需要在实机对比时，按[网关指南](Team_Gateway.md)使用现场包，分别记录在线、在途、排队、首击、完成、取消和超时。重复测试至少覆盖语音、文字、同时说话、排队中 Esc、开麦静默与切站。
+临时目录中会创建模拟证书、授权库、邀请和测试 ZIP。正常退出或测试抛出异常时会关闭测试服务并清理临时目录。不要对外分发原始运行目录。实机对比时，按[网关指南](Team_Gateway.md)使用现场包，分别记录在线、在途、排队、首击、完成、取消和超时。重复测试至少覆盖语音、文字、同时说话、排队中 Esc、开麦静默与切站。

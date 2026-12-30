@@ -592,3 +592,92 @@ def test_scoring_denominator_and_evidence():
     assert summary["old_actions_after_stop"] == 2 and summary["verified_old_action_counts"] == 1
     with pytest.raises(ValueError):
         score([inputs[0], inputs[0]])
+
+
+def test_replay_waits_for_a_delayed_final_and_handles_empty_intermediate_chunks():
+    import time
+    from server.asr.probe import replay_connected
+
+    class Slow(WorkerEngine):
+        def generate(self, pcm, cache, final):
+            time.sleep(.035)
+            label = super().generate(pcm, cache, final)
+            return label if final else ""
+
+    model = Slow()
+    with closing(RecognizerWorker(lambda: model)) as worker, audio_clients(worker, [None]) as connect:
+        client, _ = connect()
+        info = replay_connected(client, np.full(8000, 4096, "<i2").tobytes(), asynchronous=True)
+        assert info["segments"] == [dict(sentence="1", last=500, end=700)]
+        assert info["word_updates"] == 1
+    assert [final for _, _, final in model.calls] == [False, True]
+
+
+def test_fast_replay_with_multiple_sentences_stays_within_the_live_queue_budget():
+    from server.asr.probe import replay_connected
+
+    model = WorkerEngine()
+    data = b"".join(np.full(32000, i * 4096, "<i2").tobytes() + bytes(16000) for i in range(1, 5))
+    # Later utterances also carry preroll from the preceding gap.
+    reference = []
+    stream = Stream(WorkerEngine(), lambda **event: reference.append(event))
+    stream.feed(len(data) / 32, data)
+    with closing(RecognizerWorker(lambda: model)) as worker, audio_clients(worker, [None]) as connect:
+        client, _ = connect()
+        info = replay_connected(client, data, asynchronous=True)
+        assert [s["sentence"] for s in info["segments"]] == [r["sentence"] for r in reference if "sentence" in r]
+        assert [s["last"] for s in info["segments"]] == [2000, 4500, 7000, 9500]
+        assert info["word_updates"] == sum("words" in r for r in reference)
+
+
+def test_replay_drain_does_not_block_a_second_client_and_disconnect_still_cancels():
+    from server.asr import PROBE_DRAIN
+    from server.asr.probe import replay_connected
+
+    waiting, resume = threading.Event(), threading.Event()
+
+    class Delayed(WorkerEngine):
+        def generate(self, pcm, cache, final):
+            waiting.set()
+            assert resume.wait(2)
+            return super().generate(pcm, cache, final)
+
+    model = Delayed()
+    with closing(RecognizerWorker(lambda: model)) as worker, audio_clients(worker, [None]*2) as connect:
+        a, _ = connect()
+        b, read_b = connect()
+        marker = struct.pack("<I", PROBE_DRAIN)
+        try:
+            a.sendall(bytes(4) + audio(480, 480, 4096) + marker)
+            assert waiting.wait(1)
+            b.sendall(bytes(4) + marker)
+            assert read_b() == {"drained": True}
+            # A live close is a cancellation, even mid-compute.
+            a.shutdown(socket.SHUT_WR)
+            assert not a.recv(100)
+        finally:
+            resume.set()
+        assert not worker.results
+        c, _ = connect()
+        result = replay_connected(c, np.full(8000, 8192, "<i2").tobytes(), asynchronous=True)
+        assert result["segments"] == [dict(sentence="22", last=500, end=700)]
+
+
+def test_drain_busy_counts_as_failure_instead_of_silence():
+    from server.asr.probe import ReplayBusy, replay_connected
+
+    class Broken(WorkerEngine):
+        def generate(self, pcm, cache, final):
+            raise RuntimeError("fail")
+
+    with closing(RecognizerWorker(Broken)) as worker, audio_clients(worker, [None]) as connect:
+        client, _ = connect()
+        with pytest.raises(ReplayBusy):
+            replay_connected(client, np.full(8000, 4096, "<i2").tobytes(), asynchronous=True)
+
+
+def test_old_async_runtime_cannot_silently_lose_endpoints(tmp_path):
+    from server.asr.probe import replay
+    (tmp_path / "ears.ready").write_text(json.dumps(dict(admission="request-fifo-v1")))
+    with pytest.raises(RuntimeError, match="matching"):
+        replay(tmp_path / "ears.sock", bytes(32000))

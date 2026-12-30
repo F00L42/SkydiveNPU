@@ -147,7 +147,8 @@ def test_status_rejects_untrusted_output(team, monkeypatch):
     site, access, _ = team
     token = relay.enroll(site)
     info = access.info
-    for invalid in (dict(online=token), dict(model_active=True),
+    for invalid in (dict(online=token), dict(model_active=True), dict(load_known=token),
+                    dict(online=9), dict(model_seqs=9), dict(model_waiters=1),
                     dict(model_waiters=10**6), dict(device_id=token)):
         def reflected(device=None):
             return dict(info(device), **invalid) if device else info()
@@ -303,3 +304,267 @@ def test_quic_against_v3_without_giving_the_dll_the_server_secret(team, tmp_path
     finally:
         proc.terminate()
         proc.wait(5)
+
+
+
+
+def wait_empty(access):
+    limit = time.monotonic() + 3
+    while time.monotonic() < limit:
+        with access.lock:
+            if not access.tickets and not access.active:
+                return
+        time.sleep(.01)
+    pytest.fail("desktop claim or ticket not released")
+
+
+@pytest.mark.parametrize("continue_here", [True, False], ids=["current", "old-gateway"])
+def test_checked_socket_reuse_and_no_second_reservation(team, continue_here, monkeypatch):
+    site, access, backend = team
+    token = relay.enroll(site)
+    original = gateway.Handler._handle
+    calls = []
+
+    def handle(self):
+        calls.append((self.path, self.connection))
+        if not continue_here:
+            del self.headers["X-Skydive-Continue"]  # ignore unknown headers like the old server
+        return original(self)
+
+    monkeypatch.setattr(gateway.Handler, "_handle", handle)
+    with relay._desktop(site, token) as connection:
+        peer, _ = backend.accept()
+        with peer:
+            peer.settimeout(2)
+            assert peer.recv(256).startswith(b"session:")
+            assert connection and len(access.active) == 1 and not access.tickets
+    wait_empty(access)
+    assert [path for path, _ in calls] == (
+        ["/v1/info", "/v1/sessions"] + ([] if continue_here else ["/v1/info"]) + ["/v1/desktop"])
+    assert (calls[0][1] is calls[-1][1]) is continue_here
+
+
+@contextlib.contextmanager
+def reserved(site, token):
+    with relay._connection(site) as (conn, _):
+        headers = relay._headers(site, token, "invalid_device")
+        headers["X-Skydive-Continue"] = "desktop"
+        conn.request("POST", "/v1/sessions", headers=headers)
+        with conn.getresponse() as reply:
+            lease = relay._json(reply)
+        assert lease["continue_here"] is True
+        yield conn, lease
+
+
+def test_incomplete_upgrade_never_occupies_the_next_attempt(team):
+    site, access, backend = team
+    token = relay.enroll(site)
+    for _ in range(3):
+        with reserved(site, token):
+            assert len(access.tickets) == 1 and not access.active
+        wait_empty(access)
+    backend.settimeout(.05)
+    with pytest.raises(socket.timeout):
+        backend.accept()
+
+
+def test_same_socket_upgrade_rechecks_revocation(team):
+    site, access, backend = team
+    token = relay.enroll(site)
+    device = access.registry.device(token)
+    with reserved(site, token) as (conn, lease):
+        access.registry.withdraw(device=device)
+        with pytest.raises(relay.AccessError) as exc:
+            relay._upgrade(conn, site, lease)
+        assert exc.value.code in ("invalid_device", "invalid_ticket")
+    wait_empty(access)
+    backend.settimeout(.05)
+    with pytest.raises(socket.timeout):
+        backend.accept()
+
+
+def test_only_the_reserved_desktop_can_follow_a_session_response(team):
+    site, access, _ = team
+    token = relay.enroll(site)
+    with reserved(site, token) as (conn, _):
+        with failure("network"):
+            conn.request("GET", "/v1/info")
+            with conn.getresponse() as reply:
+                relay._json(reply)
+    wait_empty(access)
+
+
+
+
+def heartbeat(access, instance="a"*32, **extra):
+    ready = json.loads(access.ready.read_bytes())
+    access.ready.write_text(json.dumps(dict(ready, instance_id=instance)), encoding="ascii")
+    state = access.ready.with_name("state.json")
+    usage = dict(instance_id=instance, online=4, model_active=2, model_waiters=1)
+    state.write_text(json.dumps(dict(usage, **extra)), encoding="ascii")
+    return state
+
+
+@pytest.mark.parametrize("fault", ["stale", "missing", "mismatch", "nonsense", "truncated"])
+def test_current_instance_is_required_for_admission_but_does_not_drop_users(team, fault):
+    import os
+
+    site, access, _ = team
+    token = relay.enroll(site)
+    state = heartbeat(access)
+    info = relay.info(site, token)
+    assert info["load_known"] is True and info["online"] == 4 and info["model_waiters"] == 1
+    assert "instance_id" not in info and "instance_id" not in relay.info(site)
+    ticket = relay._request(site, "sessions", token)["ticket"]
+    with access.claim(ticket) as (_, _, stop):
+        if fault == "stale":
+            os.utime(state, (time.time()-10, time.time()-10))
+        elif fault == "missing":
+            state.unlink()
+        elif fault == "mismatch":
+            heartbeat(access, instance_id="b"*32)
+        elif fault == "truncated":
+            state.write_bytes(b"{")
+        else:
+            heartbeat(access, model_active=4, model_waiters=1)
+        with failure("not_ready"):
+            relay.info(site)
+        assert not stop.is_set()
+        heartbeat(access)
+        assert relay.info(site, token)["load_known"]
+    assert not access.active
+
+
+def test_restart_invalidates_previously_reserved_ticket(team):
+    site, access, _ = team
+    token = relay.enroll(site)
+    heartbeat(access)
+    with reserved(site, token) as (conn, lease):
+        heartbeat(access, "b"*32)
+        with failure("invalid_ticket"):
+            relay._upgrade(conn, site, lease)
+    wait_empty(access)
+
+
+def test_legacy_team_without_a_heartbeat_promise_does_not_report_fake_load(team):
+    site, access, _ = team
+    token = relay.enroll(site)
+    path = access.ready.with_name("state.json")
+    path.write_text(json.dumps(dict(online=2, model_active=4, model_waiters=False)))
+    result = relay.info(site, token)
+    assert result["load_known"] is False and result["available"] and result["online"] == 0
+
+
+@pytest.mark.parametrize("announced,requested", [(True, True), (False, True), (True, False)])
+def test_optional_close_notice_requires_both_sides_and_never_leaves_on_http(team, announced, requested):
+    import hashlib
+
+    site, access, backend = team
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.bind(("127.0.0.1", 0))
+        udp.settimeout(.12)
+        if announced:
+            r = json.loads(access.ready.read_bytes())
+            r.update(instance_id="a"*32, gateway_close_port=udp.getsockname()[1])
+            access.ready.write_text(json.dumps(r))
+            access.ready.with_name("state.json").write_text(json.dumps(dict(
+                instance_id=r["instance_id"], online=0, model_active=0, model_waiters=0)))
+        token = relay.enroll(site)
+        info = relay.info(site, token)
+        assert "gateway_close_port" not in info
+        status = relay.DesktopStatus(info, threading.Event())
+        with relay._desktop(site, token, status if requested else None):
+            peer, _ = backend.accept()
+            with peer:
+                peer.settimeout(2)
+                assert peer.recv(256).startswith(b"session:")
+                assert bool(status.bridge_id) == (announced and requested)
+                assert json.loads(json.dumps(status)) == info
+                with pytest.raises(socket.timeout):
+                    udp.recv(128)
+                # The notification is sent at revocation, not after the
+                # connection's TCP/UDP forwarding worker wakes up.
+                access.registry.withdraw(device=access.registry.device(token))
+                access.refresh()
+                if announced and requested:
+                    data = udp.recv(128)
+                    assert len(data) == 32
+                    assert hashlib.sha256(data).hexdigest() == status.bridge_id
+                    assert token.encode() not in data
+        wait_empty(access)
+        with pytest.raises(socket.timeout):
+            udp.recv(128)
+
+
+def test_unavailable_notice_channel_preserves_shutdown(monkeypatch):
+    calls = []
+
+    def fail(*args):
+        calls.append(1)
+        raise OSError("unavailable")
+
+    stop = gateway.StreamStop(9876)
+    monkeypatch.setattr(gateway.socket, "socket", fail)
+    stop.set()
+    stop.set()
+    assert calls == [1] and stop.is_set()
+
+
+def test_atomic_heartbeat_overlapping_windows_replace(tmp_path, monkeypatch):
+    import os
+
+    p = tmp_path/"state.json"
+    a = gateway.Access(None, tmp_path/"ready", tmp_path/"key")
+    boot = {"instance_id": "d"*32}
+    valid = dict(online=8, model_active=2, model_waiters=1)
+    p.write_text(json.dumps(dict(**boot, **valid)))
+    monkeypatch.setattr(gateway, "_HEARTBEAT_READS", 5)
+    original = Path.open
+    attempts = []
+
+    def locked(path, *args, **kwargs):
+        assert path == p
+        attempts.append(True)
+        if len(attempts) < 5:
+            raise PermissionError("overlapping rename")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", locked)
+    assert a.usage(boot, 8, 4) == valid
+    assert len(attempts) == 5
+    os.utime(p, (time.time()-10,)*2)
+    with pytest.raises(gateway.Denied, match="not_ready"):
+        a.usage(boot, 8, 4)
+    assert len(attempts) == 6  # no retry of a stale heartbeat
+    attempts.clear()
+    monkeypatch.setattr(gateway, "_HEARTBEAT_READS", 3)
+    with pytest.raises(gateway.Denied, match="not_ready"):
+        a.usage(boot, 8, 4)
+    assert len(attempts) == 3
+
+
+@pytest.mark.parametrize("invalid", ["[]", "{", "{}"+" "*8191])
+def test_heartbeat_rejects_nonobjects_truncation_and_oversize(tmp_path, invalid):
+    path = tmp_path / "state.json"
+    path.write_text(invalid)
+    with pytest.raises(ValueError):
+        gateway._heartbeat(path)
+
+
+def test_desktop_passes_only_the_safe_denial_code_to_the_session(team, monkeypatch):
+    site, _, _ = team
+    token = relay.enroll(site)
+
+    @contextlib.contextmanager
+    def busy(*args, **kwargs):
+        raise relay.AccessError("busy")
+        yield
+
+    monkeypatch.setattr(relay, "_desktop", busy)
+    with relay.gateway(site, token) as (address, key, status):
+        host, port = address.split(":")
+        with socket.create_connection((host, int(port)), timeout=2) as tcp:
+            tcp.sendall(f"session:{key} near\n".encode())
+            assert status.closed.wait(timeout=2)
+        assert status.denial == "busy" and "denial" not in status
+        assert token not in json.dumps(status)

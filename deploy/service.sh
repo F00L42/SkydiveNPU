@@ -173,7 +173,7 @@ for name, mode in (("ready", "model"), ("ears.ready", "asr")):
         raise SystemExit("Model profile or FIFO protocol mismatch.")
 PY
     for mode in model asr; do
-      docker exec "$container" grep -Fqxz "$run" "/proc/$(cat "$dir/$mode.pid")/cmdline"
+      docker exec "$container" python -I -S /app/deploy/worker_identity.py check "$mode" "$profile"
     done
     printf '%s\n' "$profile" > active-profile.new
     mv -f active-profile.new active-profile
@@ -193,16 +193,7 @@ PY
     ;;
   stop)
     case "$2" in model|asr|targets) ;; *) exit 2 ;; esac
-    docker exec "$container" bash -ec '
-      pid=$(cat "$2/$1.pid")
-      case "$1" in
-        asr) expect=server.asr ;;
-        targets) expect=runs/targets ;;
-        model) expect="$3" ;;
-      esac
-      grep -Fqz -x "$expect" /proc/$pid/cmdline
-      kill -TERM "$pid"
-    ' -- "$2" "$dir" "$run"
+    docker exec "$container" python -I -S /app/deploy/worker_identity.py stop "$2" "$profile"
     ;;
   *) echo "usage: bash deploy/service.sh {model|asr|targets|status|activate|stop <component>}"; exit 2 ;;
 esac

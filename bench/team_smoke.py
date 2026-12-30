@@ -10,7 +10,9 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+from unittest.mock import patch
 import wave
 import zipfile
 
@@ -20,7 +22,21 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from bench.concurrent import distribution, run
-from deploy import gateway, sites
+from deploy import gateway, release, sites
+
+
+def replay_transport(client, local):
+    """Run both ends on the trusted package's transport, without installing it."""
+    with zipfile.ZipFile(client) as z:
+        members = [m for m in z.infolist() if m.filename == release.TRANSPORT]
+        if len(members) != 1 or not 0 < members[0].file_size <= 64*1024**2:
+            raise ValueError("Expected one Windows transport DLL in the base ZIP")
+        data = z.read(members[0])
+    release.check_pe(data)
+    path = local/"livenet.dll"
+    with path.open("xb") as f:
+        f.write(data)
+    return path
 
 
 def certificate(folder):
@@ -38,7 +54,7 @@ def certificate(folder):
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
 
 
-def start(stack, folder, audio):
+def start(stack, folder, audio, *, transport, processes=None):
     folder.mkdir()
     certificate(folder)
     registry = gateway.Registry(folder / "state", create=True)
@@ -57,13 +73,20 @@ def start(stack, folder, audio):
         end = time.monotonic() + 20
         while time.monotonic() < end and proc.poll() is None:
             if module == "bench.team_replay" and (backend / "ready").is_file():
-                return
-            if module == "deploy.gateway" and log.read_bytes().startswith(b'{"port":'):
-                return json.loads(log.read_text("utf8").splitlines()[0])
-            time.sleep(.08)
-        raise RuntimeError(f"Cannot start {module}, check {log}")
+                status = json.loads((backend / "ready").read_text("utf8"))
+            elif module == "deploy.gateway" and log.read_bytes().startswith(b'{"port":'):
+                status = json.loads(log.read_text("utf8").splitlines()[0])
+            else:
+                time.sleep(.08)
+                continue
+            if processes is not None:
+                # A Windows venv may insert a small redirector process.
+                processes[module] = status["pid"]
+            return status
+        raise RuntimeError(f"Local {module} did not become ready (process exit code {proc.poll()})")
 
-    spawn("bench.team_replay", "--run", backend, "--port", str(port), "--audio", audio)
+    spawn("bench.team_replay", "--run", backend, "--port", str(port), "--audio", audio,
+          "--transport", transport)
     status = spawn("deploy.gateway", "serve", "--state", folder / "state", "--ready", backend / "ready",
                    "--key-file", backend / "live.key", "--cert", folder / "cert.pem",
                    "--tls-key", folder / "tls.key", "--port", "0")
@@ -139,12 +162,16 @@ def main():
     args = parser.parse_args()
     root = args.out.resolve()
     root.mkdir(parents=True, exist_ok=False)
-    os.environ["LOCALAPPDATA"] = str(root / "profiles")
-    a, b = root / "A", root / "B"
-    package = root / "private.zip"
-    installs = root / "copies"
     with ExitStack() as stack:
-        reg, url = start(stack, a, args.audio.resolve())
+        # Do not retain test TLS keys, invitations, credentials or provisioned
+        # client copies, including after a failed assertion.
+        local = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=root, prefix="local-")))
+        stack.enter_context(patch.dict(os.environ, LOCALAPPDATA=str(local / "profiles")))
+        a, b = local / "A", local / "B"
+        package = local / "private.zip"
+        installs = local / "copies"
+        transport = replay_transport(args.client, local)
+        reg, url = start(stack, a, args.audio.resolve(), transport=transport)
         gateway.package(reg, args.client, url, a / "invite", a / "cert.pem", package)
         with zipfile.ZipFile(package) as z:
             if [i for i in z.namelist() if "/.local/" in i and "example" not in i] != ["Skydive/.local/sites.json"]:
@@ -154,6 +181,7 @@ def main():
         results = dict(platform="Windows x64, independent installations on one host",
                        clients="packaged EXE, synthetic screens, SAPI prerecorded PCM",
                        models="simulated board/PCM recognition, 650 ms per turn, no NPU",
+                       transport_sha256=release.digest(transport),
                        base_sha256=hashlib.sha256(args.client.read_bytes()).hexdigest(),
                        team_sha256=hashlib.sha256(package.read_bytes()).hexdigest(), scenarios={})
 
@@ -174,8 +202,9 @@ def main():
                 raise RuntimeError("Incorrect service routing")
             if not report["ok"] or any(not r["fifo"] or r["max_active"] > 4 or r["timeouts"] for r in after):
                 raise RuntimeError(f"{name} failed")
-            keys = ("clients", "rounds", "correct", "wrong", "duplicate", "transcripts", "matched",
-                    "stopped", "max_start_skew_ms", "timing")
+            keys = ("clients", "rounds", "expected", "complete", "correct", "missing", "failed",
+                    "wrong", "duplicate", "transcripts", "matched", "stopped", "stop_ack_ms",
+                    "steps_after_stop", "max_start_skew_ms", "timing", "by_mode")
             summary = {k: report[k] for k in keys if k in report}
             summary.update(A=after[0], B=after[1] if split else None)
             results["scenarios"][name] = summary
@@ -190,7 +219,7 @@ def main():
         trial("mixed", rounds=2, wav=True, mixed=True)
         trial("stop_text", stop=250)
         trial("stop_voice", wav=True, stop=850)
-        reg_b, url_b = start(stack, b, args.audio.resolve())
+        reg_b, url_b = start(stack, b, args.audio.resolve(), transport=transport)
         home = installs / "5/Skydive"
         book = sites.Book(home / ".local/sites.json")
         old = book.selected().site

@@ -45,6 +45,22 @@ def test_no_legacy_fallback(package):
     windows.connect.assert_not_called()
 
 
+def test_offline_demo_cannot_fall_through_to_live_startup(package, monkeypatch):
+    entry = SimpleNamespace(show=Mock(return_value=0))
+    monkeypatch.setitem(sys.modules, "client.demo", entry)
+    monkeypatch.setattr(windows.sites, "Book", Mock(side_effect=AssertionError("profile lookup")))
+    for run in (portable_entry.main, windows.main):
+        monkeypatch.setattr(sys, "argv", ["Skydive.exe", "--offline-demo"])
+        assert run() == 0
+    assert entry.show.call_count == 2
+    monkeypatch.setattr(sys, "argv", ["Skydive.exe", "--offline-demo", "--mic"])
+    assert portable_entry.main() == 1
+    with pytest.raises(SystemExit):
+        windows.main()
+    windows.connect.assert_not_called()
+    assert not (package / "runs").exists()
+
+
 @pytest.mark.parametrize("malformed", ["bad json", "{}", '{"default_server":"invalid"}'])
 def test_invalid_profile_never_connects(package, malformed):
     (package / ".local/ssh.json").write_text(malformed)
@@ -104,3 +120,36 @@ def test_public_release_refuses_accidental_private_data(filename, content):
         archive.writestr("Skydive/" + filename, content)
         with pytest.raises(ValueError):
             portable.verify_contents(archive)
+
+
+
+
+def test_diagnostic_launcher_cannot_start_a_session(package, monkeypatch):
+    start = Mock(side_effect=AssertionError("Unexpected startup"))
+    monkeypatch.setattr(portable_entry, "start", start)
+    name = "20261229-233108-012345abcdef"
+    bad = [["--diagnose"], ["--diagnose", "--check"], ["--check", "--diagnose", name],
+           ["--diagnose", name, "--mic"], ["--diagnose", ".."], ["--offline-demo", "--diagnose"]]
+    for args in bad:
+        monkeypatch.setattr(sys, "argv", ["Skydive.exe", *args])
+        assert portable_entry.main() == 1
+    folder = package / "runs" / name
+    folder.mkdir(parents=True)
+    (folder / "events.jsonl").write_text('{"session":"012345abcdef","kind":"open","secret":"never"}\n')
+    monkeypatch.setattr(sys, "argv", ["Skydive.exe", "--diagnose", name])
+    assert portable_entry.main() == 0
+    assert "never" not in (folder / "diagnosis.json").read_text()
+    start.assert_not_called()
+
+
+@pytest.mark.parametrize("error,code", [("not_ready", "not_ready"), ("invalid_device", "invalid_device"),
+                                        ("sensitive URL", "network")])
+def test_check_keeps_only_known_access_denials(package, monkeypatch, error, code):
+    from deploy import relay, sites
+
+    (package / ".local/ssh.json").write_text(json.dumps(portable.EXAMPLE))
+    book = Mock()
+    book.selected.return_value.check.side_effect = relay.AccessError(error)
+    monkeypatch.setattr(sites, "Book", Mock(return_value=book))
+    assert portable_entry.main() == 1
+    assert check(package) == dict(ok=False, status="error", error="AccessError", access=code)

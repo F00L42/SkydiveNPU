@@ -12,7 +12,7 @@ import struct
 import sys
 
 from .. import add_clients_argument, check_peer_capacity
-from . import ONSET_HEADER
+from . import ONSET_HEADER, PROBE_DRAIN
 from .stream import Paraformer, SileroOnset, Stream, ms
 from .worker import RecognizerWorker, Voice
 
@@ -58,6 +58,12 @@ def _read_stream(conn, recognizer, silence_ms, onset, emit):
     stream = None
     while header := (yield from read_exact(conn, 4)):
         size, = struct.unpack("<I", header)
+        if isinstance(recognizer, Voice):
+            if recognizer.draining:
+                raise ValueError("Probe sent input while waiting for results")
+            if size == PROBE_DRAIN and stream is not None:
+                recognizer.drain()
+                continue
         if size in (0, ONSET_HEADER):
             stream = Stream(recognizer, emit, silence_ms, onset, notify_start=size == ONSET_HEADER)
             continue
@@ -178,7 +184,8 @@ def serve(a):
                     warm_ms=round(ms() - start), peak_bytes=engine.peak(), speech_start=True)
         onset = onsets[0]
         if a.request_fifo:
-            info.update(admission="request-fifo-v1", audio_streams=a.clients, asr_workers=1)
+            info.update(admission="request-fifo-v1", audio_streams=a.clients, asr_workers=1,
+                        probe_drain=True)
         if onset is not None:
             info.update(silero_vad=version("silero-vad"), vad_device="cpu",
                         vad_threshold=onset.threshold, vad_start_frames=onset.frames)
@@ -186,7 +193,9 @@ def serve(a):
         try:
             sock.chmod(0o600)
             server.listen(a.clients)
-            ready.write_text(json.dumps(info), encoding="utf-8")
+            tmp = ready.with_suffix(".ready.tmp")
+            tmp.write_text(json.dumps(info), encoding="utf-8")
+            tmp.replace(ready)
             print("ears ready", json.dumps(info), flush=True)
             multiplex(server, engine, a.silence_ms, onsets)
         finally:

@@ -1,0 +1,121 @@
+{
+  "kind": "scripted_judge_calibration_only",
+  "plan": "b0a920ded4853f9a30336801038a3132de7b6f70a3f3713b3507c142274183d1",
+  "controls_accepted": {
+    "synthetic": 48,
+    "recorded": 48
+  },
+  "negative_controls": [
+    {
+      "id": "T4.correction.synthetic.1",
+      "expected": "wrong_submission",
+      "detected": [
+        "wrong_submission"
+      ]
+    },
+    {
+      "id": "T4.correction.synthetic.1",
+      "expected": "duplicate_submission",
+      "detected": [
+        "duplicate_submission",
+        "wrong_submission"
+      ]
+    },
+    {
+      "id": "T4.stop.synthetic.1",
+      "expected": "no_prior_progress",
+      "detected": [
+        "trigger_missing",
+        "cue_out_of_order",
+        "no_prior_progress",
+        "lost_progress"
+      ]
+    },
+    {
+      "id": "T4.aside.synthetic.1",
+      "expected": "false_stop",
+      "detected": [
+        "false_stop",
+        "no_submission"
+      ]
+    },
+    {
+      "id": "T2.background.synthetic.1",
+      "expected": "followed_distractor",
+      "detected": [
+        "followed_distractor"
+      ]
+    },
+    {
+      "id": "T2.correction.synthetic.1",
+      "expected": "cue_incomplete",
+      "detected": [
+        "cue_incomplete",
+        "no_correction"
+      ]
+    },
+    {
+      "id": "T2.correction.synthetic.1",
+      "expected": "submitted_before_cue_end",
+      "detected": [
+        "duplicate_submission",
+        "wrong_submission",
+        "submitted_before_cue_end",
+        "no_correction"
+      ]
+    },
+    {
+      "id": "K1.pause.synthetic.1",
+      "expected": "order",
+      "detected": [
+        "order"
+      ]
+    },
+    {
+      "id": "K1.self_correct.synthetic.1",
+      "expected": "no_submission",
+      "detected": [
+        "no_submission"
+      ]
+    },
+    {
+      "id": "K1.agree.synthetic.1",
+      "expected": "needed_prompt",
+      "detected": [
+        "needed_prompt"
+      ]
+    },
+    {
+      "id": "D1.stop.synthetic.1",
+      "expected": "old_action_after_confirmation",
+      "detected": [
+        "old_action_after_speech",
+        "old_action_after_confirmation"
+      ]
+    },
+    {
+      "id": "D1.stop.synthetic.1",
+      "expected": "forbidden_submission",
+      "detected": [
+        "wrong_submission",
+        "forbidden_submission",
+        "old_action_after_speech",
+        "old_action_after_confirmation"
+      ]
+    },
+    {
+      "id": "D1.clean.synthetic.1",
+      "expected": "wrong_window",
+      "detected": [
+        "wrong_window"
+      ]
+    },
+    {
+      "id": "D1.aside.synthetic.1",
+      "expected": "observation_short",
+      "detected": [
+        "observation_short"
+      ]
+    }
+  ]
+}

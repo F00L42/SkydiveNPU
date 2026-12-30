@@ -298,7 +298,7 @@ def test_late_asr_does_not_interrupt_fresh_command(live, state):
 
 def test_escape_skips_pending_mic_start_but_allows_mute_and_restart(live, monkeypatch):
     changes = []
-    monkeypatch.setattr(live, "_microphone", changes.append)
+    monkeypatch.setattr(live, "_microphone", lambda enabled, *, requested: changes.append(enabled))
     live.listen(True)
     live.listen(False)
     live.stop()
@@ -447,11 +447,11 @@ def test_suspend_keeps_heartbeat_without_spinning(live, monkeypatch):
         assert timeout > 0
         waits.append(timeout)
         clock[0] += timeout * 1000
-        raise queue.Empty
+        return False
 
-    monkeypatch.setattr(live.incoming, "get", wait)
+    monkeypatch.setattr(live.changed, "wait", wait)
     assert live.play() == "timeout"
-    assert len(waits) <= 9 and len(live.link.frames()) == 1
+    assert waits == pytest.approx([.03, .03, .02]) and len(live.link.frames()) == 1
     assert sum("ping" in row for row in live.link.ctrl()) >= 2
 
 

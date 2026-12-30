@@ -1,0 +1,50 @@
+{
+  "schema": "windows-practice-check-v1",
+  "sha256": "315a86499ad8907a184c0f1daaa80246710209d7b6f8e6cc43a86f6a2f1b2d40",
+  "viewports": [
+    [
+      320,
+      720
+    ],
+    [
+      390,
+      844
+    ],
+    [
+      640,
+      480
+    ],
+    [
+      768,
+      576
+    ],
+    [
+      1024,
+      640
+    ],
+    [
+      1280,
+      720
+    ],
+    [
+      1440,
+      900
+    ],
+    [
+      1920,
+      1080
+    ]
+  ],
+  "per_viewport": {
+    "positive": 4,
+    "negative": 16,
+    "states": 60,
+    "targets": 90
+  },
+  "event_replay": {
+    "positive": 4,
+    "negative": 16
+  },
+  "scripted": true,
+  "desktop_input": false
+}

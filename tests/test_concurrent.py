@@ -43,3 +43,29 @@ def test_overlap_uses_common_server_clock_and_excludes_subsequent_turns(tmp_path
     result = overlap(tmp_path)
     assert result["max_overlapping_turns"] == [2]
     assert result["first_token_ms"] == {"n": 3, "median": 1, "p95": 1}
+
+
+def test_reap_before_parsing_partial_or_cross_slot_results(tmp_path):
+    from subprocess import TimeoutExpired
+    from unittest.mock import Mock
+    from bench.concurrent import collect
+
+    workers = []
+    for n in range(1, 5):
+        dest = tmp_path / str(n)
+        dest.mkdir()
+        proc = Mock()
+        proc.poll.side_effect = [None, 2] if n == 2 else [0, 0]
+        workers.append((proc, dest))
+    (workers[0][1] / "result.json").write_text('{"rounds": [')
+    (workers[2][1] / "result.json").write_text(json.dumps(dict(status="done", ok=True, rounds=[row(1)])))
+    (workers[3][1] / "result.json").write_text(json.dumps(dict(status="done", ok=True, rounds=[row(4)])))
+    failed = workers[1][0]
+    failed.wait.side_effect = [TimeoutExpired("test", 8), 2]
+    codes, rows = collect(workers)
+    failed.terminate.assert_called_once()
+    failed.kill.assert_called_once()
+    assert codes == [0, 2, 0, 0]
+    assert [r["status"] for r in rows] == ["invalid", "missing", "invalid", "done"]
+    s = summary(rows, 4, 1, None)
+    assert s["missing"] == 3 and s["correct"] == 1

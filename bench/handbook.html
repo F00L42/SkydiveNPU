@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>SkydiveNPU · 离线使用手册</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#192d38;--muted:#526a73;--primary:#006b5b;--mint:#e0f5ef;--line:#d9e4e5;--panel:#f4f8f8;--top:#202628;--offset:72px;--mono:Consolas,"Cascadia Mono",monospace}
+html{scroll-padding-top:calc(var(--offset) + 26px)}
+body{margin:0;background:white;color:var(--ink);font:15px/1.76 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;overflow-wrap:anywhere}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+select{min-width:0}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,.wide:focus-visible,pre:focus-visible{outline:3px solid #148373;outline-offset:3px}
+a{color:var(--primary);text-underline-offset:4px}
+svg{vertical-align:middle;flex-shrink:0}
+[hidden]{display:none!important}
+.top{position:sticky;top:0;background:var(--top);color:#fff;z-index:4}
+.top-in{display:flex;align-items:center;gap:22px;max-width:1630px;margin:auto;min-height:var(--offset);padding:12px clamp(18px,3.7vw,64px)}
+.brand{display:flex;gap:10px;align-items:center;text-decoration:none;color:#fff;font-size:20px;font-weight:700;letter-spacing:-.45px}
+.brand span{font-size:14px;font-weight:400;border-left:1px solid #627073;padding-left:13px;margin-left:3px;letter-spacing:.02em}
+.top nav{display:flex;gap:20px;align-items:center}
+.top nav a{color:white;font-size:14px;text-decoration:none}
+.top nav a:hover{color:#89efd5}
+#find{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-left:auto;min-width:225px;border:1px solid #5d6b6c;border-radius:9px;padding:7px 12px;color:#f7ffff;background:#2e373a;font-size:14px}
+#find:hover{border-color:#86e1cc}kbd{margin-left:auto;font:12px var(--mono);color:#d9e7e5;border:1px solid #697e7d;padding:3px 7px;border-radius:5px}
+.layout{display:grid;grid-template-columns:202px minmax(0,1fr) 196px;gap:clamp(25px,3.5vw,63px);max-width:1630px;margin:auto;padding:0 clamp(18px,3.7vw,64px)}
+.rail,.right{align-self:start;position:sticky;top:var(--offset);max-height:calc(100vh - var(--offset));overflow:auto;padding:32px 8px 48px 0;scrollbar-width:thin;scrollbar-color:#c7d7d6 transparent}
+.rail a,.right a{display:block;color:#3d555f;text-decoration:none;padding:8px 12px;font-size:14px;font-weight:500;line-height:1.55}
+.rail a{border-radius:7px;margin-bottom:3px}
+.rail a[aria-current],.rail a:hover{color:var(--primary);background:var(--mint)}
+.rail a[aria-current]{font-weight:700}
+.group{color:var(--muted);font-size:12px;letter-spacing:.08em;font-weight:600;margin:21px 0 6px 12px}
+.tip{font-size:12px;line-height:1.8;margin:22px 6px 0 12px;color:var(--muted);padding-top:16px;border-top:1px solid var(--line)}
+.right .group{margin:5px 0 11px 12px}
+.right a{font-size:13px;border-left:2px solid var(--line);padding:6px 12px}
+.right a.sub{padding-left:26px}
+.right a[aria-current],.right a:hover{color:var(--primary);border-color:#138975;background:#f6faf9}
+main{min-width:0;padding:38px 0 62px}
+main :is(h1,h2,h3){line-height:1.42;text-wrap:pretty;outline:none}
+.crumb{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:18px}
+.crumb a{color:inherit;text-decoration:none}
+.crumb i{width:4px;height:4px;background:#88a6a3;border-radius:50%}
+h1{font-size:clamp(27px,2.25vw,38px);letter-spacing:-.02em;margin:0 0 23px;color:#162831}
+h2{font-size:23px;margin:1.95em 0 16px;border-top:1px solid var(--line);padding-top:1.35em}
+h3{font-size:18px;margin:1.65em 0 10px}
+p{margin:.9em 0}
+blockquote{background:#eaf6f4;padding:12px 18px;border-left:3px solid #098674;margin:18px 0}
+ul,ol{padding-left:1.6em}
+li+li{margin-top:.45em}
+li::marker{color:var(--primary);font-weight:bold}
+hr{height:1px;background:var(--line);border:0;margin:26px auto}
+strong{font-weight:680}
+.tag{background:#fff1cf;color:#804600;border-radius:5px;padding:2px 4px}
+code{font: .91em/1.6 var(--mono);background:#edf3f3;color:#174e51;border-radius:4px;padding:2px 4px;overflow-wrap:anywhere}
+.snip{max-width:100%;margin:17px 0 22px;background:#192529;color:#f6fffd;border-radius:11px;overflow:hidden}
+.codebar{display:flex;gap:9px;align-items:center;justify-content:space-between;padding:7px 16px 7px 18px;background:#263639;color:#adcec7;font:13px/1.4 var(--mono)}
+.codebar button{font:13px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#d7ffef;padding:4px 10px;border:1px solid #55726d;border-radius:6px}
+.codebar button:hover{background:#335149}
+pre{margin:0;padding:16px 18px 18px;overflow:auto;line-height:1.62;scrollbar-width:thin;scrollbar-color:#6e8f88 transparent;tab-size:4}
+pre code{color:inherit;padding:0;background:transparent;font:13px/1.65 var(--mono);white-space:pre;overflow-wrap:normal}
+pre:focus-visible{outline-offset:-4px}
+.wide{overflow:auto;max-width:100%;margin:16px 0 21px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:min(460px,100%);font-size:14px;line-height:1.66;text-align:left}
+th,td{padding:12px 14px;vertical-align:top;min-width:94px;overflow-wrap:anywhere}
+td{border-top:1px solid var(--line)}
+th{background:var(--panel);color:#435e67;font-weight:600}
+td:first-child{font-weight:550}
+table:has(.graphic img){min-width:618px}
+td:has(.graphic img){width:43%}
+button.ref,button.graphic{display:inline;color:var(--primary);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px;max-width:100%;overflow-wrap:anywhere}
+button.ref:hover,button.graphic:hover{text-decoration-style:solid}
+.external:after{content:" ↗";font-size:.8em}
+.graphic img,.hero img{display:block;max-width:100%;height:auto;cursor:zoom-in;border-radius:8px}
+.hero img{max-height:75px;object-fit:contain;border-radius:999px}
+.hero{background:#e8f5f1;border:1px solid #d9eee6;padding:clamp(25px,3vw,52px);border-radius:18px;position:relative}
+.hero small{font-weight:650;color:var(--primary);letter-spacing:.08em}
+.hero h1{margin:15px 0;font-size:clamp(27px,2.6vw,44px)}
+.hero p{color:#375961;margin-bottom:23px;max-width:42em}
+.go{display:inline-flex;gap:10px;align-items:center;justify-content:space-between;background:#006b59;border-radius:8px;color:white;text-decoration:none;font-weight:570;padding:10px 17px;font-size:14px}
+.hero .sample{display:block;max-width:100%;margin-top:26px;cursor:zoom-in}
+.hero .caption{font-size:12px;color:#44645e;margin:8px 0 0}
+.startgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 25px}
+.startgrid a{border:1px solid var(--line);border-radius:11px;text-decoration:none;padding:19px 20px;display:block;transition:background .1s}
+.startgrid a:hover{background:#f5faf8;border-color:#94cfc4}
+.startgrid b{display:block;color:var(--ink);font-size:17px;margin-bottom:5px}
+.startgrid span{color:var(--muted);font-size:14px}
+.startgrid b:after{content:" →";float:right;color:var(--primary)}
+.neighbors{margin:35px 0 0;border-top:1px solid var(--line);padding-top:15px;display:flex;gap:10px;justify-content:space-between}
+.neighbors a{font-weight:600;text-decoration:none;font-size:14px}
+.bottom{font-size:12px;color:var(--muted);margin:24px 0 0}
+.bottom button{text-decoration:underline;overflow-wrap:anywhere}
+#compact{display:none}
+dialog{max-height:85vh;width:min(680px,92vw);padding:0;border:1px solid var(--line);border-radius:14px;background:white;box-shadow:0 24px 70px #13242529;color:var(--ink)}
+dialog::backdrop{background:#0a1b238a}
+.dhead{display:flex;align-items:center;gap:16px;padding:17px 22px;border-bottom:1px solid var(--line)}
+.dhead button{margin-left:auto;flex-shrink:0;border:1px solid var(--line);border-radius:7px;font-size:13px;padding:5px 12px}
+.dbody{padding:15px 22px 20px}
+#query{width:100%;padding:10px 14px;border:1px solid #92b7b2;border-radius:9px}
+#hits{overflow-y:auto;max-height:50vh}
+#hits a{display:block;text-decoration:none;color:var(--ink);padding:10px 3px;border-top:1px solid var(--line)}
+#hits a:is(:focus-visible,:hover){color:var(--primary);background:var(--panel);outline-offset:-3px}
+#hits mark{background:#fff0af;color:inherit;border-radius:3px}
+#hits span,#count{display:block;color:var(--muted);font-size:13px;margin:5px 0}
+#visual{width:fit-content;max-width:95vw}
+#visual img{display:block;max-width:100%;margin:auto}
+#visual .dbody{background:#eaf0f0}
+#path{display:block;white-space:pre-wrap;padding:12px;margin:0 0 12px}
+@media(max-width:1260px){.layout{grid-template-columns:188px minmax(0,1fr)}.right{display:none}.top-in{gap:18px}}
+@media(min-width:741px) and (max-width:1260px){#compact:has(#section:not([hidden])){display:block;margin-bottom:18px}#chapter{display:none}#section{max-width:100%;border-radius:8px;border:1px solid #bfd3d1;padding:8px;background:white;color:var(--primary);font-size:14px}}
+@media(max-width:920px){.top nav{display:none}.layout{grid-template-columns:164px minmax(0,1fr)}.rail a{font-size:13px}.startgrid{grid-template-columns:1fr}}
+@media(max-width:740px){
+:root{--offset:68px}.top-in{gap:10px}.layout{display:block}.rail{display:none}#compact{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 25px}#compact select{flex:1 1 160px;width:100%;max-width:100%;border-radius:8px;border:1px solid #bfd3d1;padding:9px;background:white;color:var(--primary);font-size:14px}
+#find{min-width:0;padding:6px 10px;gap:6px}kbd{display:none}.brand{font-size:18px}.brand span{font-size:13px}main{padding-top:20px}.hero{padding:23px}.hero h1{font-size:29px}h2{font-size:21px}body{font-size:14px}.startgrid a{padding:16px}
+}
+@media(max-width:450px){.brand span{display:none}#find{font-size:13px}#find svg{display:none}.top-in{padding-inline:16px}.layout{padding-inline:16px}.hero{padding:20px}.hero h1{font-size:25px}.codebar{padding-inline:13px}pre{padding:12px 13px}pre code{font-size:12px}h1{font-size:24px}.dhead,.dbody{padding:14px}}
+@media(max-height:470px){.top{position:relative}html{scroll-padding-top:18px}.rail,.right{top:0;max-height:100vh}}
+@media print{.top,.rail,.right,.neighbors,#compact,.codebar button,.bottom{display:none!important}.layout{display:block;max-width:none;padding:0}body{font-size:11pt}.snip,.codebar{color:black;background:white;border:1px solid #bac9c8}.snip,pre,.wide{overflow:visible}pre code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10pt}th,td{min-width:0;padding:6px}table{font-size:10pt}h2,h3{break-after:avoid}tr{break-inside:avoid}main{padding:0}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a href="#home" class="brand" aria-label="SkydiveNPU 离线手册首页">
+      <svg width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="#82ecd1" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 12 29 3l-9 26-6-12Z"/><path d="M14 17 29 3"/></svg>SkydiveNPU<span>离线手册</span>
+    </a>
+    <button type="button" id="find" aria-keyshortcuts="Control+k">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
+      搜索手册<kbd>Ctrl K</kbd>
+    </button>
+    <nav aria-label="同目录工具"><a href="report.html" class="report" target="_blank" rel="noopener" hidden>交互报告</a><a href="Trace_Review.html" target="_blank" rel="noopener">诊断页</a><a href="Windows_Check.html" target="_blank" rel="noopener">操作练习</a></nav>
+  </div>
+</header>
+<div class="layout">
+  <nav class="rail" aria-label="手册导航"><div id="chapters"></div><div class="tip">本页可离线阅读。标有 ↗ 的资料链接需要联网。虚线下划线可查看仓库路径或图片。</div></nav>
+  <main>
+    <nav id="compact" aria-label="选择内容"><select id="chapter" aria-label="选择手册"></select><select id="section" aria-label="跳到章节"></select></nav>
+    <div id="home">
+      <section class="hero">
+        <small>Windows x64　/　团队体验版</small>
+        <h1 tabindex="-1">先在本机试一遍</h1>
+        <p>完整解压 Windows 基础包，双击绿色图标 <strong>Skydive-Demo.exe</strong>。在右上角「示例」里检查长回答、批注和自动停止提示。演示不打开麦克风，也不采集桌面。</p>
+        <a href="#windows" class="go">打开操作说明 <span>→</span></a>
+        <button class="sample" data-picture="strip-step" aria-label="放大悬浮条示意图"><img id="strip" alt="正在执行任务时的悬浮条"></button>
+        <div class="caption">悬浮条示例，录音状态仅作展示。点图可放大。</div>
+      </section>
+      <div class="startgrid">
+        <a href="#upgrade"><b>部署或升级</b><span>从到货核对到回退，找到团队版和 v3 的不同路径。</span></a>
+        <a href="#trace"><b>查一次等待</b><span>匹配两端统计，区分语音、画面、排队和停止。</span></a>
+        <a href="#pilot"><b>现场验收</b><span>安排桌面操作、浏览器交接和中文插话测试。</span></a>
+        <a href="#results"><b>看本机证据</b><span>查看文字边界、响应速度、并发和故障恢复记录。</span></a>
+      </div>
+      <p>要复查文字和背景，可独立解压 <code>Skydive-Display-Windows-x64.zip</code>，双击 <code>Skydive-Display.exe</code> 查看本机排版尺寸。<span class="report" hidden>将导出的 JSON 拖入<a href="Display_Review.html" target="_blank" rel="noopener">显示自检对照页</a>，按样例查看不同缩放下的余量。</span><a href="#results">查看测量方法</a>。</p>
+      <p class="report" hidden>想练习配对，打开<a href="Trace_Review.html" target="_blank" rel="noopener">诊断页</a>，一起拖入 <code>Examples</code> 里的两个 JSON。它们与交互报告的 8 路分档来自同一次合成任务回放。</p>
+      <p><strong>打开正式客户端前先收起敏感内容。</strong> 预配置的 <code>Skydive.exe</code> 可能自动接入、共享全部桌面并开麦。实体 Esc 暂停，已经送入应用的输入可能生效。</p>
+      <p>本次验证使用 Windows、合成任务和脚本引擎。黄区网络、NPU、真人收音和真实应用要分别验收。查看<a href="#choices">开源方案与设计取舍</a>。</p>
+      <p>同目录还可打开<span class="report" hidden><a href="report.html" target="_blank" rel="noopener">交互报告</a>、</span><a href="Windows_Check.html" target="_blank" rel="noopener">操作练习</a>和<a href="Trace_Review.html" target="_blank" rel="noopener">诊断页</a>。手册只展示命令。带有 <strong class="tag">【按现场替换】</strong> 的内容须先核对。</p>
+    </div>
+    <div id="reading" hidden>
+      <div class="crumb"><a href="#home">首页</a><i></i><span id="category"></span><i></i><span id="title"></span></div>
+      <article id="page"></article>
+      <nav class="neighbors" aria-label="切换手册" id="adjacent"></nav>
+      <div class="bottom">原文　<button id="origin"></button>　·　虚线可查看仓库路径或图片，正文 ↗ 指向在线资料。</div>
+    </div>
+    <noscript>请使用允许本地 JavaScript 的浏览器打开本手册。</noscript>
+  </main>
+  <nav class="right" aria-label="本页导航"><div class="group" id="tocTitle">快速查阅</div><div id="toc"></div></nav>
+</div>
+<dialog id="finder" aria-labelledby="find-title">
+  <div class="dhead"><strong id="find-title">搜索所有手册</strong><button data-close>关闭</button></div>
+  <div class="dbody">
+    <input type="search" autocomplete="off" id="query" maxlength="128" placeholder="命令、文件名或多个关键词，空格分隔" aria-label="输入要查找的内容">
+    <div id="count" role="status"></div><div id="hits"></div>
+  </div>
+</dialog>
+<dialog id="visual" aria-labelledby="viewTitle"><div class="dhead"><strong id="viewTitle">界面图</strong><button data-close>关闭</button></div><div class="dbody"><img id="shot" alt="界面图"></div></dialog>
+<dialog id="reference" aria-labelledby="fileTitle"><div class="dhead"><strong id="fileTitle">仓库内的文件位置</strong><button data-close>关闭</button></div><div class="dbody"><p>路径从项目根目录算起。源码和证据可在已应用本次改动的仓库内查看。</p><code id="path"></code><button class="go" id="copyPath">复制路径</button></div></dialog>
+<script>
+"use strict"
+const {pages,pictures,hasReport}=/*BOOK_DATA*/
+const keys=Object.keys(pages)
+const $=id=>document.getElementById(id)
+const nodes=(s,base=document)=>Array.from(base.querySelectorAll(s))
+function make(tag,text,css){
+  const node=document.createElement(tag)
+  if(text!=null)node.textContent=text
+  if(css)node.className=css
+  return node
+}
+function link(id,text,css){
+  const a=make("a",text,css)
+  a.href="#"+id
+  return a
+}
+function option(sel,id,text){sel.add(new Option(text,id))}
+const targets=new Map(), library=[]
+let group="",current="",level="home", anchors=[]
+const page=$("page")
+$("strip").src=pictures["strip-step"]
+for(const note of nodes(".report"))note.hidden=!hasReport
+$("chapters").append(link("home","使用手册首页"))
+option($("chapter"),"home","使用手册首页")
+for(const key of keys){
+  const entry=pages[key]
+  if(group!==entry.group){
+    group=entry.group
+    $("chapters").append(make("div",group,"group"))
+  }
+  $("chapters").append(link(key,entry.title))
+  option($("chapter"),key,entry.title)
+  const body=document.createElement("template")
+  body.innerHTML=entry.html
+  let part
+  for(const child of body.content.children){
+    if(/^H[1-3]$/.test(child.tagName)){
+      part={key,id:child.id,label:child.textContent,lines:[],paths:new Set()}
+      if(key===child.id)part.paths.add(entry.path)
+      targets.set(part.id,key)
+      library.push(part)
+    }else if(part){
+      part.lines.push(child.textContent.trim().replace(/\s+/g," "))
+      for(const ref of nodes("[data-path]",child))part.paths.add(ref.dataset.path)
+      for(const a of nodes("a[href]",child)){
+        const url=a.getAttribute("href")
+        if(!url.startsWith("#")&&!url.startsWith("https:"))part.paths.add(url)
+      }
+    }
+  }
+}
+function normalized(text){return text.toLowerCase().replaceAll("\\","/")}
+for(const item of library){
+  item.body=item.lines.join(" ")
+  item.paths=[...item.paths]
+  item.title=normalized(item.label)
+  item.text=normalized([pages[item.key].title,item.title,item.body,...item.paths].join(" "))
+}
+function selected(el,on){
+  if(on)el.setAttribute("aria-current","true")
+  else el.removeAttribute("aria-current")
+}
+function highlight(){
+  if(current==="home")return
+  const y=document.querySelector(".top").offsetHeight
+  let seen=current
+  for(const h of anchors){
+    if(h.getBoundingClientRect().top>y+40)break
+    seen=h.id
+  }
+  if(level===seen)return
+  level=seen
+  $("section").value=seen
+  for(const a of nodes("a",$("toc")))selected(a,a.hash==="#"+seen)
+}
+function jump(id){
+  const key=targets.get(id)||"home"
+  if(current!==key){
+    current=key
+    const home=current==="home"
+    $("chapter").value=key
+    $("section").hidden=home
+    $("section").replaceChildren()
+    $("home").hidden=!home
+    $("reading").hidden=home
+    page.replaceChildren()
+    $("toc").replaceChildren()
+    $("adjacent").replaceChildren()
+    $("tocTitle").textContent=home?"快速查阅":"本页内容"
+    for(const a of nodes("a",$("chapters")))selected(a,a.hash==="#"+current)
+    const title=home?"离线使用手册":pages[key].title
+    document.title=title+" · SkydiveNPU"
+    if(home){
+      for(const slug of ["windows","gateway","yellow","edge","voice","choices"]){
+        $("toc").append(link(slug,pages[slug].title))
+      }
+    } else {
+      const entry=pages[key]
+      $("category").textContent=entry.group
+      $("title").textContent=entry.title
+      $("origin").textContent=entry.path
+      $("origin").dataset.path=entry.path
+      page.innerHTML=entry.html
+      anchors=nodes("h1,h2,h3",page)
+      for(const [depth,to,label] of entry.toc){
+        const caption=depth===1?"回到顶部":label
+        option($("section"),to,caption)
+        $("toc").append(link(to,caption,depth===3?"sub":""))
+      }
+      for(const s of nodes("strong",page)){
+        if(s.textContent.includes("【按现场替换】"))s.classList.add("tag")
+      }
+      for(const pre of nodes("pre",page)){
+        const box=make("div",null,"snip"), head=make("div",null,"codebar")
+        const code=pre.querySelector("code")
+        const lang=code.className.slice(9)
+        const copy=make("button","复制命令")
+        copy.onclick=()=>copyText(code,copy)
+        pre.tabIndex=0
+        head.append(make("span",lang==="powershell"?"PowerShell":lang==="bash"?"Bash":lang),copy)
+        pre.replaceWith(box)
+        box.append(head,pre)
+      }
+      const i=keys.indexOf(key)
+      $("adjacent").append(link(keys[i-1]||"home","← "+(pages[keys[i-1]]?.title||"首页")),
+          link(keys[i+1]||"home",(pages[keys[i+1]]?.title||"首页")+" →"))
+    }
+  }
+  level=""
+  const dest=key==="home"?$("home").querySelector("h1"):$(id)
+  if(key==="home"||id===key)window.scrollTo(0,0)
+  else dest.scrollIntoView({block:"start"})
+  dest.focus({preventScroll:true})
+  highlight()
+}
+async function copyText(node,button){
+  const original=button.dataset.original||button.textContent
+  button.dataset.original=original
+  try{
+    await navigator.clipboard.writeText(node.textContent)
+    button.textContent="已复制"
+  }catch{
+    const sel=window.getSelection(),range=document.createRange()
+    sel.removeAllRanges()
+    range.selectNodeContents(node)
+    sel.addRange(range)
+    button.textContent="请按 Ctrl+C"
+  }
+  setTimeout(()=>{button.textContent=original},2400)
+}
+function to(id){
+  if(location.hash==="#"+id)jump(id)
+  else location.hash=id
+}
+$("section").onchange=event=>to(event.target.value)
+$("chapter").onchange=event=>to(event.target.value)
+$("copyPath").onclick=()=>copyText($("path"),$("copyPath"))
+document.addEventListener("click",event=>{
+  const b=event.target.closest("button")
+  if(!b)return
+  if(b.hasAttribute("data-close"))b.closest("dialog").close()
+  else if(b.dataset.path){
+    $("path").textContent=b.dataset.path
+    $("reference").showModal()
+  }else if(b.dataset.picture){
+    $("viewTitle").textContent=b.querySelector("img")?.alt||b.textContent
+    $("shot").src=pictures[b.dataset.picture]
+    $("visual").showModal()
+  }
+})
+function marked(box,text,words){
+  let p=0
+  const lower=normalized(text)
+  while(p<text.length){
+    let pos=text.length,end=pos
+    for(const word of words){
+      const i=lower.indexOf(word,p)
+      if(i>=0 && i<pos){pos=i;end=pos+word.length}
+    }
+    box.append(document.createTextNode(text.slice(p,pos)))
+    if(pos<text.length)box.append(make("mark",text.slice(pos,end)))
+    p=end
+  }
+}
+function search(){
+  const term=normalized($("query").value.trim())
+  const words=term?[...new Set(term.split(/\s+/))]:[]
+  const results=library.filter(r=>term?words.every(w=>r.text.includes(w)):r.id===r.key)
+  // The search instructions themselves may contain the complete example.
+  // Prefer an actual referenced path, even when a second word is in the body.
+  const paths=words.filter(w=>w.includes("/")||/\.[a-z0-9]+$/.test(w))
+  const scores=new Map()
+  const files=new Map()
+  for(const item of results){
+    const exact=item.paths.find(p=>words.includes(normalized(p)))
+    const partial=item.paths.find(p=>paths.some(w=>normalized(p).includes(w)))
+    files.set(item,exact||partial||item.paths.find(p=>words.some(w=>normalized(p).includes(w))))
+    scores.set(item,item.title===term||exact?0:item.title.includes(term)?1:
+      partial||item.paths.some(p=>normalized(p).includes(term))?2:item.text.includes(term)?3:4)
+  }
+  if(term)results.sort((a,b)=>scores.get(a)-scores.get(b))
+  $("hits").replaceChildren()
+  $("count").textContent=term?("找到 "+results.length+" 节"+(results.length?"　↓ 选择，Enter 打开":"，可尝试更短的词")):"选择手册，或用空格分隔同一节中的关键词"
+  for(const item of results){
+    const a=link(item.id,"")
+    marked(a,item.label,words)
+    const file=files.get(item)
+    const body=normalized(item.body)
+    const matched=words.find(w=>body.includes(w))
+    const pos=matched?body.indexOf(matched):-1
+    const detail=file||(pos<0?"":(pos>30?"…":"")+item.body.slice(Math.max(0,pos-30),pos+59)+(pos+59<body.length?"…":""))
+    const note=make("span")
+    marked(note,pages[item.key].title+(detail?" · "+detail:""),words)
+    a.append(note)
+    a.onclick=e=>{e.preventDefault();$("finder").close();to(item.id)}
+    $("hits").append(a)
+  }
+  $("hits").scrollTop=0
+}
+$("query").oninput=search
+$("query").onkeydown=e=>{
+  if(e.isComposing || e.keyCode===229)return
+  const first=$("hits").firstElementChild
+  if(e.key==="Enter")first?.click()
+  if(e.key==="ArrowDown"&&first){e.preventDefault();first.focus()}
+}
+$("hits").onkeydown=e=>{
+  if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return
+  e.preventDefault()
+  if(e.key==="ArrowUp")(e.target.previousElementSibling||$("query")).focus()
+  else e.target.nextElementSibling?.focus()
+}
+$("find").onclick=()=>{$("finder").showModal();$("query").focus();$("query").select();search()}
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey&&e.key.toLowerCase()==="k"){
+    e.preventDefault()
+    if(!document.querySelector("dialog[open]"))$("find").click()
+  }
+})
+window.addEventListener("hashchange",()=>jump(location.hash.slice(1)))
+window.addEventListener("scroll",highlight,{passive:true})
+window.addEventListener("resize",highlight)
+jump(location.hash.slice(1))
+</script>
+</body>
+</html>

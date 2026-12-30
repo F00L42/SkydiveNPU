@@ -277,3 +277,12 @@ def test_hbm_check_is_synchronous_and_evaluates_every_npu(launch, monkeypatch):
     with pytest.raises(SystemExit, match=r"Insufficient HBM.*\[2\]"):
         exec(check[4], {"open": lambda path: io.StringIO("MemAvailable: 50000000 kB\n")})
     assert inspected == [0, 1, 2, 3]
+
+
+
+
+@pytest.mark.parametrize("component", ["model", "asr", "targets"])
+def test_stop_validates_component_in_the_selected_container(launch, component):
+    args, = launch("deploy/service.sh", "stop", component, PROFILE="q4", TP="4")
+    assert args[:5] == ["exec", "skydive-b4", "python", "-I", "-S"]
+    assert args[5:] == ["/app/deploy/worker_identity.py", "stop", component, "q4"]

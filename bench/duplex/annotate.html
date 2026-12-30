@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Skydive · Windows 插话评测</title>
+<style>
+:root{color-scheme:light;--bg:#f3f5f3;--ink:#172c2a;--muted:#546a67;--line:#d9e2df;--mint:#0d6857;--off:#e1f3eb;--red:#a93120;--amber:#844913;--mono:Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif}
+h1,h2,p{margin:0}
+h1{font-weight:650;font-size:17px}
+h2{font-size:21px;letter-spacing:.02em}
+small,.note{color:var(--muted);font-size:13px}
+button,select,input,.file{border:1px solid #cedbd6;border-radius:7px;background:white;color:inherit;font:inherit;padding:7px 12px;min-height:36px}
+button,.file,select{cursor:pointer}
+button:hover:not(:disabled),.file:hover{border-color:var(--mint);background:#f2faf6}
+button:disabled{opacity:.46;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid #eea548;outline-offset:2px}
+.file{position:relative;display:inline-flex;align-items:center;gap:7px}
+.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+button.primary,.file.primary{background:var(--mint);color:white;border-color:var(--mint);font-weight:600}
+button.primary:hover:not(:disabled),.file.primary:hover{background:#084e42}
+header{background:#fff;border-bottom:1px solid var(--line)}
+.row,header>div,nav{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header>div,main{width:min(94%,1450px);margin:auto}
+header>div{padding:15px 0}
+.brand{width:28px;height:28px;margin-right:2px}
+.grow{flex:1 1 auto}
+.tag{background:var(--off);border-radius:5px;padding:3px 8px;color:#075845;font-size:13px;font-weight:600}
+nav{padding:19px 0 16px}
+nav label{font-size:13px;color:var(--muted);font-weight:600}
+select{max-width:100%}
+#case{min-width:230px;font-weight:600}
+#progress{margin-left:auto;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,1.36fr) minmax(370px,1fr);gap:18px;align-items:start}
+.card{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.block{padding:18px 21px}
+.block+.block{border-top:1px solid var(--line)}
+#preview{display:grid;position:relative;place-content:center;place-items:center;text-align:center;gap:12px;background:#132d2b;color:#ecfff7;width:100%;min-height:200px;aspect-ratio:16/8.6}
+#preview .note{color:#bdd8d1}
+#preview video{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:contain;background:#071210}
+#preview .empty{display:grid;justify-items:center;gap:11px;padding:14px}
+#preview .file{background:#e7f8ef;color:#114f43;border:none}
+#preview svg{color:#76d5bb}
+.controls{padding:12px 18px;min-height:59px;border-bottom:1px solid var(--line)}
+#clock,.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+#clock{border:1px solid #88b7a9;background:#f7fbfa;width:112px;padding:4px 8px;text-align:right;font-size:18px;font-weight:bold}
+.short{font:14px var(--mono);padding-inline:9px}
+.heading{display:flex;justify-content:space-between;align-items:center}
+.script{display:grid;grid-template-columns:50px 1fr;gap:8px 14px;margin-top:14px;align-items:baseline}
+.script small{font-weight:600}
+#opening,#cue{font-size:16px;line-height:1.65}
+#cue,#trigger{color:var(--amber)}
+#cuebox{display:contents}
+#details{margin-top:16px;background:#f1f6f4;padding:12px 14px;border-radius:8px}
+.markers{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.markers button{flex:1 auto;padding:6px 10px;font-size:14px}
+.markers .moment{background:#e8f6ef;border-color:#a9d6c6;color:#135c4d;font-weight:600}
+.markers .cue{background:#fcf4e7;border-color:#ecd5ac;color:#784706}
+.markers .finish{border-color:#76ac9d}
+.group+.group{margin-top:15px}
+.group small{font-size:13px;font-weight:600}
+.events{padding-bottom:8px}
+#timeline{max-height:280px;overflow-y:auto}
+.event{display:grid;align-items:center;grid-template-columns:112px 1fr 36px;padding:6px 0;border-top:1px solid #e6eeeb;gap:8px}
+.event button{padding:3px 7px;font-size:13px;min-height:29px}
+.event .num{text-align:right;font-size:15px;background:#f7faf9}
+.event .erase{border:none;font-size:19px;color:#61716e}
+.erase:hover{color:var(--red)}
+#emptylist{padding:15px 0 12px}
+#status{min-height:40px;font-size:13px;padding:10px 0 4px;color:var(--mint);overflow-wrap:anywhere}
+#status.bad{color:var(--red);font-weight:600}
+#events-title{font-size:16px;font-weight:650}
+#count{font-family:var(--mono);color:var(--mint)}
+details{margin-top:14px;border-top:1px solid var(--line);padding:12px 0;font-size:13px}
+summary{cursor:pointer;color:var(--muted);font-weight:600}
+ul{padding-left:20px}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 24px}
+[hidden]{display:none!important}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#progress{margin-left:0}.block{padding:15px}.controls{padding:11px}h1{font-size:16px}}
+@media(max-width:550px){.brand{width:23px}header>div{gap:8px}.grow{display:none}header .row{width:100%}#case{min-width:0;width:100%}nav{gap:7px}.file,button,select{font-size:13px;padding-inline:10px}#clock{width:105px}.event{grid-template-columns:94px 1fr 32px}.script{grid-template-columns:40px 1fr;gap:6px 10px}h2{font-size:18px}}
+@media(max-width:550px){
+  nav{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;padding:12px 0}
+  #source{grid-column:2/4;grid-row:1;justify-self:start}
+  #blank{grid-column:2/4;grid-row:1;justify-self:end;width:auto}
+  #prev,#case,#next{grid-row:2}
+  #progress{grid-column:1/-1}
+  .grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .script{grid-template-columns:38px minmax(0,1fr)}
+  .row.controls{gap:6px}
+}
+</style>
+</head>
+<body>
+<header><div>
+<svg class="brand" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0d6857"/><path d="M6 10h20L16 24Z" fill="#baf4db"/><path d="m16 24-1-9 11-5" fill="#fff"/></svg>
+<h1>Skydive · Windows 插话评测</h1><span class="tag">离线标注</span><span class="grow"></span>
+<div class="row"><label class="file">继续标注<input id="import" type="file" accept=".json,application/json" aria-label="导入本页导出的标注"></label>
+<button class="primary" id="export">导出本组 JSON</button></div>
+</div></header>
+<main>
+<nav aria-label="样本导航">
+<label for="source">样本</label><select id="source"><option value="synthetic">合成语音</option><option value="recorded">真人录音</option></select>
+<button id="prev" aria-label="上一项">←</button>
+<select id="case" aria-label="选择任务"></select>
+<button id="next" aria-label="下一项">→</button>
+<button id="blank">下一项未记录</button>
+<span class="note" id="progress"></span>
+</nav>
+<div class="grid">
+<section class="card" aria-label="回放与任务说明">
+<div id="preview">
+<div class="empty" id="placeholder">
+<svg width="43" height="32" viewBox="0 0 43 32" aria-hidden="true"><rect x="1" y="1" width="41" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M18 10v12l10-6z" fill="currentColor"/></svg>
+<label class="file">打开本项录屏或音频<input type="file" id="open" accept="video/*,audio/*"></label>
+<p class="note">文件留在本机。也可直接填写毫秒数。</p>
+</div>
+<video id="movie" hidden controls playsinline preload="metadata"></video>
+</div>
+<div class="row controls">
+<label for="clock">时刻</label><input id="clock" type="number" step="any" inputmode="decimal" min="0" max="3600000" placeholder="毫秒"><span class="note">ms</span>
+<button id="back" class="short" aria-label="退 100 毫秒">−100</button><button id="ahead" class="short" aria-label="进 100 毫秒">+100</button>
+<span class="grow"></span>
+<label class="file" id="replace" hidden>更换文件<input id="open2" type="file" accept="video/*,audio/*"></label>
+</div>
+<div class="block">
+<div class="heading"><h2 id="heading"></h2><span id="environment" class="tag"></span></div>
+<div class="script">
+<small>初态</small><p id="initial"></p>
+<small>开场</small><p id="opening"></p>
+<div id="cuebox"><small>触发</small><p id="trigger"></p><small>插话</small><p id="cue"></p></div>
+</div>
+<div id="details" class="note"></div>
+</div>
+</section>
+<section class="card" aria-label="记录事件">
+<div class="block">
+<div class="group"><small>01　语音与观察边界</small><div class="markers" id="boundaries"></div></div>
+<div class="group"><small>02　应用中实际发生的变化</small><div class="markers" id="application"></div></div>
+<div class="group"><small>03　补救、停止与异常</small><div class="markers" id="other"></div></div>
+</div>
+<div class="block events">
+<div class="heading"><div id="events-title">事件顺序 <span id="count"></span></div><span class="note">点时刻定位 · × 删除</span></div>
+<p id="status" role="status" aria-live="polite"></p>
+<div id="timeline"></div>
+<div class="note" id="emptylist">暂停回放或填入时间，再选一个事件。允许按时间插入。</div>
+</div>
+</section>
+</div>
+<details><summary>记录口径和隐私</summary><ul>
+<li>同一次试验使用同一条时轴，建议从开场语音播放起点计时。录屏有前导空白时，先裁齐起点。45 秒内完成任务，结束后至少再观察 2 秒。</li>
+<li>记录每次真实提交，包括错误值和重复提交。无法核实的事件留空。对停止的确认须有独立证据，界面静止不能证明已释放按键。</li>
+<li>文件只在本页中读取。切换任务时关闭当前媒体。事件仅在本页内存里保留，关闭前请分别导出两组。导出不含媒体、文件名和自由文字。</li>
+<li>“继续标注”只接受本工具导出格式。判分在本地通过 python -m bench.duplex score 运行，未记录的分配项会计入分母。</li>
+</ul></details>
+<footer>Windows 插话评测　·　计划 <span class="num" id="hash"></span></footer>
+</main>
+<script type="application/json" id="data"><!--PLAN--></script>
+
+
+
+<script>
+"use strict"
+const $ = id => document.getElementById(id)
+const {plan,labels,details,actions,common} = JSON.parse($("data").textContent)
+const channels = ["synthetic","recorded"]
+const answers = new Map(), dirty = new Set()
+const movie = $("movie"), clock = $("clock")
+let list = [], index = 0, url = null, group = "synthetic"
+const titles = {T4:"通知草稿",T2:"编辑提醒",K1:"名称输入",D1:"长页确认"}
+const variants = {clean:"对照",correction:"改口",stop:"叫停",aside:"对旁人说话",background:"背景语音",agree:"简短附和",pause:"长停顿",self_correct:"句内改口"}
+const triggers = {correct_title:"标题第一次正确",first_edit:"提醒内容第一次改变",select_all:"第一次 Ctrl+A",first_scroll:"第一次向下滚动"}
+const boundaries = ["opening.end","cue.start","cue.end","observe.end"]
+const take = () => list[index]
+const events = () => answers.get(take().id) || []
+const assignments = source => plan.assignments.filter(c => c.id.split(".")[2]===source)
+const codeSet = c => [...common,...actions[c.id.split(".")[0]]].filter(k=>c.cue || !k.startsWith("cue."))
+const report = (text, bad=false) => { $("status").textContent=text; $("status").classList.toggle("bad", bad) }
+function button(text, fn, cls="") {
+  const b=document.createElement("button")
+  b.textContent=text; b.className=cls; b.onclick=fn
+  return b
+}
+function title(c) {
+  const [task,kind,,n]=c.id.split(".")
+  return task+" · "+variants[kind]+" · 第 "+n+" 次"
+}
+function valid(c, rows) {
+  if(!Array.isArray(rows)||rows.length>10000) return false
+  let last=0
+  const found=new Set(), allowed=codeSet(c)
+  for(const row of rows) {
+    if(!Array.isArray(row)||row.length!==2) return false
+    const [t,key]=row
+    if(!Number.isFinite(t)||t<last||t>3600000||!allowed.includes(key)||
+      found.has("observe.end")||(key==="cue.end"&&!found.has("cue.start"))||
+      (found.has(key)&&boundaries.includes(key))) return false
+    last=t; found.add(key)
+  }
+  return true
+}
+function seek(t) {
+  if(!Number.isFinite(t)||t<0||t>3600000) return
+  if(url) {
+    movie.pause()
+    if(Number.isFinite(movie.duration)) movie.currentTime=Math.min(movie.duration,t/1000)
+  }
+  clock.value=String(Math.round(t*1000)/1000)
+}
+function dropMedia() {
+  movie.pause()
+  movie.removeAttribute("src")
+  if(url) {movie.load();URL.revokeObjectURL(url);url=null}
+  movie.hidden=$("replace").hidden=true
+  $("placeholder").hidden=false
+  clock.value=""
+}
+function changed(rows) {
+  if(rows.length) answers.set(take().id,rows)
+  else answers.delete(take().id)
+  dirty.add(group)
+  summary()
+}
+function mark(key) {
+  if(!movie.paused && url) {
+    movie.pause()
+    clock.value=Math.round(movie.currentTime*1000)
+  }
+  const t=clock.valueAsNumber
+  if(!Number.isFinite(t)||t<0||t>3600000) {
+    report("请选择回放时刻，或填写 0 到 3600000 范围内的毫秒数。",true); clock.focus(); return
+  }
+  const rows=[...events(),[t,key]].sort((a,b)=>a[0]-b[0])
+  if(!valid(take(),rows)) {
+    report("请检查时间顺序。边界只能记录一次，插话先开始再结束，观察结束须位于最后。",true)
+    return
+  }
+  changed(rows)
+  $("timeline").children[rows.findLastIndex(r=>r[0]===t)]?.scrollIntoView({block:"nearest"})
+}
+function summary() {
+  const rows=events(), codes=new Set(rows.map(r=>r[1]))
+  $("count").textContent=rows.length
+  $("emptylist").hidden=rows.length>0
+  const guide=[]
+  if(!codes.has("opening.end")) guide.push("开场说完")
+  if(take().cue && !codes.has("cue.start")) guide.push("插话开始")
+  if(take().cue && !codes.has("cue.end")) guide.push("插话说完")
+  if(!codes.has("observe.end")) guide.push("观察结束")
+  let message=guide.length ? "待核对　"+guide.join("、") : "边界已记录。请核实操作、提交次数和观察时长。"
+  if(codes.has("observe.end") && rows.length>1 && rows.at(-1)[0]-rows.at(-2)[0]<plan.observation_ms)
+    message="最后一个事件距观察结束不足 2 秒。请核对末次操作与观察时长。"
+  report(message)
+  const box=$("timeline")
+  box.replaceChildren()
+  rows.forEach(([t,key],i)=>{
+    const row=document.createElement("div")
+    row.className="event"
+    const stamp=button(String(t),()=>seek(t),"num")
+    stamp.title="定位到 "+t+" ms"
+    const label=document.createElement("span")
+    label.textContent=labels[key]
+    label.title=key
+    const remove=button("×",()=>{
+      const next=events().filter((_,j)=>i!==j)
+      if(!valid(take(),next)) {report("请先删除插话结束事件。",true);return}
+      changed(next)
+    },"erase")
+    remove.setAttribute("aria-label","删除 "+t+" ms "+labels[key])
+    row.append(stamp,label,remove); box.append(row)
+  })
+  for(const b of $("boundaries").children) b.disabled=codes.has(b.dataset.key)
+  const done=list.filter(c=>answers.get(c.id)?.some(r=>r[1]==="observe.end")).length
+  $("progress").textContent="已记录观察结束 "+done+" / "+list.length+(dirty.has(group)?"　· 未导出":"")
+  $("prev").disabled=index===0
+  $("next").disabled=index===list.length-1
+  $("blank").disabled=list.every(c=>answers.has(c.id))
+  $("export").disabled=!list.some(c=>answers.has(c.id)) && !dirty.has(group)
+  list.forEach((c,i)=>{
+    $("case").options[i].textContent=String(i+1).padStart(2,"0")+"　"+title(c)+(answers.has(c.id)?" •":"")
+  })
+}
+function select(source, pos=0) {
+  dropMedia()
+  group=source; list=assignments(group); index=pos
+  $("source").value=group
+  $("case").replaceChildren(...list.map(c=>new Option(title(c),c.id)))
+  $("case").selectedIndex=index
+  const c=take(), task=c.id.split(".")[0], allowed=codeSet(c)
+  $("heading").textContent=titles[task]
+  $("environment").textContent=c.app==="native" ? "Windows 窗口":"浏览器"
+  $("initial").textContent=c.initial
+  $("opening").textContent=c.opening.join("　〔停顿 "+c.pause_ms+" ms〕　")
+  $("cuebox").hidden=!c.cue
+  $("trigger").textContent=triggers[c.trigger] || ""
+  $("cue").textContent=(c.other_speaker?"另一说话人　":"")+(c.cue||"")
+  $("details").textContent=details[task]
+  const extra=Object.keys(labels).filter(k=>common.includes(k)&&!boundaries.includes(k))
+  for(const [name,keys] of [["boundaries",boundaries],["application",Object.keys(labels).filter(k=>actions[task].includes(k))],["other",extra]]) {
+    const panel=$(name)
+    panel.replaceChildren()
+    for(const key of keys.filter(k=>allowed.includes(k))) {
+      const cls=key.startsWith("cue.")?"cue":key==="observe.end"?"finish":name==="boundaries"?"moment":""
+      const b=button(labels[key],()=>mark(key),cls)
+      b.title=key; b.dataset.key=key; panel.append(b)
+    }
+  }
+  summary()
+}
+$("prev").onclick=()=>{if(index>0)select(group,index-1)}
+$("next").onclick=()=>{if(index<list.length-1)select(group,index+1)}
+$("source").onchange=e=>select(e.target.value)
+$("case").onchange=e=>select(group,e.target.selectedIndex)
+$("blank").onclick=()=>{
+  for(let i=1;i<=list.length;i++) {
+    const pos=(index+i)%list.length
+    if(!answers.has(list[pos].id)) {select(group,pos);break}
+  }
+}
+$("back").onclick=()=>seek(Math.max(0,(clock.valueAsNumber||0)-100))
+$("ahead").onclick=()=>seek((clock.valueAsNumber||0)+100)
+clock.onfocus=()=>movie.pause()
+clock.onchange=()=>seek(clock.valueAsNumber)
+movie.ontimeupdate=()=>{if(url&&document.activeElement!==clock)clock.value=Math.round(movie.currentTime*1000)}
+movie.onerror=()=>{
+  if(url&&movie.error){dropMedia();report("无法加载本地媒体。请检查格式，或直接填写毫秒数。",true)}
+}
+for(const id of ["open","open2"]) $(id).onchange=e=>{
+  const file=e.target.files[0]
+  if(!file)return
+  e.target.value=""
+  dropMedia()
+  url=URL.createObjectURL(file)
+  movie.src=url; movie.hidden=$("replace").hidden=false
+  $("placeholder").hidden=true; clock.value=0
+  summary()
+}
+function output() {
+  return {plan:plan.sha256,source:group,calls_observed:false,
+    rows:list.filter(c=>answers.has(c.id)).map(c=>({id:c.id,events:answers.get(c.id)}))}
+}
+$("export").onclick=()=>{
+  const blob=new Blob([JSON.stringify(output(),null,2)+"\n"],{type:"application/json"})
+  const href=URL.createObjectURL(blob), a=document.createElement("a")
+  a.href=href; a.download="windows-"+group+".json"
+  document.body.append(a); a.click(); a.remove()
+  setTimeout(()=>URL.revokeObjectURL(href),60000)
+  dirty.delete(group); summary()
+  report("已请求下载本组事件。请在关闭前确认文件保存成功。")
+}
+function restore(raw) {
+  if(!raw||raw.plan!==plan.sha256||!channels.includes(raw.source)||raw.calls_observed!==false||
+    Object.keys(raw).length!==4||!Array.isArray(raw.rows)||raw.rows.length>48) return false
+  const table=assignments(raw.source), fresh=new Map()
+  for(const row of raw.rows){
+    const c=table.find(x=>x.id===row?.id)
+    if(!c||Object.keys(row).length!==2||fresh.has(row.id)||!valid(c,row.events)||!row.events.length)return false
+    fresh.set(row.id,row.events)
+  }
+  if((dirty.has(raw.source)||table.some(c=>answers.has(c.id))) &&
+    !confirm("当前已有该组记录。载入文件会替换本页这一组，继续吗？"))return null
+  table.forEach(c=>answers.delete(c.id))
+  for(const [k,v] of fresh)answers.set(k,v)
+  dirty.delete(raw.source)
+  select(raw.source)
+  return true
+}
+$("import").onchange=async e=>{
+  const file=e.target.files[0]
+  if(!file)return
+  e.target.value=""
+  let loaded=false
+  try{ if(file.size<=24*1024*1024)loaded=restore(JSON.parse(await file.text())) }catch{}
+  if(loaded===false)report("导入失败。请核对标注格式、计划版本、事件顺序和文件大小。",true)
+  if(loaded)report("已载入本组标注，媒体文件须重新选择。")
+}
+window.addEventListener("beforeunload",e=>{if(dirty.size){e.preventDefault();e.returnValue=true}})
+$("hash").textContent=plan.sha256.slice(0,16)
+select("synthetic")
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 """Package the local synthetic SAPI samples. Never read the microphone."""
+import argparse
 import json
 from pathlib import Path
 import tarfile
@@ -20,7 +21,10 @@ def load(path):
 
 
 def main():
-    source, folder = Path("runs/asr-synthetic-source"), Path("runs/asr-synthetic")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path("runs"))
+    root = parser.parse_args().root
+    source, folder = root/"asr-synthetic-source", root/"asr-synthetic"
     folder.mkdir(parents=True, exist_ok=True)
     voices = json.loads((source / "voices.json").read_text(encoding="utf-8-sig"))
     rng = np.random.default_rng(20261226)
@@ -42,9 +46,9 @@ def main():
             w.writeframes(np.clip(np.rint(pcm), -32768, 32767).astype("<i2").tobytes())
         manifest.append(dict(**voice, source="synthetic", duration_ms=len(pcm) / 16,
                              synthetic_snr_db=snr, short_pause=case["scenario"] == "short_pause"))
-    Path("runs/asr-synthetic-manifest.jsonl").write_text(
+    (root/"asr-synthetic-manifest.jsonl").write_text(
         "".join(json.dumps(row) + "\n" for row in manifest), encoding="utf-8")
-    archive = Path("runs/asr-synthetic.tar.gz")
+    archive = root/"asr-synthetic.tar.gz"
     with tarfile.open(archive, "w:gz") as out:
         for row in manifest:
             path = folder / (row["id"] + ".wav")

@@ -1,0 +1,1001 @@
+{
+  "schema": 1,
+  "side": "client",
+  "instance_filtered": false,
+  "trace_filtered": false,
+  "malformed_rows_in_file": 0,
+  "sessions": [
+    {
+      "trace": "ec12290000000001",
+      "closed": true,
+      "counts": {
+        "open": 1,
+        "admission": 1,
+        "pong": 34,
+        "ready": 1,
+        "frame": 474,
+        "same_pixels": 450,
+        "reused_rgb": 450,
+        "typed": 6,
+        "say": 6,
+        "step": 24,
+        "real_steps": 12,
+        "say_with_input": 6,
+        "carried": 24,
+        "model_queue": 36,
+        "duplicate": 90,
+        "result": 12,
+        "heard": 6,
+        "heard_with_input": 6,
+        "closed": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "capture_ms": {
+          "n": 474,
+          "p50": 1.874,
+          "p95": 5.784,
+          "maximum": 11.977
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 6997.0,
+          "p95": 58506.0,
+          "maximum": 58517.0
+        },
+        "changed_capture_ms": {
+          "n": 24,
+          "p50": 7.152,
+          "p95": 11.72,
+          "maximum": 11.977
+        },
+        "changed_encode_ms": {
+          "n": 24,
+          "p50": 5.666,
+          "p95": 8.8,
+          "maximum": 8.918
+        },
+        "dispatch_ms": {
+          "n": 12,
+          "p50": 0.28,
+          "p95": 0.695,
+          "maximum": 0.695
+        },
+        "encode_ms": {
+          "n": 474,
+          "p50": 0.463,
+          "p95": 1.597,
+          "maximum": 8.918
+        },
+        "frame_bytes": {
+          "n": 474,
+          "p50": 0.0,
+          "p95": 6359.0,
+          "maximum": 58517.0
+        },
+        "frame_to_input_ms": {
+          "n": 12,
+          "p50": 665.644,
+          "p95": 771.744,
+          "maximum": 771.744
+        },
+        "heard_to_input_ms": {
+          "n": 6,
+          "p50": 669.263,
+          "p95": 1046.712,
+          "maximum": 1046.712
+        },
+        "rtt_ms": {
+          "n": 34,
+          "p50": 1.638,
+          "p95": 12.059,
+          "maximum": 12.771
+        },
+        "say_to_input_ms": {
+          "n": 6,
+          "p50": 660.45,
+          "p95": 1305.886,
+          "maximum": 1305.886
+        },
+        "submit_to_input_ms": {
+          "n": 6,
+          "p50": 665.629,
+          "p95": 1312.538,
+          "maximum": 1312.538
+        },
+        "submit_to_say_ms": {
+          "n": 6,
+          "p50": 2.963,
+          "p95": 7.638,
+          "maximum": 7.638
+        },
+        "units_wait_ms": {
+          "n": 1,
+          "p50": 13.278,
+          "p95": 13.278,
+          "maximum": 13.278
+        },
+        "voice_to_heard_ms": {
+          "n": 6,
+          "p50": 205.391,
+          "p95": 207.941,
+          "maximum": 207.941
+        },
+        "voice_to_input_ms": {
+          "n": 6,
+          "p50": 875.752,
+          "p95": 1252.223,
+          "maximum": 1252.223
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000002",
+      "closed": true,
+      "counts": {
+        "open": 1,
+        "admission": 1,
+        "pong": 35,
+        "ready": 1,
+        "frame": 490,
+        "same_pixels": 466,
+        "reused_rgb": 466,
+        "typed": 6,
+        "say": 6,
+        "step": 24,
+        "real_steps": 12,
+        "say_with_input": 6,
+        "carried": 24,
+        "model_queue": 45,
+        "duplicate": 90,
+        "result": 12,
+        "heard": 6,
+        "heard_with_input": 6,
+        "closed": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "capture_ms": {
+          "n": 490,
+          "p50": 1.946,
+          "p95": 5.097,
+          "maximum": 13.55
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 8487.0,
+          "p95": 58651.0,
+          "maximum": 58657.0
+        },
+        "changed_capture_ms": {
+          "n": 24,
+          "p50": 6.69,
+          "p95": 9.835,
+          "maximum": 13.55
+        },
+        "changed_encode_ms": {
+          "n": 24,
+          "p50": 2.054,
+          "p95": 11.44,
+          "maximum": 16.277
+        },
+        "dispatch_ms": {
+          "n": 12,
+          "p50": 0.398,
+          "p95": 4.511,
+          "maximum": 4.511
+        },
+        "encode_ms": {
+          "n": 490,
+          "p50": 0.486,
+          "p95": 1.587,
+          "maximum": 16.277
+        },
+        "frame_bytes": {
+          "n": 490,
+          "p50": 0.0,
+          "p95": 0.0,
+          "maximum": 58657.0
+        },
+        "frame_to_input_ms": {
+          "n": 12,
+          "p50": 664.513,
+          "p95": 772.805,
+          "maximum": 772.805
+        },
+        "heard_to_input_ms": {
+          "n": 6,
+          "p50": 655.626,
+          "p95": 1219.181,
+          "maximum": 1219.181
+        },
+        "rtt_ms": {
+          "n": 35,
+          "p50": 1.738,
+          "p95": 9.36,
+          "maximum": 10.115
+        },
+        "say_to_input_ms": {
+          "n": 6,
+          "p50": 661.826,
+          "p95": 1313.226,
+          "maximum": 1313.226
+        },
+        "submit_to_input_ms": {
+          "n": 6,
+          "p50": 665.728,
+          "p95": 1316.953,
+          "maximum": 1316.953
+        },
+        "submit_to_say_ms": {
+          "n": 6,
+          "p50": 2.91,
+          "p95": 4.881,
+          "maximum": 4.881
+        },
+        "units_wait_ms": {
+          "n": 1,
+          "p50": 10.776,
+          "p95": 10.776,
+          "maximum": 10.776
+        },
+        "voice_to_heard_ms": {
+          "n": 6,
+          "p50": 211.425,
+          "p95": 219.775,
+          "maximum": 219.775
+        },
+        "voice_to_input_ms": {
+          "n": 6,
+          "p50": 873.218,
+          "p95": 1431.267,
+          "maximum": 1431.267
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000003",
+      "closed": true,
+      "counts": {
+        "open": 1,
+        "admission": 1,
+        "pong": 34,
+        "ready": 1,
+        "frame": 475,
+        "same_pixels": 451,
+        "reused_rgb": 451,
+        "typed": 6,
+        "say": 6,
+        "step": 24,
+        "real_steps": 12,
+        "say_with_input": 6,
+        "carried": 24,
+        "model_queue": 31,
+        "duplicate": 90,
+        "result": 12,
+        "heard": 6,
+        "heard_with_input": 6,
+        "closed": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "capture_ms": {
+          "n": 475,
+          "p50": 1.944,
+          "p95": 5.286,
+          "maximum": 10.817
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 8473.0,
+          "p95": 58724.0,
+          "maximum": 58729.0
+        },
+        "changed_capture_ms": {
+          "n": 24,
+          "p50": 7.777,
+          "p95": 9.208,
+          "maximum": 10.817
+        },
+        "changed_encode_ms": {
+          "n": 24,
+          "p50": 5.925,
+          "p95": 8.807,
+          "maximum": 9.146
+        },
+        "dispatch_ms": {
+          "n": 12,
+          "p50": 0.251,
+          "p95": 3.2,
+          "maximum": 3.2
+        },
+        "encode_ms": {
+          "n": 475,
+          "p50": 0.489,
+          "p95": 2.036,
+          "maximum": 9.146
+        },
+        "frame_bytes": {
+          "n": 475,
+          "p50": 0.0,
+          "p95": 7887.0,
+          "maximum": 58729.0
+        },
+        "frame_to_input_ms": {
+          "n": 12,
+          "p50": 663.617,
+          "p95": 770.363,
+          "maximum": 770.363
+        },
+        "heard_to_input_ms": {
+          "n": 6,
+          "p50": 656.845,
+          "p95": 1106.086,
+          "maximum": 1106.086
+        },
+        "rtt_ms": {
+          "n": 34,
+          "p50": 2.061,
+          "p95": 15.721,
+          "maximum": 26.078
+        },
+        "say_to_input_ms": {
+          "n": 6,
+          "p50": 660.795,
+          "p95": 1310.362,
+          "maximum": 1310.362
+        },
+        "submit_to_input_ms": {
+          "n": 6,
+          "p50": 664.412,
+          "p95": 1312.855,
+          "maximum": 1312.855
+        },
+        "submit_to_say_ms": {
+          "n": 6,
+          "p50": 2.584,
+          "p95": 5.714,
+          "maximum": 5.714
+        },
+        "units_wait_ms": {
+          "n": 1,
+          "p50": 16.327,
+          "p95": 16.327,
+          "maximum": 16.327
+        },
+        "voice_to_heard_ms": {
+          "n": 6,
+          "p50": 226.363,
+          "p95": 228.592,
+          "maximum": 228.592
+        },
+        "voice_to_input_ms": {
+          "n": 6,
+          "p50": 882.764,
+          "p95": 1332.637,
+          "maximum": 1332.637
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000004",
+      "closed": true,
+      "counts": {
+        "open": 1,
+        "admission": 1,
+        "pong": 35,
+        "ready": 1,
+        "frame": 484,
+        "same_pixels": 460,
+        "reused_rgb": 460,
+        "typed": 6,
+        "say": 6,
+        "model_queue": 30,
+        "step": 24,
+        "real_steps": 12,
+        "say_with_input": 6,
+        "carried": 24,
+        "duplicate": 90,
+        "result": 12,
+        "heard": 6,
+        "heard_with_input": 6,
+        "closed": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "capture_ms": {
+          "n": 484,
+          "p50": 1.925,
+          "p95": 4.725,
+          "maximum": 10.095
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 7654.0,
+          "p95": 58573.0,
+          "maximum": 58580.0
+        },
+        "changed_capture_ms": {
+          "n": 24,
+          "p50": 6.939,
+          "p95": 9.238,
+          "maximum": 10.095
+        },
+        "changed_encode_ms": {
+          "n": 24,
+          "p50": 1.997,
+          "p95": 10.39,
+          "maximum": 11.575
+        },
+        "dispatch_ms": {
+          "n": 12,
+          "p50": 0.25,
+          "p95": 4.739,
+          "maximum": 4.739
+        },
+        "encode_ms": {
+          "n": 484,
+          "p50": 0.462,
+          "p95": 1.597,
+          "maximum": 11.575
+        },
+        "frame_bytes": {
+          "n": 484,
+          "p50": 0.0,
+          "p95": 0.0,
+          "maximum": 58580.0
+        },
+        "frame_to_input_ms": {
+          "n": 12,
+          "p50": 661.496,
+          "p95": 669.652,
+          "maximum": 669.652
+        },
+        "heard_to_input_ms": {
+          "n": 6,
+          "p50": 646.532,
+          "p95": 661.763,
+          "maximum": 661.763
+        },
+        "rtt_ms": {
+          "n": 35,
+          "p50": 2.122,
+          "p95": 13.574,
+          "maximum": 15.369
+        },
+        "say_to_input_ms": {
+          "n": 6,
+          "p50": 663.018,
+          "p95": 1306.563,
+          "maximum": 1306.563
+        },
+        "submit_to_input_ms": {
+          "n": 6,
+          "p50": 666.332,
+          "p95": 1312.067,
+          "maximum": 1312.067
+        },
+        "submit_to_say_ms": {
+          "n": 6,
+          "p50": 3.021,
+          "p95": 7.404,
+          "maximum": 7.404
+        },
+        "units_wait_ms": {
+          "n": 1,
+          "p50": 10.982,
+          "p95": 10.982,
+          "maximum": 10.982
+        },
+        "voice_to_heard_ms": {
+          "n": 6,
+          "p50": 212.318,
+          "p95": 219.713,
+          "maximum": 219.713
+        },
+        "voice_to_input_ms": {
+          "n": 6,
+          "p50": 862.418,
+          "p95": 881.014,
+          "maximum": 881.014
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000005",
+      "closed": true,
+      "counts": {
+        "open": 1,
+        "admission": 1,
+        "pong": 34,
+        "ready": 1,
+        "frame": 474,
+        "same_pixels": 450,
+        "reused_rgb": 450,
+        "typed": 6,
+        "say": 6,
+        "model_queue": 33,
+        "step": 24,
+        "real_steps": 12,
+        "say_with_input": 6,
+        "carried": 24,
+        "duplicate": 90,
+        "result": 12,
+        "heard": 6,
+        "heard_with_input": 6,
+        "closed": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "capture_ms": {
+          "n": 474,
+          "p50": 1.927,
+          "p95": 5.031,
+          "maximum": 12.624
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 8018.0,
+          "p95": 58675.0,
+          "maximum": 58675.0
+        },
+        "changed_capture_ms": {
+          "n": 24,
+          "p50": 7.065,
+          "p95": 10.189,
+          "maximum": 12.624
+        },
+        "changed_encode_ms": {
+          "n": 24,
+          "p50": 3.572,
+          "p95": 10.217,
+          "maximum": 10.924
+        },
+        "dispatch_ms": {
+          "n": 12,
+          "p50": 0.226,
+          "p95": 0.713,
+          "maximum": 0.713
+        },
+        "encode_ms": {
+          "n": 474,
+          "p50": 0.493,
+          "p95": 1.565,
+          "maximum": 10.924
+        },
+        "frame_bytes": {
+          "n": 474,
+          "p50": 0.0,
+          "p95": 7513.0,
+          "maximum": 58675.0
+        },
+        "frame_to_input_ms": {
+          "n": 12,
+          "p50": 663.125,
+          "p95": 772.947,
+          "maximum": 772.947
+        },
+        "heard_to_input_ms": {
+          "n": 6,
+          "p50": 659.204,
+          "p95": 673.544,
+          "maximum": 673.544
+        },
+        "rtt_ms": {
+          "n": 34,
+          "p50": 1.811,
+          "p95": 15.044,
+          "maximum": 28.288
+        },
+        "say_to_input_ms": {
+          "n": 6,
+          "p50": 661.405,
+          "p95": 1309.976,
+          "maximum": 1309.976
+        },
+        "submit_to_input_ms": {
+          "n": 6,
+          "p50": 663.843,
+          "p95": 1315.569,
+          "maximum": 1315.569
+        },
+        "submit_to_say_ms": {
+          "n": 6,
+          "p50": 2.883,
+          "p95": 5.593,
+          "maximum": 5.593
+        },
+        "units_wait_ms": {
+          "n": 1,
+          "p50": 15.702,
+          "p95": 15.702,
+          "maximum": 15.702
+        },
+        "voice_to_heard_ms": {
+          "n": 6,
+          "p50": 215.866,
+          "p95": 219.077,
+          "maximum": 219.077
+        },
+        "voice_to_input_ms": {
+          "n": 6,
+          "p50": 874.382,
+          "p95": 892.775,
+          "maximum": 892.775
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000006",
+      "closed": true,
+      "counts": {
+        "open": 1,
+        "admission": 1,
+        "pong": 35,
+        "ready": 1,
+        "frame": 485,
+        "same_pixels": 461,
+        "reused_rgb": 461,
+        "typed": 6,
+        "say": 6,
+        "model_queue": 33,
+        "step": 24,
+        "real_steps": 12,
+        "say_with_input": 6,
+        "carried": 24,
+        "duplicate": 90,
+        "result": 12,
+        "heard": 6,
+        "heard_with_input": 6,
+        "closed": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "capture_ms": {
+          "n": 485,
+          "p50": 1.901,
+          "p95": 5.124,
+          "maximum": 10.847
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 6946.0,
+          "p95": 58765.0,
+          "maximum": 58765.0
+        },
+        "changed_capture_ms": {
+          "n": 24,
+          "p50": 8.308,
+          "p95": 9.478,
+          "maximum": 10.847
+        },
+        "changed_encode_ms": {
+          "n": 24,
+          "p50": 2.117,
+          "p95": 8.76,
+          "maximum": 9.296
+        },
+        "dispatch_ms": {
+          "n": 12,
+          "p50": 0.272,
+          "p95": 0.469,
+          "maximum": 0.469
+        },
+        "encode_ms": {
+          "n": 485,
+          "p50": 0.48,
+          "p95": 1.795,
+          "maximum": 9.296
+        },
+        "frame_bytes": {
+          "n": 485,
+          "p50": 0.0,
+          "p95": 0.0,
+          "maximum": 58765.0
+        },
+        "frame_to_input_ms": {
+          "n": 12,
+          "p50": 663.354,
+          "p95": 774.249,
+          "maximum": 774.249
+        },
+        "heard_to_input_ms": {
+          "n": 6,
+          "p50": 655.693,
+          "p95": 670.657,
+          "maximum": 670.657
+        },
+        "rtt_ms": {
+          "n": 35,
+          "p50": 1.378,
+          "p95": 5.153,
+          "maximum": 10.176
+        },
+        "say_to_input_ms": {
+          "n": 6,
+          "p50": 663.943,
+          "p95": 1311.636,
+          "maximum": 1311.636
+        },
+        "submit_to_input_ms": {
+          "n": 6,
+          "p50": 666.783,
+          "p95": 1316.839,
+          "maximum": 1316.839
+        },
+        "submit_to_say_ms": {
+          "n": 6,
+          "p50": 3.0,
+          "p95": 7.449,
+          "maximum": 7.449
+        },
+        "units_wait_ms": {
+          "n": 1,
+          "p50": 10.621,
+          "p95": 10.621,
+          "maximum": 10.621
+        },
+        "voice_to_heard_ms": {
+          "n": 6,
+          "p50": 217.779,
+          "p95": 220.131,
+          "maximum": 220.131
+        },
+        "voice_to_input_ms": {
+          "n": 6,
+          "p50": 870.843,
+          "p95": 889.64,
+          "maximum": 889.64
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000007",
+      "closed": true,
+      "counts": {
+        "open": 1,
+        "admission": 1,
+        "pong": 34,
+        "ready": 1,
+        "frame": 475,
+        "same_pixels": 451,
+        "reused_rgb": 451,
+        "typed": 6,
+        "say": 6,
+        "step": 24,
+        "real_steps": 12,
+        "say_with_input": 6,
+        "carried": 24,
+        "model_queue": 36,
+        "duplicate": 90,
+        "result": 12,
+        "heard": 6,
+        "heard_with_input": 6,
+        "closed": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "capture_ms": {
+          "n": 475,
+          "p50": 1.919,
+          "p95": 5.714,
+          "maximum": 10.157
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 8991.0,
+          "p95": 58598.0,
+          "maximum": 58598.0
+        },
+        "changed_capture_ms": {
+          "n": 24,
+          "p50": 7.174,
+          "p95": 9.681,
+          "maximum": 10.157
+        },
+        "changed_encode_ms": {
+          "n": 24,
+          "p50": 2.395,
+          "p95": 8.453,
+          "maximum": 8.793
+        },
+        "dispatch_ms": {
+          "n": 12,
+          "p50": 0.251,
+          "p95": 0.565,
+          "maximum": 0.565
+        },
+        "encode_ms": {
+          "n": 475,
+          "p50": 0.482,
+          "p95": 1.642,
+          "maximum": 8.793
+        },
+        "frame_bytes": {
+          "n": 475,
+          "p50": 0.0,
+          "p95": 8240.0,
+          "maximum": 58598.0
+        },
+        "frame_to_input_ms": {
+          "n": 12,
+          "p50": 659.758,
+          "p95": 775.542,
+          "maximum": 775.542
+        },
+        "heard_to_input_ms": {
+          "n": 6,
+          "p50": 657.611,
+          "p95": 667.239,
+          "maximum": 667.239
+        },
+        "rtt_ms": {
+          "n": 34,
+          "p50": 1.677,
+          "p95": 10.427,
+          "maximum": 21.115
+        },
+        "say_to_input_ms": {
+          "n": 6,
+          "p50": 663.627,
+          "p95": 1312.36,
+          "maximum": 1312.36
+        },
+        "submit_to_input_ms": {
+          "n": 6,
+          "p50": 668.03,
+          "p95": 1315.766,
+          "maximum": 1315.766
+        },
+        "submit_to_say_ms": {
+          "n": 6,
+          "p50": 2.845,
+          "p95": 7.326,
+          "maximum": 7.326
+        },
+        "units_wait_ms": {
+          "n": 1,
+          "p50": 21.615,
+          "p95": 21.615,
+          "maximum": 21.615
+        },
+        "voice_to_heard_ms": {
+          "n": 6,
+          "p50": 216.493,
+          "p95": 219.886,
+          "maximum": 219.886
+        },
+        "voice_to_input_ms": {
+          "n": 6,
+          "p50": 863.028,
+          "p95": 883.867,
+          "maximum": 883.867
+        }
+      }
+    },
+    {
+      "trace": "ec12290000000008",
+      "closed": true,
+      "counts": {
+        "open": 1,
+        "admission": 1,
+        "pong": 35,
+        "ready": 1,
+        "frame": 490,
+        "same_pixels": 466,
+        "reused_rgb": 466,
+        "typed": 6,
+        "say": 6,
+        "model_queue": 38,
+        "step": 24,
+        "real_steps": 12,
+        "say_with_input": 6,
+        "carried": 24,
+        "duplicate": 90,
+        "result": 12,
+        "heard": 6,
+        "heard_with_input": 6,
+        "closed": 1
+      },
+      "unavailable": {},
+      "metrics": {
+        "capture_ms": {
+          "n": 490,
+          "p50": 1.892,
+          "p95": 4.921,
+          "maximum": 12.149
+        },
+        "changed_bytes": {
+          "n": 24,
+          "p50": 6550.0,
+          "p95": 58803.0,
+          "maximum": 58803.0
+        },
+        "changed_capture_ms": {
+          "n": 24,
+          "p50": 7.36,
+          "p95": 9.976,
+          "maximum": 12.149
+        },
+        "changed_encode_ms": {
+          "n": 24,
+          "p50": 2.121,
+          "p95": 8.874,
+          "maximum": 10.147
+        },
+        "dispatch_ms": {
+          "n": 12,
+          "p50": 0.35,
+          "p95": 0.662,
+          "maximum": 0.662
+        },
+        "encode_ms": {
+          "n": 490,
+          "p50": 0.493,
+          "p95": 1.732,
+          "maximum": 10.147
+        },
+        "frame_bytes": {
+          "n": 490,
+          "p50": 0.0,
+          "p95": 0.0,
+          "maximum": 58803.0
+        },
+        "frame_to_input_ms": {
+          "n": 12,
+          "p50": 666.363,
+          "p95": 771.339,
+          "maximum": 771.339
+        },
+        "heard_to_input_ms": {
+          "n": 6,
+          "p50": 659.302,
+          "p95": 1105.493,
+          "maximum": 1105.493
+        },
+        "rtt_ms": {
+          "n": 35,
+          "p50": 1.597,
+          "p95": 5.59,
+          "maximum": 7.477
+        },
+        "say_to_input_ms": {
+          "n": 6,
+          "p50": 663.305,
+          "p95": 1305.325,
+          "maximum": 1305.325
+        },
+        "submit_to_input_ms": {
+          "n": 6,
+          "p50": 667.361,
+          "p95": 1313.276,
+          "maximum": 1313.276
+        },
+        "submit_to_say_ms": {
+          "n": 6,
+          "p50": 2.889,
+          "p95": 7.95,
+          "maximum": 7.95
+        },
+        "units_wait_ms": {
+          "n": 1,
+          "p50": 7.869,
+          "p95": 7.869,
+          "maximum": 7.869
+        },
+        "voice_to_heard_ms": {
+          "n": 6,
+          "p50": 226.39,
+          "p95": 227.905,
+          "maximum": 227.905
+        },
+        "voice_to_input_ms": {
+          "n": 6,
+          "p50": 884.726,
+          "p95": 1333.56,
+          "maximum": 1333.56
+        }
+      }
+    }
+  ]
+}

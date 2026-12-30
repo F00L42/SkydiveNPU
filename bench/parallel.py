@@ -6,6 +6,7 @@ write ready.json), rounds, sync_rounds (repeat with ready-2.json/go-2.json,
 etc.), timeout (seconds per round), wav (16 kHz mono PCM16),
 expect (required substring of ASR), task (text mode), stop_ms and server.
 shift_ms moves all targets once during speech to test stale visual prefill.
+rotate cycles all text, all WAV, odd WAV, even WAV for the local team soak.
 No window, input injection, keyboard hook or microphone is used here.
 """
 import json
@@ -13,12 +14,13 @@ import math
 import os
 from pathlib import Path
 import time
+from types import SimpleNamespace
 import wave
 
-import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from client.__main__ import run_session
+from client.capture import CaptureWorker
 from client.desktop import DRAW, ENDINGS, View, points
 from client.session import Session, ms
 from deploy import blue
@@ -52,6 +54,20 @@ def clip(path):
     return data + bytes(-len(data) % 640 + 32000), len(data) / 32
 
 
+def voice_round(slot, number):
+    """Each four-round cycle exercises both modes twice on every installation."""
+    return (False, True, slot % 2 == 1, slot % 2 == 0)[(number-1) % 4]
+
+
+class Surface:
+    """Synthetic BGRX frames. Never instantiate a desktop grabber."""
+    def grab(self, view, cancelled):
+        return SimpleNamespace(raw=bytearray(self.raw), size=view.size)
+
+    def close(self):
+        self.raw = b""
+
+
 class Board:
     size = 1280, 736
     hwnd = 1  # Select restricted-window prompting and a zero animation delay.
@@ -60,6 +76,8 @@ class Board:
         self.boxes = GRID if large or slot > 5 else BOXES
         self.target = slot - 1
         self.view = View((0, 0, *self.size), self.size, slot)
+        self.surface = Surface()
+        self.video = CaptureWorker(lambda surface=self.surface: surface)
         fonts = Path(os.environ["SystemRoot"]) / "Fonts"
         font = next(p for p in (fonts / "msyhbd.ttc", fonts / "msyh.ttc",
                                 fonts / "simhei.ttf", fonts / "simsun.ttc") if p.is_file())
@@ -89,16 +107,16 @@ class Board:
                      "white" if active else color, self.big, anchor="mm")
         title = "尚未选择" if selected is None else "已选择　" + LABELS[selected]
         ink.text((640, 633), title, "#1f3149", self.small, anchor="mm")
-        self.pixels = np.asarray(image)
+        self.surface.raw = image.tobytes("raw", "BGRX")
 
     def pointer(self):
         return self.xy
 
-    def capture(self):
-        return self.pixels, self.view
+    def current(self):
+        return self.view
 
     def close(self):
-        pass
+        self.video.close()
 
     def drop(self):
         pass
@@ -132,27 +150,37 @@ class Probe(Session):
         self.count = plan.get("rounds", 1)
         self.limit = 1000 * float(plan.get("timeout", 60))
         self.stop_ms = plan.get("stop_ms")
-        if (type(self.count) is not int or not 1 <= self.count <= 20 or not 0 < self.limit <= 600000
+        self.rotate = plan.get("rotate", False)
+        if type(self.rotate) is not bool or (self.rotate and (
+                not plan.get("sync_rounds") or not plan.get("go") or not plan.get("wav")
+                or self.stop_ms is not None or plan.get("shift_ms") is not None)):
+            raise ValueError("Rotation requires synchronized rounds and a WAV, no stop or shift")
+        max_rounds = 800 if self.rotate else 20
+        if (type(self.count) is not int or not 1 <= self.count <= max_rounds or not 0 < self.limit <= 600000
                 or self.stop_ms is not None and (self.count != 1 or not 0 < self.stop_ms < self.limit)):
             raise ValueError("Invalid rounds, timeout or stop_ms")
         label = LABELS[board.target]
         self.task = plan.get("task", f"请点击{label}按钮，只点击一次。")
         self.expect = "".join(plan.get("expect", label).split())
-        self.data, self.audio_ms = clip(plan["wav"]) if plan.get("wav") else (None, None)
+        self.clip = clip(plan["wav"]) if plan.get("wav") else (None, None)
         self.shift_ms = plan.get("shift_ms")
-        if self.shift_ms is not None and (self.data is None or type(self.shift_ms) is not int
-                                          or not 0 < self.shift_ms < self.audio_ms):
+        if self.shift_ms is not None and (self.clip[0] is None or type(self.shift_ms) is not int
+                                          or not 0 < self.shift_ms < self.clip[1]):
             raise ValueError("shift_ms must fall within the speech clip")
         self.ready_at = self.go_at = self.begin = self.finish = None
         self.rows = []
         self.reset_metrics()
 
     def reset_metrics(self):
+        voice = not self.rotate or voice_round(self.plan["slot"], len(self.rows)+1)
+        self.data, self.audio_ms = self.clip if voice else (None, None)
         self.shifted = None
         self.begin = self.finish = self.outcome = self.heard_at = self.last = None
         self.start_at = self.stop_at = self.sent_at = None
         self.matches = []
         self.sent = 0
+        self.retired_at = None
+        self.after_stop = 0
 
     def barrier(self):
         number = len(self.rows) + 1
@@ -181,12 +209,20 @@ class Probe(Session):
             self.outcome, self.finish, self.final_frame = d["status"], ms(), self.n
             if self.outcome != "done" or len(self.rows) + 1 == self.count:
                 self.ending = self.outcome  # Session.play flushes the final frame.
+        elif event == "stopped" and self.request_fifo and self.stop_at is not None:
+            # Observe the peer's retirement boundary, not just a local button press.
+            return
         elif event in ("stopped", "asr_error", "server_error", "stuck"):
             self.result = event
 
     def log(self, kind, **fields):
         if kind == "heard" and self.last is None:
             self.last = fields.get("last")
+        if self.stop_at is not None:
+            if kind == "retired":
+                self.retired_at = ms()
+            elif kind == "step" and fields.get("real"):
+                self.after_stop += 1
         super().log(kind, **fields)
 
     def _commands(self):
@@ -232,6 +268,9 @@ class Probe(Session):
             self.log("bench_shift", number=len(self.rows) + 1)
         if elapsed >= self.limit:
             self.result = "timeout"
+        elif self.stop_at is not None:
+            if self.retired_at is not None and now - self.retired_at >= 500:
+                self.result = "stopped"
         elif self.stop_ms is not None and elapsed >= self.stop_ms:
             self.stop_at = now
             self.stop()
@@ -274,10 +313,14 @@ class Probe(Session):
             ok = ok and self.shifted is not None and self.last is not None and self.shifted < self.last
         if self.stop_ms is not None:
             ok = (stopped and (self.sent_at is not None or self.sent > 0)
-                  and len(actions) == hits <= 1 and all(t < self.stop_at for t, *_ in self.desk.actions))
+                  and (not self.request_fifo or self.retired_at is not None)
+                  and not self.after_stop and len(actions) == hits <= 1
+                  and all(t < self.stop_at for t, *_ in self.desk.actions))
         return dict(slot=self.plan["slot"], mode="wav" if self.data else "text", ok=ok,
                     status=status, start_at=self.start_at, end_at=time.time(), stopped=stopped,
                     stop_ms=diff(self.stop_at, start), audio_ms=self.audio_ms, asr_match=asr,
+                    stop_ack_ms=diff(self.retired_at, self.stop_at),
+                    steps_after_stop=self.after_stop if self.stop_at is not None else None,
                     heard_count=len(self.matches), heard_ms=diff(self.heard_at, origin),
                     heard_from_start_ms=diff(self.heard_at, start),
                     last_sound_ms=diff(self.last, start), sent_ms=diff(self.sent_at, start),
@@ -290,7 +333,8 @@ class Probe(Session):
         rows = self.rows + [self.row(status)]
         return {**rows[0], "ready_at": self.ready_at, "end_at": time.time(), "status": status,
                 "ok": len(rows) == self.count and all(row["ok"] for row in rows),
-                "rounds": rows, "frames": self.n, "audio_packets": self.pieces, "rejects": self.errors}
+                "rounds": rows, "frames": self.n, "audio_packets": self.pieces, "rejects": self.errors,
+                "frame_worker": bool(self.video.thread and self.video.finished)}
 
 
 def run_plan(path, config):
@@ -302,6 +346,7 @@ def run_plan(path, config):
             return 1
     except (OSError, KeyError, ValueError, TypeError):
         return 1
+    from deploy import relay
     try:
         if type(plan["slot"]) is not int or not 1 <= plan["slot"] <= 8:
             raise ValueError("Invalid slot")
@@ -314,7 +359,11 @@ def run_plan(path, config):
             blue.endpoint(server)
         session = Probe(plan, out)
         result = session.report(run_session(session, server))
+        if not result["ok"] and session.gateway_status is not None and session.gateway_status.denial:
+            result["access"] = relay.AccessError(session.gateway_status.denial).code
     except Exception as exc:
         result = dict(ok=False, status="error", error=type(exc).__name__, rounds=[])
+        if access := relay.failure_code(exc):
+            result["access"] = access
     publish(out / "result.json", result)
     return 0 if result["ok"] else 1

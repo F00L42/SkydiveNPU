@@ -4,9 +4,12 @@ Run a single gateway per backend, with a private state directory on local disk.
 Only the enrollment database persists. Reservations and single-use tickets are
 discarded at shutdown. Neither tickets nor SSH/FlashCUA keys go in the ZIP.
 """
+from __future__ import annotations
+
 import argparse
 import collections
 import contextlib
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -138,6 +141,71 @@ def _load(path):
     return value
 
 
+_HEARTBEAT_READS = 5 if os.name == "nt" else 1
+
+
+def _heartbeat(path):
+    # Read the timestamp and data from the same generation. Windows can
+    # briefly deny open while replacing the file. No retry of stale or
+    # inconsistent snapshots, and never reuse a previous admission decision.
+    for attempt in range(_HEARTBEAT_READS):
+        try:
+            with path.open("rb") as f:
+                stamp = os.fstat(f.fileno()).st_mtime
+                data = f.read(8193)
+            break
+        except PermissionError:
+            if attempt + 1 == _HEARTBEAT_READS:
+                raise
+            time.sleep(.002)
+    if abs(time.time() - stamp) >= 5 or len(data) > 8192:
+        raise ValueError
+    value = json.loads(data)
+    if not isinstance(value, dict):
+        raise ValueError
+    return value
+
+
+@dataclass(frozen=True, repr=False)
+class Backend:
+    port: int
+    key: bytes
+    status: dict
+    usage: dict
+    instance: str
+    close_port: int | None = None
+
+
+class StreamStop(threading.Event):
+    """End one desktop. Only the gateway holds its local close notice."""
+    def __init__(self, port):
+        super().__init__()
+        self.port = port
+        self.notice = secrets.token_bytes(32) if port else None
+        self._once = threading.Lock()
+
+    def set(self):
+        # The TLS reader observes EOF before the forwarding loop returns
+        # from select(). A simultaneous revocation must not notify twice.
+        with self._once:
+            if self.is_set():
+                return
+            super().set()
+        if self.notice:
+            # Keep QUIC's ordinary disconnect path if local delivery fails.
+            # No credential, session ID or user-controlled packet/port.
+            with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.setblocking(False)
+                s.sendto(self.notice, (tunnel.HOST, self.port))
+
+
+@dataclass(frozen=True, repr=False)
+class Reservation:
+    device: str
+    expires: float
+    instance: str
+
+
 class Access:
     """One bounded reservation per device, consumed by one TLS upgrade."""
     def __init__(self, registry, ready, key_file, allow_v3=False):
@@ -147,6 +215,31 @@ class Access:
         self.tickets = {}
         self.active = {}
         self.attempts = collections.deque()
+
+    def usage(self, ready, online, models):
+        """A fresh, coherent snapshot can describe only its own live process."""
+        if self.admission == "fifo-v2":
+            return {}
+        state = self.ready.with_name("state.json")
+        try:
+            usage = _heartbeat(state)
+            if "instance_id" in ready:
+                instance = ready["instance_id"]
+                if (not isinstance(instance, str) or not re.fullmatch("[0-9a-f]{32}", instance)
+                        or usage.get("instance_id") != instance):
+                    raise ValueError
+            limits = dict(online=online, model_active=models, model_waiters=online)
+            if (any(type(usage.get(k)) is not int or not 0 <= usage[k] <= cap
+                    for k, cap in limits.items())
+                    or usage["model_active"] + usage["model_waiters"] > usage["online"]):
+                raise ValueError
+            return {k: usage[k] for k in limits}
+        except (OSError, ValueError, RecursionError):
+            # New services promise a heartbeat. Stop admitting new clients
+            # without interrupting any running ones. Old snapshots are advisory.
+            if "instance_id" in ready:
+                raise Denied("not_ready", 503) from None
+            return {}
 
     def backend(self):
         try:
@@ -164,9 +257,15 @@ class Access:
             port = tunnel._port(r["port"])
             key = tunnel._file(self.key_file, tunnel.MAX_KEY)
             tunnel._check_key(key)
-            return port, key, dict(service_id=self.registry.service_id, admission=self.admission,
-                                   mode=r["mode"], online_limit=online,
-                                   model_seqs=models, audio_streams=audio)
+            status = dict(service_id=self.registry.service_id, admission=self.admission,
+                          mode=r["mode"], online_limit=online, model_seqs=models, audio_streams=audio)
+            close_port = None
+            if not legacy and "instance_id" in r and "gateway_close_port" in r:
+                close_port = tunnel._port(r["gateway_close_port"])
+                if close_port < 1024:
+                    raise ValueError
+            return Backend(port, key, status, self.usage(r, online, models),
+                           r.get("instance_id", ""), close_port)
         except (KeyError, OSError, ValueError, RecursionError):
             raise Denied("not_ready", 503) from None
 
@@ -183,67 +282,60 @@ class Access:
 
     def _expire(self):
         now = time.monotonic()
-        for ticket, (_, expires) in tuple(self.tickets.items()):
-            if expires <= now:
+        for ticket, lease in tuple(self.tickets.items()):
+            if lease.expires <= now:
                 del self.tickets[ticket]
 
-    def _status(self, status):
+    def _status(self, backend):
         self._expire()
-        usage = {}
-        state = self.ready.with_name("state.json")
-        if self.admission != "fifo-v2":
-            try:
-                if abs(time.time() - state.stat().st_mtime) < 5:
-                    usage = _load(state)
-            except (OSError, ValueError, RecursionError):
-                pass
-
-        def count(key):
-            v = usage.get(key)
-            return v if type(v) is int and 0 <= v <= 1024 else 0
-
-        online = max(len(self.active), count("online"))
-        return dict(status, online=online, model_active=count("model_active"),
-                    model_waiters=count("model_waiters"), load_known=bool(usage),
+        status, usage = backend.status, backend.usage
+        online = max(len(self.active), usage.get("online", 0))
+        return dict(status, online=online, model_active=usage.get("model_active", 0),
+                    model_waiters=usage.get("model_waiters", 0), load_known=bool(usage),
                     available=online + len(self.tickets) < status["online_limit"])
 
     def info(self, device=None):
-        _, _, status = self.backend()
+        backend = self.backend()
         with self.lock:
-            state = self._status(status)
+            state = self._status(backend)
         if device:
             return dict(state, device_id=device)
-        return dict(status, available=state["available"])
+        return dict(backend.status, available=state["available"])
 
     def reserve(self, device):
-        _, _, status = self.backend()
+        backend = self.backend()
         with self.lock:
-            state = self._status(status)
-            if device in self.active or any(d == device for d, _ in self.tickets.values()):
+            state = self._status(backend)
+            if device in self.active or any(lease.device == device for lease in self.tickets.values()):
                 raise Denied("device_busy", 409)
             if not state["available"]:
                 raise Denied("busy", 409)
             ticket = secrets.token_urlsafe(32)
-            self.tickets[digest(ticket)] = device, time.monotonic() + 30
+            self.tickets[digest(ticket)] = Reservation(device, time.monotonic() + 30, backend.instance)
         return dict(ticket=ticket, expires_in=30)
 
+    def abandon(self, handle):
+        """Release only an unclaimed opt-in reservation on this transport."""
+        with self.lock:
+            self.tickets.pop(handle, None)
+
     @contextlib.contextmanager
-    def claim(self, ticket):
-        port, key, status = self.backend()
-        stop = threading.Event()
+    def claim(self, ticket, *, notify=False):
+        backend = self.backend()
+        stop = StreamStop(backend.close_port if notify else None)
         with self.lock:
             self._expire()
             reservation = self.tickets.pop(digest(ticket), None)
-            if not reservation:
+            if not reservation or reservation.instance != backend.instance:
                 raise Denied("invalid_ticket", 401)
-            device = reservation[0]
+            device = reservation.device
             if device not in self.registry.valid([device]):
                 raise Denied("invalid_device", 401)
-            if device in self.active or len(self.active) >= status["online_limit"]:
+            if device in self.active or len(self.active) >= backend.status["online_limit"]:
                 raise Denied("busy", 409)
             self.active[device] = stop
         try:
-            yield port, key, stop
+            yield backend.port, backend.key, stop
         finally:
             stop.set()
             with self.lock:
@@ -252,7 +344,7 @@ class Access:
     def refresh(self):
         with self.lock:
             self._expire()
-            devices = set(self.active) | {d for d, _ in self.tickets.values()}
+            devices = set(self.active) | {lease.device for lease in self.tickets.values()}
             try:
                 valid = self.registry.valid(devices)
             except sqlite3.Error:
@@ -260,8 +352,8 @@ class Access:
             for device, stop in self.active.items():
                 if device not in valid:
                     stop.set()
-            for ticket, (device, _) in tuple(self.tickets.items()):
-                if device not in valid:
+            for ticket, lease in tuple(self.tickets.items()):
+                if lease.device not in valid:
                     del self.tickets[ticket]
 
 
@@ -269,6 +361,14 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "Desktop"
     sys_version = ""
+    upgrading = None
+
+    def finish(self):
+        try:
+            super().finish()
+        finally:
+            if self.upgrading is not None:
+                self.server.access.abandon(self.upgrading)
 
     def log_message(self, *_):
         pass  # Request lines and headers are untrusted and may contain secrets.
@@ -305,6 +405,8 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get_all("Content-Length", []) not in ([], ["0"])):
             raise Denied("network", 400)
         a = self.server.access
+        if self.upgrading is not None and target != ("GET", "/v1/desktop"):
+            raise Denied("network", 400)
         if target == ("GET", "/v1/info") and "Authorization" not in self.headers:
             # Exactly one optional identity check before an authenticated request.
             if getattr(self, "checked", False):
@@ -318,7 +420,11 @@ class Handler(BaseHTTPRequestHandler):
             if (self.headers.get("Connection", "").lower() != "upgrade"
                     or self.headers.get("Upgrade") != relay.UPGRADE):
                 raise Denied("service_mismatch", 400)
-            with a.claim(token) as (port, key, stop):
+            if self.upgrading is not None and self.upgrading != digest(token):
+                raise Denied("invalid_ticket", 401)
+            notify = self.headers.get_all("X-Skydive-Notify") == ["close-v1"]
+            with a.claim(token, notify=notify) as (port, key, stop):
+                self.upgrading = None
                 try:
                     tcp = socket.create_connection((tunnel.HOST, port), timeout=3)
                 except OSError:
@@ -328,6 +434,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_response(101)
                     self.send_header("Connection", "Upgrade")
                     self.send_header("Upgrade", relay.UPGRADE)
+                    if stop.notice:
+                        self.send_header("X-Skydive-Bridge", hashlib.sha256(stop.notice).hexdigest())
                     self.end_headers()
                     # Wait for the client to consume HTTP headers before handing
                     # the socket to the binary relay. No pooled NEW frames.
@@ -340,7 +448,14 @@ class Handler(BaseHTTPRequestHandler):
         if target == ("GET", "/v1/info"):
             return self.respond(200, a.info(device))
         if target == ("POST", "/v1/sessions"):
-            return self.respond(200, a.reserve(device))
+            lease = a.reserve(device)
+            # The original client uses another connection. Only a new client
+            # on a checked connection may continue directly to its upgrade.
+            if (getattr(self, "checked", False) and not self.close_connection
+                    and self.headers.get_all("X-Skydive-Continue") == ["desktop"]):
+                self.upgrading = digest(lease["ticket"])
+                return self.respond(200, dict(lease, continue_here=True), keep=True)
+            return self.respond(200, lease)
         if target == ("POST", "/v1/revoke"):
             a.registry.withdraw(device=device)
             a.refresh()
@@ -495,7 +610,7 @@ def main():
     else:
         access = Access(registry, a.ready, a.key_file, a.allow_v3)
         with Gateway((a.listen, a.port), access, a.cert, a.tls_key) as gateway:
-            print(json.dumps(dict(port=gateway.server_port, service_id=registry.service_id,
+            print(json.dumps(dict(port=gateway.server_port, pid=os.getpid(), service_id=registry.service_id,
                                   admission=access.admission, pin=fingerprint(a.cert))), flush=True)
             gateway.serve_forever(poll_interval=.25)
 

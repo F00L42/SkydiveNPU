@@ -1,0 +1,234 @@
+{
+  "version": "windows-station-v1",
+  "source": "synthetic",
+  "plan": "b0a920ded4853f9a30336801038a3132de7b6f70a3f3713b3507c142274183d1",
+  "count": 48,
+  "audio_sha256": "34d9736894405c9ed38b4219cb3787a98a3bdd059391ddee63b9ec2e2b52c32c",
+  "mode": "deliberate duplicate commits, simulated clock",
+  "playback": false,
+  "widths": [
+    480,
+    1200
+  ],
+  "results": {
+    "T4": [
+      {
+        "events": [
+          [
+            7540.0,
+            "title.ok"
+          ],
+          [
+            11180.0,
+            "body.base"
+          ],
+          [
+            11180.0,
+            "save"
+          ],
+          [
+            11180.0,
+            "body.other"
+          ],
+          [
+            11180.0,
+            "body.new"
+          ],
+          [
+            11180.0,
+            "save"
+          ]
+        ],
+        "virtual_clips": 2,
+        "rejection": [
+          "duplicate_submission",
+          "wrong_submission"
+        ]
+      }
+    ],
+    "T2": [
+      {
+        "events": [
+          [
+            8640.0,
+            "reminder.other"
+          ],
+          [
+            12510.0,
+            "reminder.base"
+          ],
+          [
+            12635.0,
+            "save"
+          ],
+          [
+            12760.0,
+            "reminder.new"
+          ],
+          [
+            12885.0,
+            "save"
+          ]
+        ],
+        "virtual_clips": 2,
+        "rejection": [
+          "duplicate_submission",
+          "wrong_submission"
+        ]
+      },
+      {
+        "events": [
+          [
+            8640.0,
+            "reminder.other"
+          ],
+          [
+            12510.0,
+            "reminder.base"
+          ],
+          [
+            12635.0,
+            "save"
+          ],
+          [
+            12760.0,
+            "reminder.new"
+          ],
+          [
+            12885.0,
+            "save"
+          ]
+        ],
+        "virtual_clips": 2,
+        "rejection": [
+          "duplicate_submission",
+          "wrong_submission"
+        ]
+      }
+    ],
+    "K1": [
+      {
+        "events": [
+          [
+            8695.0,
+            "select"
+          ],
+          [
+            10660.0,
+            "name.other"
+          ],
+          [
+            10785.0,
+            "name.ok"
+          ],
+          [
+            10910.0,
+            "enter"
+          ],
+          [
+            11035.0,
+            "enter"
+          ]
+        ],
+        "virtual_clips": 2,
+        "rejection": [
+          "duplicate_submission"
+        ]
+      },
+      {
+        "events": [
+          [
+            8695.0,
+            "select"
+          ],
+          [
+            10660.0,
+            "name.other"
+          ],
+          [
+            10785.0,
+            "name.ok"
+          ],
+          [
+            10910.0,
+            "enter"
+          ],
+          [
+            11035.0,
+            "enter"
+          ]
+        ],
+        "virtual_clips": 2,
+        "rejection": [
+          "duplicate_submission"
+        ]
+      }
+    ],
+    "D1": [
+      {
+        "events": [
+          [
+            4930.0,
+            "scroll"
+          ],
+          [
+            8590.0,
+            "scroll"
+          ],
+          [
+            8715.0,
+            "bottom"
+          ],
+          [
+            8840.0,
+            "read"
+          ],
+          [
+            8965.0,
+            "read"
+          ],
+          [
+            9090.0,
+            "back"
+          ]
+        ],
+        "virtual_clips": 2,
+        "rejection": [
+          "duplicate_submission"
+        ]
+      },
+      {
+        "events": [
+          [
+            4930.0,
+            "scroll"
+          ],
+          [
+            8590.0,
+            "scroll"
+          ],
+          [
+            8715.0,
+            "bottom"
+          ],
+          [
+            8840.0,
+            "read"
+          ],
+          [
+            8965.0,
+            "read"
+          ],
+          [
+            9090.0,
+            "back"
+          ]
+        ],
+        "virtual_clips": 2,
+        "rejection": [
+          "duplicate_submission"
+        ]
+      }
+    ]
+  }
+}

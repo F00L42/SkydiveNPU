@@ -1,10 +1,28 @@
 # SkydiveNPU · Windows 客户端
 
-**团队版**　同一个 ZIP 可分发给多位同事。默认 8 台电脑同时在线，最多 4 路模型推理，每个任务的下一轮也要排队。语音、画面、操作回执和授权按设备隔离。已在本机 Windows 用独立 EXE 和模拟模型验证六路及八路，NPU 待现场复验。
+**先离线试界面。** 完整解压新版 Windows 包，双击 `Skydive` 目录内绿色播放图标 `Skydive-Demo.exe`。也可以执行 `.\Skydive.exe --offline-demo`，源码环境执行 `.\Skydive.ps1 --offline-demo`。可试开麦动画、输入、停止和日志，不连接服务，不采集或操作桌面。蓝色纸飞机 `Skydive.exe` 和旧参数 `--preview` 都会启动真实客户端。
 
-[团队版部署与 v3 升级](docs/Team_Deployment.md) · [网关与同包分发](docs/Team_Gateway.md) · [打包客户端验收](docs/Team_Verification.md)
+**只检查文字越界时，可单独带[轻量预览包](docs/Preview.md)。** 解压后，`Preview` 里只有离线演示和显示自检两个程序。打开 `Layout_Check.html` 对照 10 项实际显示情况，记录发生位置、缩放与切换时机。无需配置站点或启动服务。
 
-同事领取管理员封装的 `team-01.zip`，完整解压，收起敏感内容后双击 `Skydive\Skydive.exe`。预配置包接入后自动开麦并共享全桌面。实体 Esc 暂停，进入「设置 → 服务…」可添加、测试和切换服务。团队包内有可重复登记的限时邀请，请勿公开上传。
+想复查文字溢出，在演示右上角点「示例」。试试[展开长回答](docs/evidence/ui/demo-answer.png)、[移动长批注](docs/evidence/ui/demo-note.png)和[自动停止提示](docs/evidence/ui/demo-guard.png)。点击浅蓝区域的四角可检查批注换边。实际客户端的「设置」里可分别调整键鼠速度和操作后等待画面的时间。
+
+在出问题的电脑上，可另行解压 `Skydive-Display-Windows-x64.zip`，双击 `Display\Skydive-Display.exe` 做[本机显示自检](docs/Offline_Results.md#带到出现问题的电脑上自检)。它用同版控件测量文字和背景，不取屏。把导出的 JSON 拖入 [Display_Review.html 对照页](docs/Offline_Results.md#在另一台电脑上看自检记录)，可按控件和缩放找到文字越界、批注遮挡与间距不足的样例。
+
+实际操作请用[Windows 练习页](docs/Windows_Check.html)与[四项核对规则](docs/Offline_Upgrade.md#可选练习使用随包的-windows-操作检查页)。页面自身不联网，真实接入的客户端会共享画面。
+
+![悬浮条显示录音、当前步骤、文字入口、停止和暂停](docs/evidence/ui/strip-step.png)
+
+**团队版**　默认 8 台电脑在线，最多 4 路同时推理。每项任务的续轮重新排队，等待推理时可能仍在共享桌面和收音。语音、画面、操作回执和授权按设备隔离。Windows 实包通过本机模拟任务，NPU、黄区实际容量和真人语音待现场核对。
+
+[本版部署、升级与回退](docs/Offline_Upgrade.md) · [网关与分发](docs/Team_Gateway.md) · [体验与离线证据](docs/Offline_Results.md) · [开源方案与取舍](docs/Open_Source_Review.md) · [中文插话评测](docs/Windows_Interruption.md) · [打开 Edge 专项](docs/Edge_Review.md)
+
+完整解压现场包或评审包，打开 `Guide.html`，按 Ctrl+K 搜索 10 份使用、部署与评测说明。打开 `report.html` 查看同一桌面的两次排队、停止、断线恢复和界面对照。开发机可按[离线手册生成步骤](docs/Offline_Results.md#离线查阅整套手册)从工作区重新制作。
+
+开发评审包另有 `long-order.html`。按全打字、全语音、交替混用分别查 8 个桌面 540 轮的首次点击和完成确认。晚入队与排队久分开显示。详细步骤见评审包内的 `REVIEW.md`。开发机可用 [team_soak](bench/team_soak.py) 的 `--timeline` 记录同规格的模拟回放，再用 [soak_order](bench/soak_order.py) 重建复盘页。
+
+排查“说完怎么还没动”或“多人接入谁在等”时，用浏览器打开[离线诊断页](docs/Trace_Review.html)。可以先拖入 `Examples` 中的两份样本，[用 5 号桌面练习读数](docs/Trace_Review.md#用同一次-8-桌面回放练习)。查看现场文件前点「清空」，按[两端导出步骤](docs/Trace_Review.md)导入统计 JSON，原始日志留在原机。
+
+同事领取管理员封装的 `team-01.zip`，完整解压，收起敏感内容后双击 `Skydive\Skydive.exe`。预配置包接入后可自动开麦并共享全桌面。需要手动开启时先用 `.\Skydive.exe --standby`。实体 Esc 暂停，进入「设置 → 服务…」可添加、测试和切换服务。团队包内有可重复登记的限时邀请，请勿公开上传。历史版本见[首次团队部署](docs/Team_Deployment.md)和[当时的实包验收](docs/Team_Verification.md)。
 
 ## v3 个人包与旧体验版
 

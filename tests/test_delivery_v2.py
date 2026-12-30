@@ -46,6 +46,7 @@ def client(monkeypatch):
 
 def test_queue_heartbeats_extend_wait_without_starting_media_or_replaying_text(client):
     s, clock, handshake = client
+    requested = clock.now
     s.listen(True)
     s.say("submitted before connecting")
 
@@ -63,6 +64,7 @@ def test_queue_heartbeats_extend_wait_without_starting_media_or_replaying_text(c
     assert s.queue_position == 0 and s.units == (1279, 735)
     s._microphone.assert_not_called()
     s.desk.capture.assert_not_called()
+    s.desk.video.take.assert_not_called()
     packets = [args for args, _ in s.link.send.call_args_list]
     assert all(kind == wire.CTRL for kind, _ in packets)
     controls = [json.loads(data) for _, data in packets]
@@ -75,7 +77,25 @@ def test_queue_heartbeats_extend_wait_without_starting_media_or_replaying_text(c
     s._commands()
     assert s.pending == ["new instruction"]
     assert call("resend") in s.notify.call_args_list
-    s._microphone.assert_called_once_with(True)
+    s._microphone.assert_called_once_with(True, requested=requested)
+
+
+def test_muting_in_legacy_queue_invalidates_the_original_open(client):
+    s, clock, handshake = client
+    s.listen(True)
+
+    def mute(event, **fields):
+        if event == "queued":
+            s.listen(False)
+
+    s.notify.side_effect = mute
+    handshake((100, {"queue": 1}), (2000, {"units": [1279, 735]}))
+    s._commands()
+    s._microphone.assert_called_once_with(False, requested=1100)
+    clock.now += 1
+    s.listen(True)
+    s._commands()
+    assert s._microphone.call_args_list == [call(False, requested=1100), call(True, requested=clock.now)]
 
 
 def test_immediate_grant_keeps_initial_text_and_ignores_late_queue_packet(client):

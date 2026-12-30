@@ -1,0 +1,65 @@
+{
+  "schema": "edge-review-calibration-v1",
+  "artificial": true,
+  "actual_trials": 0,
+  "plan": "72010897d22d7fecc55ab42ef86d29a3b7187753cd7a3e03b888a826471d26e2",
+  "form_sha256": "62e2433e87db7d8572e5a17c08ad4b5c2363931919ad49b188ca9bb42e2275d3",
+  "form_scorer_agreement": 136,
+  "rejected_imports": 14,
+  "calibration_headers": [
+    [
+      "60 / 60",
+      "60 / 60",
+      "8 / 8",
+      "未见异常"
+    ],
+    [
+      "5 / 60",
+      "45 / 60",
+      "4 / 8",
+      "14 项异常"
+    ]
+  ],
+  "viewports": [
+    {
+      "width": 320,
+      "height": 720,
+      "elements": 3080
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "elements": 3080
+    },
+    {
+      "width": 640,
+      "height": 480,
+      "elements": 3080
+    },
+    {
+      "width": 768,
+      "height": 576,
+      "elements": 3080
+    },
+    {
+      "width": 1024,
+      "height": 640,
+      "elements": 3080
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "elements": 3080
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "elements": 3080
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "elements": 3080
+    }
+  ]
+}

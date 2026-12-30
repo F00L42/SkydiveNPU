@@ -6,3 +6,26 @@
 *.txt text eol=lf
 *.tsv text eol=lf
 *.cmd text eol=crlf
+
+# Preserve the bytes of the archived v3 inputs when preparing a TEAM
+# upgrade on Windows, even in a checkout with core.autocrlf=false.
+deploy/weights.json text eol=crlf
+third_party/FlashCUA/LICENSE text eol=crlf
+third_party/FlashCUA/NOTICE text eol=crlf
+
+# Exact contents of the portable client, offline kit and review assets.
+deploy/portable.c text eol=lf
+deploy/PORTABLE.md text eol=lf
+docs/Offline_Upgrade.md text eol=lf
+docs/Team_Gateway.md text eol=lf
+docs/Yellow_910B4.md text eol=lf
+third_party/README.md text eol=lf
+docs/evidence/offline-*.json text eol=lf
+docs/evidence/trace-example-*.json text eol=lf
+bench/duplex/PORTABLE.md text eol=lf
+docs/Trace_Review.md text eol=lf
+docs/Offline_Results.md text eol=lf
+docs/Open_Source_Review.md text eol=lf
+docs/Edge_Review.md text eol=lf
+docs/Windows_Interruption.md text eol=lf
+docs/evidence/ui/*.png binary

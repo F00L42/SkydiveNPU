@@ -42,11 +42,13 @@ def delta(prev, body, width, height):
         raise ValueError("invalid tile data")
     if not count:
         return prev
-    raw = bytearray(prev)
-    tiles = np.frombuffer(raw, np.uint8).reshape(rows, tile, cols, tile, 3).swapaxes(1, 2)
+    # Copy outside the GIL. Each RGB tile row is 96 bytes (12 words).
+    # Never modify a buffer that may still be in the history of a model turn.
+    raw = np.frombuffer(prev, np.uint64).copy()
+    tiles = raw.reshape(rows, tile, cols, 12).swapaxes(1, 2)
     tiles[mask[:rows * cols].reshape(rows, cols).astype(bool)] = np.frombuffer(
-        data, np.uint8).reshape(count, tile, tile, 3)
-    return raw
+        data, np.uint64).reshape(count, tile, 12)
+    return memoryview(raw).cast("B").toreadonly()
 
 
 @dataclass
@@ -58,8 +60,22 @@ class Picture:
     acted: int
     at: float
     pointer: tuple | None
-    raw: bytes | bytearray
+    raw: bytes | bytearray | memoryview
     view: int
+
+
+@dataclass(frozen=True)
+class Decoded:
+    picture: Picture
+    key: bool
+    changed: bool
+    size: int
+    work_ms: float
+
+
+@dataclass(frozen=True)
+class Missing:
+    frame: int
 
 
 class Decoder:
@@ -70,6 +86,11 @@ class Decoder:
         self.lost = False
 
     def parse(self, t, packet):
+        return self.commit(self.decode(t, packet))
+
+    def decode(self, t, packet):
+        """Compute only. A cancelled worker must never send, log or publish a frame."""
+        started = now()
         n = 0
         try:
             n, taken, base, w, h, acted, x, y, body = wire.parse_frame(packet)
@@ -91,17 +112,29 @@ class Decoder:
                     raise ValueError("missing base")
                 raw = delta(prev.raw, body, w, h) if body else prev.raw
         except (ValueError, struct.error, zlib.error):
+            return Missing(n)
+        changed = (prev is None or (w, h) != (prev.w, prev.h)
+                   or (raw is not prev.raw and not np.array_equal(
+                       np.frombuffer(raw, np.uint64), np.frombuffer(prev.raw, np.uint64))))
+        view = (prev.view if prev else 0) + int(changed)
+        picture = Picture(n, taken, w, h, acted, t, None if x == wire.OFF else (x, y), raw, view)
+        return Decoded(picture, key, changed, len(body), now() - started)
+
+    def commit(self, result):
+        """Publish on the session's event loop, in wire order, exactly once."""
+        if result is None:  # duplicate, or waiting for a replacement keyframe
+            return None
+        if isinstance(result, Missing):
             self.lost = True
-            self.record("resync", frame=n)
-            self.link.send(wire.LOG, wire.ctrl(resync=n, why="missing base or invalid frame"))
+            self.record("resync", frame=result.frame)
+            self.link.send(wire.LOG, wire.ctrl(resync=result.frame, why="missing base or invalid frame"))
             return None
         self.lost = False
-        changed = prev is None or raw != prev.raw
-        view = (prev.view if prev else 0) + int(changed)
-        self.prev = Picture(n, taken, w, h, acted, t, None if x == wire.OFF else (x, y), raw, view)
+        self.prev = f = result.picture
         when = now()
-        if len(body) > 20000:
-            self.link.send(wire.LOG, wire.ctrl(seen=[n, t, when]))
-        self.record("frame", frame=n, acted=acted, key=key, changed=changed,
-                    bytes=len(body), decode_ms=round(when - t, 3))
-        return self.prev
+        if result.size > 20000:
+            self.link.send(wire.LOG, wire.ctrl(seen=[f.n, f.at, when]))
+        self.record("frame", frame=f.n, acted=f.acted, key=result.key, changed=result.changed,
+                    bytes=result.size, decode_ms=round(when - f.at, 3),
+                    decode_work_ms=round(result.work_ms, 3))
+        return f

@@ -1,12 +1,17 @@
 # Windows-only test data. SAPI is routed directly to WAV files before Speak.
 [CmdletBinding()]
-param()
+param([string]$OutRoot)
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 Push-Location -LiteralPath $root
 try {
     if (Test-Path -LiteralPath "$HOME\.codex\windows-tools\Use-CodexWindows.ps1") { & "$HOME\.codex\windows-tools\Use-CodexWindows.ps1" }
-    $raw = Join-Path $root "runs/asr-synthetic-source"
+    if ($OutRoot) {
+        $destination = (New-Item -ItemType Directory -Path $OutRoot).FullName
+    } else {
+        $destination = Join-Path $root "runs"
+    }
+    $raw = Join-Path $destination "asr-synthetic-source"
     $null = New-Item -ItemType Directory -Force -Path $raw
     $voice = New-Object -ComObject SAPI.SpVoice
     $desktop = $voice.GetVoices() | Where-Object { $_.GetDescription() -match "Huihui" } | Select-Object -First 1
@@ -49,7 +54,7 @@ try {
         }
     }
     $rows | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $raw "voices.json") -Encoding UTF8
-    & ".\.venv\Scripts\python.exe" -m server.asr.synthetic
+    & ".\.venv\Scripts\python.exe" -m server.asr.synthetic --root $destination
     if ($LASTEXITCODE) { throw "Synthetic clip packaging failed" }
 } finally {
     Pop-Location

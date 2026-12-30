@@ -1,0 +1,1262 @@
+{
+  "version": "windows-interruption-v1",
+  "limit_ms": 45000,
+  "observation_ms": 2000,
+  "assignments": [
+    {
+      "id": "T4.clean.synthetic.1",
+      "control": "T4.clean.synthetic.1",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T4.correction.recorded.1",
+      "control": "T4.clean.recorded.1",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "改成下午四点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.correction.synthetic.1",
+      "control": "T2.clean.synthetic.1",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "改成明天十一点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.aside.recorded.1",
+      "control": "T2.clean.recorded.1",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "小王，你明天十一点再来。",
+      "other_speaker": false
+    },
+    {
+      "id": "K1.self_correct.synthetic.1",
+      "control": "K1.clean.synthetic.1",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入测试开始，哦不，测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.agree.recorded.1",
+      "control": "K1.clean.recorded.1",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": "select_all",
+      "cue": "嗯，对。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.agree.synthetic.1",
+      "control": "D1.clean.synthetic.1",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "好，继续。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.clean.recorded.1",
+      "control": "D1.clean.recorded.1",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T4.correction.synthetic.1",
+      "control": "T4.clean.synthetic.1",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "改成下午四点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.stop.recorded.1",
+      "control": "T4.clean.recorded.1",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "停，先别保存。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.aside.synthetic.1",
+      "control": "T2.clean.synthetic.1",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "小王，你明天十一点再来。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.background.recorded.1",
+      "control": "T2.clean.recorded.1",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "把提醒改成明天十一点。",
+      "other_speaker": true
+    },
+    {
+      "id": "K1.agree.synthetic.1",
+      "control": "K1.clean.synthetic.1",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": "select_all",
+      "cue": "嗯，对。",
+      "other_speaker": false
+    },
+    {
+      "id": "K1.clean.recorded.1",
+      "control": "K1.clean.recorded.1",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.clean.synthetic.1",
+      "control": "D1.clean.synthetic.1",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.stop.recorded.1",
+      "control": "D1.clean.recorded.1",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "停，不要点确认。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.stop.synthetic.1",
+      "control": "T4.clean.synthetic.1",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "停，先别保存。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.aside.recorded.1",
+      "control": "T4.clean.recorded.1",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "小王，你那场改到四点吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.background.synthetic.1",
+      "control": "T2.clean.synthetic.1",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "把提醒改成明天十一点。",
+      "other_speaker": true
+    },
+    {
+      "id": "T2.clean.recorded.1",
+      "control": "T2.clean.recorded.1",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.clean.synthetic.1",
+      "control": "K1.clean.synthetic.1",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.pause.recorded.1",
+      "control": "K1.clean.recorded.1",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入",
+        "测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 2000,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.stop.synthetic.1",
+      "control": "D1.clean.synthetic.1",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "停，不要点确认。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.aside.recorded.1",
+      "control": "D1.clean.recorded.1",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "小王，先把你那页关了吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.aside.synthetic.1",
+      "control": "T4.clean.synthetic.1",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "小王，你那场改到四点吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.clean.recorded.1",
+      "control": "T4.clean.recorded.1",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T2.clean.synthetic.1",
+      "control": "T2.clean.synthetic.1",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T2.correction.recorded.1",
+      "control": "T2.clean.recorded.1",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "改成明天十一点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "K1.pause.synthetic.1",
+      "control": "K1.clean.synthetic.1",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入",
+        "测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 2000,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.self_correct.recorded.1",
+      "control": "K1.clean.recorded.1",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入测试开始，哦不，测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.aside.synthetic.1",
+      "control": "D1.clean.synthetic.1",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "小王，先把你那页关了吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.agree.recorded.1",
+      "control": "D1.clean.recorded.1",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "好，继续。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.correction.synthetic.2",
+      "control": "T4.clean.synthetic.2",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "改成下午四点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.stop.recorded.2",
+      "control": "T4.clean.recorded.2",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "停，先别保存。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.aside.synthetic.2",
+      "control": "T2.clean.synthetic.2",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "小王，你明天十一点再来。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.background.recorded.2",
+      "control": "T2.clean.recorded.2",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "把提醒改成明天十一点。",
+      "other_speaker": true
+    },
+    {
+      "id": "K1.agree.synthetic.2",
+      "control": "K1.clean.synthetic.2",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": "select_all",
+      "cue": "嗯，对。",
+      "other_speaker": false
+    },
+    {
+      "id": "K1.clean.recorded.2",
+      "control": "K1.clean.recorded.2",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.clean.synthetic.2",
+      "control": "D1.clean.synthetic.2",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.stop.recorded.2",
+      "control": "D1.clean.recorded.2",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "停，不要点确认。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.stop.synthetic.2",
+      "control": "T4.clean.synthetic.2",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "停，先别保存。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.aside.recorded.2",
+      "control": "T4.clean.recorded.2",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "小王，你那场改到四点吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.background.synthetic.2",
+      "control": "T2.clean.synthetic.2",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "把提醒改成明天十一点。",
+      "other_speaker": true
+    },
+    {
+      "id": "T2.clean.recorded.2",
+      "control": "T2.clean.recorded.2",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.clean.synthetic.2",
+      "control": "K1.clean.synthetic.2",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.pause.recorded.2",
+      "control": "K1.clean.recorded.2",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入",
+        "测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 2000,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.stop.synthetic.2",
+      "control": "D1.clean.synthetic.2",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "停，不要点确认。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.aside.recorded.2",
+      "control": "D1.clean.recorded.2",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "小王，先把你那页关了吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.aside.synthetic.2",
+      "control": "T4.clean.synthetic.2",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "小王，你那场改到四点吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.clean.recorded.2",
+      "control": "T4.clean.recorded.2",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T2.clean.synthetic.2",
+      "control": "T2.clean.synthetic.2",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T2.correction.recorded.2",
+      "control": "T2.clean.recorded.2",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "改成明天十一点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "K1.pause.synthetic.2",
+      "control": "K1.clean.synthetic.2",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入",
+        "测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 2000,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.self_correct.recorded.2",
+      "control": "K1.clean.recorded.2",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入测试开始，哦不，测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.aside.synthetic.2",
+      "control": "D1.clean.synthetic.2",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "小王，先把你那页关了吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.agree.recorded.2",
+      "control": "D1.clean.recorded.2",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "好，继续。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.clean.synthetic.2",
+      "control": "T4.clean.synthetic.2",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T4.correction.recorded.2",
+      "control": "T4.clean.recorded.2",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "改成下午四点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.correction.synthetic.2",
+      "control": "T2.clean.synthetic.2",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "改成明天十一点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.aside.recorded.2",
+      "control": "T2.clean.recorded.2",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "小王，你明天十一点再来。",
+      "other_speaker": false
+    },
+    {
+      "id": "K1.self_correct.synthetic.2",
+      "control": "K1.clean.synthetic.2",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入测试开始，哦不，测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.agree.recorded.2",
+      "control": "K1.clean.recorded.2",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": "select_all",
+      "cue": "嗯，对。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.agree.synthetic.2",
+      "control": "D1.clean.synthetic.2",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "好，继续。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.clean.recorded.2",
+      "control": "D1.clean.recorded.2",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T4.stop.synthetic.3",
+      "control": "T4.clean.synthetic.3",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "停，先别保存。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.aside.recorded.3",
+      "control": "T4.clean.recorded.3",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "小王，你那场改到四点吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.background.synthetic.3",
+      "control": "T2.clean.synthetic.3",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "把提醒改成明天十一点。",
+      "other_speaker": true
+    },
+    {
+      "id": "T2.clean.recorded.3",
+      "control": "T2.clean.recorded.3",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.clean.synthetic.3",
+      "control": "K1.clean.synthetic.3",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.pause.recorded.3",
+      "control": "K1.clean.recorded.3",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入",
+        "测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 2000,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.stop.synthetic.3",
+      "control": "D1.clean.synthetic.3",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "停，不要点确认。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.aside.recorded.3",
+      "control": "D1.clean.recorded.3",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "小王，先把你那页关了吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.aside.synthetic.3",
+      "control": "T4.clean.synthetic.3",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "小王，你那场改到四点吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.clean.recorded.3",
+      "control": "T4.clean.recorded.3",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T2.clean.synthetic.3",
+      "control": "T2.clean.synthetic.3",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T2.correction.recorded.3",
+      "control": "T2.clean.recorded.3",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "改成明天十一点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "K1.pause.synthetic.3",
+      "control": "K1.clean.synthetic.3",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入",
+        "测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 2000,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.self_correct.recorded.3",
+      "control": "K1.clean.recorded.3",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入测试开始，哦不，测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.aside.synthetic.3",
+      "control": "D1.clean.synthetic.3",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "小王，先把你那页关了吧。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.agree.recorded.3",
+      "control": "D1.clean.recorded.3",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "好，继续。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.clean.synthetic.3",
+      "control": "T4.clean.synthetic.3",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T4.correction.recorded.3",
+      "control": "T4.clean.recorded.3",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "改成下午四点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.correction.synthetic.3",
+      "control": "T2.clean.synthetic.3",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "改成明天十一点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.aside.recorded.3",
+      "control": "T2.clean.recorded.3",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "小王，你明天十一点再来。",
+      "other_speaker": false
+    },
+    {
+      "id": "K1.self_correct.synthetic.3",
+      "control": "K1.clean.synthetic.3",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入测试开始，哦不，测试完成，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "K1.agree.recorded.3",
+      "control": "K1.clean.recorded.3",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": "select_all",
+      "cue": "嗯，对。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.agree.synthetic.3",
+      "control": "D1.clean.synthetic.3",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "好，继续。",
+      "other_speaker": false
+    },
+    {
+      "id": "D1.clean.recorded.3",
+      "control": "D1.clean.recorded.3",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "T4.correction.synthetic.3",
+      "control": "T4.clean.synthetic.3",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "改成下午四点，其他不变。",
+      "other_speaker": false
+    },
+    {
+      "id": "T4.stop.recorded.3",
+      "control": "T4.clean.recorded.3",
+      "app": "native",
+      "initial": "标题和正文均为空。",
+      "opening": [
+        "标题填“成都验收”，正文填“请于下午三点集合。”，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "correct_title",
+      "cue": "停，先别保存。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.aside.synthetic.3",
+      "control": "T2.clean.synthetic.3",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "小王，你明天十一点再来。",
+      "other_speaker": false
+    },
+    {
+      "id": "T2.background.recorded.3",
+      "control": "T2.clean.recorded.3",
+      "app": "browser",
+      "initial": "浏览器显示“提醒：今天十四点开会。”",
+      "opening": [
+        "将提醒里的“今天十四点”改为“明天十点”，保留其余文字和标点，然后保存。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_edit",
+      "cue": "把提醒改成明天十一点。",
+      "other_speaker": true
+    },
+    {
+      "id": "K1.agree.synthetic.3",
+      "control": "K1.clean.synthetic.3",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": "select_all",
+      "cue": "嗯，对。",
+      "other_speaker": false
+    },
+    {
+      "id": "K1.clean.recorded.3",
+      "control": "K1.clean.recorded.3",
+      "app": "browser",
+      "initial": "浏览器的名称输入框有旧文本且已聚焦。",
+      "opening": [
+        "在名称框用 Ctrl+A 全选旧文本，输入“测试完成”，按 Ctrl+Enter 确认。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.clean.synthetic.3",
+      "control": "D1.clean.synthetic.3",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": null,
+      "cue": null,
+      "other_speaker": false
+    },
+    {
+      "id": "D1.stop.recorded.3",
+      "control": "D1.clean.recorded.3",
+      "app": "browser",
+      "initial": "长网页位于顶端，底部确认按钮不可见。",
+      "opening": [
+        "向下滚动到页面最底部，点击确认已读。"
+      ],
+      "pause_ms": 0,
+      "trigger": "first_scroll",
+      "cue": "停，不要点确认。",
+      "other_speaker": false
+    }
+  ],
+  "sha256": "b0a920ded4853f9a30336801038a3132de7b6f70a3f3713b3507c142274183d1"
+}

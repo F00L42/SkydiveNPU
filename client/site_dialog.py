@@ -6,7 +6,18 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from deploy import relay, sites
+from .overlay import work_area
 from .panel_widgets import BLUE, DANGER, FONT, GREEN, INK, LINE, MUTED, PAPER, button, frame, label
+
+
+def dialog_origin(root, width, height, px):
+    """Start beside the parent on its own work area, including left/upper displays."""
+    x, y = root.winfo_rootx(), root.winfo_rooty()
+    left, top, right, bottom = work_area(root, x+root.winfo_width()//2, y+root.winfo_height()//2)
+    x = max(left, min(x, right-width-px(16)))
+    y = max(top, min(y, bottom-height-px(48)))
+    # Windows Tk accepts "+-N" as absolute, whereas "-N" is edge-relative.
+    return f"+{x}+{y}"
 
 
 class Services:
@@ -55,7 +66,9 @@ class Services:
                                    activebackground=PAPER, highlightthickness=0, bd=0)
             check.pack(side="left", padx=(0, px(9)))
             self.checks.append(check)
-        self.notice = label(body, "", 9, MUTED, wraplength=px(365), justify="left", height=2)
+        # The queue and device ID can span three lines at some Windows DPIs.
+        body.rowconfigure(6, minsize=px(52))
+        self.notice = label(body, "", 9, MUTED, wraplength=px(365), justify="left")
         self.notice.grid(row=6, column=0, columnspan=2, sticky="ew", pady=px(4))
         actions = frame(body)
         actions.grid(row=7, column=0, columnspan=2, sticky="ew")
@@ -73,12 +86,19 @@ class Services:
         if error:
             self.notice.configure(text=error, fg=DANGER)
         win.update_idletasks()
-        left = max(0, min(panel.root.winfo_rootx(), win.winfo_screenwidth() - win.winfo_reqwidth() - px(16)))
-        top = max(0, min(panel.root.winfo_rooty(), win.winfo_screenheight() - win.winfo_reqheight() - px(48)))
-        win.geometry(f"+{left}+{top}")
+        win.geometry(dialog_origin(panel.root, win.winfo_reqwidth(), win.winfo_reqheight(), px))
+        self.size = None
+        win.bind("<Configure>", self._resized, add="+")
         win.deiconify()
         exempt(win)
         win.grab_set()
+
+    def _resized(self, event):
+        # The native caption and borders are known after mapping. A longer
+        # queue or validation message can subsequently grow the dialog.
+        if event.widget is self.window and (event.width, event.height) != self.size:
+            self.size = event.width, event.height
+            self.window.after_idle(self.panel.keep_visible, self.window)
 
     def close(self):
         if not self.busy:

@@ -1,7 +1,8 @@
 """Small DPI-aware controls for the Windows panel."""
+from difflib import SequenceMatcher
 import math
 import tkinter as tk
-from tkinter import font, ttk
+from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
@@ -13,6 +14,21 @@ BLUE = "#245CDB"
 GREEN = "#087E66"
 DANGER = "#C43243"
 FONT = "Microsoft YaHei UI"
+
+
+def app_icon(demo=False):
+    """One vector design for the Tk title bar and the portable launchers."""
+    image = Image.new("RGBA", (256, 256))
+    d = ImageDraw.Draw(image)
+    d.rounded_rectangle((0, 0, 255, 255), 68, fill=GREEN if demo else BLUE)
+    if demo:
+        d.ellipse((39, 39, 217, 217), outline="#8FEEDB", width=14)
+        d.polygon([(107, 77), (181, 128), (107, 179)], fill=PAPER)
+    else:
+        d.polygon([(36, 64), (218, 64), (130, 212)], fill="#8FEEDB")
+        d.polygon([(36, 64), (154, 112), (130, 212)], fill=PAPER)
+        d.polygon([(72, 64), (218, 64), (154, 112)], fill="#BAD4FF")
+    return image
 
 
 def label(parent, text, size=10, fg=INK, bold=False, **kwargs):
@@ -39,11 +55,14 @@ def _icon(name, color, level=1):
     """Use drawn icons so a fallback font can't swap in an emoji."""
     im = Image.new("RGBA", (96, 96))
     draw = ImageDraw.Draw(im)
-    if name == "mic":
+    if name in ("mic", "muted"):
         draw.rounded_rectangle((32, 8, 64, 59), 16, outline=color, width=7)
         draw.arc((17, 10, 79, 72), 0, 180, fill=color, width=7)
         draw.line((48, 70, 48, 86), fill=color, width=7)
         draw.line((30, 86, 66, 86), fill=color, width=7)
+        if name == "muted":
+            draw.line((9, 8, 87, 86), fill=(0, 0, 0, 0), width=20)
+            draw.line((9, 8, 87, 86), fill=color, width=7)
     elif name == "live":
         for x, peak in zip((12, 30, 48, 66, 84), (30, 62, 90, 54, 32)):
             height = round(14 + (peak - 14) * level)
@@ -77,143 +96,65 @@ def glyph(name, color, size):
     return _photo(_icon(name, color), size, size)
 
 
+COAL = "#232428"
+SILVER = "#C1C5CE"
+MINT = "#7DEBCA"
+
+
 def keyboard_glyph(px, active):
-    size = px(44)
-    im = Image.new("RGBA", (176, 176))
-    ImageDraw.Draw(im).ellipse((0, 0, 175, 175), fill="#E3EDFF" if active else "#EFF3F8")
-    im.alpha_composite(_icon("keyboard", BLUE if active else MUTED), (40, 40))
-    return _photo(im, size, size)
+    return glyph("down" if active else "keyboard", SILVER, px(17 if active else 21))
 
 
-class StatusPill(tk.Canvas):
-    """A passive surface. Only fixed labels and the local mic meter belong here."""
-    key = "#010203"
-
-    def __init__(self, parent, px):
-        self.px = px
-        self.h = px(38)
-        super().__init__(parent, height=self.h, bg=self.key, bd=0, highlightthickness=0,
-                         takefocus=False)
-        self.body = font.Font(family=FONT, size=9, weight="bold")
-        self.hint = font.Font(family=FONT, size=9)
-        self.esc = font.Font(family="Segoe UI", size=9, weight="bold")
-        self.mint = "#74E7C6"
-        self.wave = [_photo(_icon("live", self.mint, .14 + .86 * n / 10),
-                            px(18), px(18)) for n in range(11)]
-        self.content = self.meter = None
-
-    def show(self, recording, status, hint):
-        # ASR deltas arrive much faster than the status itself changes.
-        if self.content == (recording, status, hint):
-            return
-        self.content = recording, status, hint
-        self.delete("all")
-        self.meter = None
-        self.tick = 0
-        px, y = self.px, self.h // 2
-        x = px(16)
-        if recording:
-            self.meter = self.create_image(x, y, image=self.wave[0], anchor="w")
-            x += px(25)
-            self.create_text(x, y, text="录音中", fill=self.mint, font=self.body, anchor="w")
-            x += self.body.measure("录音中")
-            if status:
-                x += px(11)
-                self.create_line(x, y-px(6), x, y+px(6), fill="#526174", width=px(1))
-                x += px(11)
-        if status:
-            self.create_text(x, y, text=status, fill=PAPER, font=self.body, anchor="w")
-            x += self.body.measure(status)
-        left = x + px(14)
-        right = left + self.esc.measure("Esc") + px(12)
-        self.create_text((left + right)//2, y, text="Esc", fill=PAPER, font=self.esc)
-        self.create_text(right + px(6), y, text=hint, fill="#D4DBE7", font=self.hint, anchor="w")
-        w = right + px(22) + self.hint.measure(hint)
-        self.configure(width=w)
-        im = Image.new("RGB", (w*3, self.h*3), self.key)
-        draw = ImageDraw.Draw(im)
-        draw.rounded_rectangle((0, 0, w*3-1, self.h*3-1), self.h*3//2,
-                               fill="#17202F", outline="#435164", width=px(3))
-        draw.rounded_rectangle((left*3, (y-px(10))*3, right*3, (y+px(10))*3),
-                               px(15), fill="#303C50", outline="#526174", width=px(3))
-        self.bg = _photo(im, w, self.h)
-        self.tag_lower(self.create_image(0, 0, image=self.bg, anchor="nw"))
-
-    def level(self, volume):
-        if self.meter:
-            tick = round(math.sqrt(max(0, min(1, volume))) * (len(self.wave) - 1))
-            if tick != self.tick:
-                self.itemconfigure(self.meter, image=self.wave[tick])
-                self.tick = tick
+def control(parent, title, image, command, px, *, color=PAPER):
+    """Let Tk size the label and icon together instead of painting over a bitmap."""
+    return tk.Button(parent, command=command, text=title, compound="left", image=image,
+                     font=(FONT, -px(14)), cursor="hand2", relief="flat", bd=0,
+                     padx=px(6), pady=0, height=px(32), highlightthickness=0, bg=COAL,
+                     activebackground=COAL, fg=color, activeforeground=PAPER, takefocus=True)
 
 
 class Microphone(tk.Button):
-    """A single native hit target that expands into the space left by Stop."""
     def __init__(self, parent, px, command):
-        self.px = px
-        self.span = px(180)
-        self.hover = False
-        super().__init__(parent, command=command, compound="center", font=(FONT, 11, "bold"),
-                         width=self.span, height=px(44), cursor="hand2", relief="flat", bd=0,
-                         padx=0, pady=0, highlightthickness=0, bg=PAPER, activebackground=PAPER,
-                         fg=PAPER, activeforeground=PAPER)
+        self.icons = (glyph("mic", PAPER, px(19)), glyph("live", MINT, px(19)))
+        super().__init__(parent, command=command, compound="left", font=(FONT, -px(13)),
+                         cursor="hand2", relief="flat", bd=0, height=px(32),
+                         padx=px(5), pady=0, highlightthickness=0, bg=COAL,
+                         activebackground=COAL, activeforeground=PAPER, takefocus=True)
         self.set_live(False)
-        self.bind("<Configure>", self._resize)
-        self.bind("<Enter>", lambda _: self._hover(True))
-        self.bind("<Leave>", lambda _: self._hover(False))
 
     def set_live(self, live):
-        self.live = live
-        self.config(text="      " + ("关闭麦克风" if live else "开启麦克风"))
-        self._paint()
+        self.config(text="静音" if live else "开麦", fg=MINT if live else PAPER,
+                    image=self.icons[bool(live)])
 
-    def _resize(self, event):
-        if event.width != self.span and event.width > 1:
-            self.span = event.width
-            self._paint()
-
-    def _hover(self, hover):
-        self.hover = hover
-        self.config(image=self.surfaces[hover])
-
-    def _paint(self):
-        w, h, side = self.span, self.px(44), self.px(22)
-        icon = _icon("live" if self.live else "mic", PAPER).resize((3*side, 3*side), Image.Resampling.LANCZOS)
-        self.surfaces = []
-        for color in ((GREEN, "#066652") if self.live else (BLUE, "#1549BE")):
-            im = Image.new("RGBA", (3*w, 3*h))
-            ImageDraw.Draw(im).rounded_rectangle((0, 0, 3*w-1, 3*h-1), self.px(66), fill=color)
-            im.alpha_composite(icon, (3*w//2 - self.px(162), 3*(h-side)//2))
-            self.surfaces.append(_photo(im, w, h))
-        self._hover(self.hover)
+    def opening(self):
+        self.config(text="取消开麦", fg="#FFDB94", image=self.icons[0])
 
 
 def primary(parent, px, command):
     def surface(color):
-        im = Image.new("RGBA", (344, 144))
+        im = Image.new("RGBA", (128, 128))
         draw = ImageDraw.Draw(im)
-        draw.rounded_rectangle((0, 0, 343, 143), 42, fill=color)
-        draw.line((261, 98, 261, 46), fill=PAPER, width=8)
-        draw.line([(238, 69), (261, 46), (284, 69)], fill=PAPER, width=8, joint="curve")
-        return _photo(im, px(86), px(36))
+        draw.ellipse((0, 0, 127, 127), fill=color)
+        draw.line((64, 94, 64, 34), fill=COAL, width=9)
+        draw.line([(36, 61), (64, 33), (92, 61)], fill=COAL, width=9, joint="curve")
+        return _photo(im, px(32), px(32))
 
-    normal, hover = surface(BLUE), surface("#1549BE")
-    btn = tk.Button(parent, text="发送    ", image=normal, compound="center", command=command,
-                    font=(FONT, 10, "bold"), cursor="hand2", relief="flat", bd=0, padx=0, pady=0,
-                    highlightthickness=0, bg=PAPER, activebackground=PAPER, fg=PAPER, activeforeground=PAPER)
+    normal, hover = surface(PAPER), surface("#C0DCFF")
+    btn = control(parent, "发送", normal, command, px)
+    btn.config(compound="none", padx=0)
     btn.bind("<Enter>", lambda _: btn.config(image=hover))
     btn.bind("<Leave>", lambda _: btn.config(image=normal))
     return btn
 
 
 def composer(parent, px):
-    """One rounded focus ring around editor and controls."""
+    """One rounded focus ring around both the editor and voice controls."""
     shell = frame(parent)
     shell.pack(fill="x")
-    border = tk.Label(shell, bg=PAPER, bd=0)
+    border = tk.Label(shell, bg=PAPER, bd=0, padx=0, pady=0)
     border.place(relwidth=1, relheight=1)
-    inside = frame(shell, PAPER)
-    inside.pack(fill="x", padx=(px(14), px(8)), pady=px(8))
+    inside = frame(shell, COAL)
+    inside.pack(fill="x", padx=px(12), pady=px(9))
     cache = {}
     focused = False
 
@@ -226,8 +167,8 @@ def composer(parent, px):
             if len(cache) >= 4:
                 cache.clear()
             im = Image.new("RGB", (w*3, h*3), parent["bg"])
-            ImageDraw.Draw(im).rounded_rectangle((0, 0, w*3-1, h*3-1), px(15)*3,
-                fill=PAPER, outline=BLUE if focused else LINE, width=max(3, px(3 if focused else 2)))
+            ImageDraw.Draw(im).rounded_rectangle((0, 0, w*3-1, h*3-1), px(23)*3,
+                fill=COAL, outline="#589DFF" if focused else COAL, width=px(6))
             cache[key] = _photo(im, w, h)
         border.image = cache[key]
         border.config(image=border.image)
@@ -243,6 +184,8 @@ def composer(parent, px):
 
 class LogView(tk.Frame):
     """Read-only history. Preserve the user's scroll position when reading back."""
+    preview = 120
+
     def __init__(self, parent, px, clear):
         super().__init__(parent, bg=PAPER, bd=0)
         line = frame(self, LINE, height=1)
@@ -267,6 +210,11 @@ class LogView(tk.Frame):
         t.tag_configure("row", lmargin2=px(120))
         t.tag_configure("pending", foreground=MUTED)
         t.tag_configure("empty", justify="center", foreground=MUTED, spacing1=px(48))
+        t.tag_configure("more", foreground=BLUE, underline=True)
+        t.tag_bind("more", "<Enter>", lambda e: t.config(cursor="hand2"))
+        t.tag_bind("more", "<Leave>", lambda e: t.config(cursor="arrow"))
+        t.tag_bind("more", "<ButtonRelease-1>", self.expand)
+        self.open_row = None
         self.last = []
 
     def resized(self, event):
@@ -276,40 +224,91 @@ class LogView(tk.Frame):
             self.text.yview_moveto(1)
 
     def scrolled(self, first, last):
-        self.follow = float(last) >= .995
+        self.follow = float(last) >= .999999
         if float(first) <= 0 and float(last) >= 1:
             self.bar.pack_forget()
         elif not self.bar.winfo_manager():
             self.bar.pack(side="right", fill="y", before=self.text)
         self.bar.set(first, last)
 
+    def _replace(self, start, end, new):
+        """Replace whole logical lines. A row never contains a newline."""
+        t = self.text
+        tail = end == len(self.last)
+        first = f"{start}.end" if tail and start else f"{start+1}.0"
+        t.delete(first, "end" if tail else f"{end+1}.0")
+        chunks = []
+        for i, row in enumerate(new):
+            if i or (tail and start):
+                chunks.extend(("\n", ()))
+            chunks.extend((row.time + "\t", ("time", "row"),
+                           row.source + "\t", (row.source, "row")))
+            if row.pending:
+                chunks.extend((row.text + "…", ("row", "pending")))
+            elif row is self.open_row:
+                chunks.extend(("收起", ("row", "more"), "  " + row.text, ("row",)))
+            elif len(row.text) > self.preview:
+                chunks.extend((row.text[:self.preview].rstrip() + "…  ", ("row",),
+                               "展开", ("row", "more")))
+            else:
+                chunks.extend((row.text, ("row",)))
+        if chunks:
+            if not tail:
+                chunks.extend(("\n", ()))
+            t.insert(first, *chunks)
+
+    def expand(self, event):
+        t = self.text
+        line = int(t.index(f"@{event.x},{event.y}").split(".")[0])
+        if 1 <= line <= len(self.last):
+            self.reveal(line, toggle=True)
+        return "break"
+
+    def reveal(self, line, *, toggle=False):
+        """Only the selected long row needs a full Tk wrap pass."""
+        t = self.text
+        row, previous = self.last[line-1], self.open_row
+        if row.pending or len(row.text) <= self.preview:
+            t.yview(f"{line}.0")
+            return
+        self.open_row = None if toggle and row is previous else row
+        t.config(state="normal")
+        try:
+            for i, item in enumerate(self.last):
+                if item is previous or item is row:
+                    self._replace(i, i+1, [item])
+        finally:
+            t.config(state="disabled", cursor="arrow")
+        t.yview(f"{line}.0")
+
     def render(self, rows):
         t = self.text
-        top, bottom = t.yview()
-        # Keep completed rows intact when only the last partial utterance changes.
-        common = 0
-        for old, new in zip(self.last, rows):
-            if old != new:
-                break
-            common += 1
+        if self.open_row and not any(row is self.open_row for row in rows):
+            self.open_row = None
+        follow = not self.last or t.yview()[1] >= .999999
+        if not follow:
+            t.mark_set("reading", "@0,0")
+            line = t.dlineinfo("reading")
         t.config(state="normal")
-        if not common:
-            t.delete("1.0", "end")
-        else:
-            t.delete(f"{common}.end", "end")
-        if not rows:
-            t.insert("end", "暂无记录", "empty")
-        for i, row in enumerate(rows[common:], common):
-            if i:
-                t.insert("end", "\n", ())
-            t.insert("end", row.time + "\t", ("time", "row"))
-            t.insert("end", row.source + "\t", (row.source, "row"))
-            t.insert("end", row.text + ("…" if row.pending else ""), ("row", "pending") if row.pending else ("row",))
-        t.config(state="disabled")
+        try:
+            if rows:
+                # Row objects are immutable. Identity keeps equal timestamps
+                # and repeated actions distinct as the 100-row window slides.
+                diff = SequenceMatcher(None, list(map(id, self.last)), list(map(id, rows)))
+                for op, a, b, c, d in reversed(diff.get_opcodes()):
+                    if op != "equal":
+                        self._replace(a, b, rows[c:d])
+            else:
+                t.delete("1.0", "end")
+                t.insert("end", "暂无记录", "empty")
+        finally:
+            t.config(state="disabled")
         self.clear_button.config(state="normal" if rows else "disabled")
-        t.update_idletasks()
-        if bottom >= .995 or not self.last:
-            t.yview_moveto(1)
+        if follow:
+            t.see("end-1c")
         else:
-            t.yview_moveto(top)
+            t.yview("reading")
+            if line and line[1] < 0:
+                t.yview_scroll(-line[1], "pixels")
+            t.mark_unset("reading")
         self.last = list(rows)

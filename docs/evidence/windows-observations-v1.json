@@ -1,0 +1,192 @@
+{
+  "kind": "historical_observations_only",
+  "plan_sha256": "8eb02fabe5a454bd2ba6e785ddd9dda7c64b6836a1d4beccc42db76a473180d3",
+  "reports": {
+    "eager": {
+      "planned": 20,
+      "recorded": 20,
+      "passed": 12,
+      "missing": [],
+      "failed": [
+        "C3",
+        "T1",
+        "T2",
+        "T3",
+        "K1",
+        "K4",
+        "M2",
+        "M3"
+      ],
+      "stopped_pass": 12,
+      "done_no_pass": [
+        "K1",
+        "K4"
+      ],
+      "terminal": {
+        "done": 2,
+        "stopped": 12,
+        "timeout": 6
+      },
+      "manual": 0,
+      "mic_enabled": 20,
+      "median_elapsed_pass_ms": 12242.0,
+      "source_sha256": "b03eb670958f3a2945878c5b41d1d9c7fb89e74de4d81b5f0687d44541ca5ea9"
+    },
+    "graph": {
+      "planned": 20,
+      "recorded": 20,
+      "passed": 14,
+      "missing": [],
+      "failed": [
+        "K1",
+        "K2",
+        "K4",
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "stopped_pass": 14,
+      "done_no_pass": [
+        "K1",
+        "K4"
+      ],
+      "terminal": {
+        "done": 2,
+        "stopped": 14,
+        "timeout": 4
+      },
+      "manual": 0,
+      "mic_enabled": 20,
+      "median_elapsed_pass_ms": 5289.5,
+      "source_sha256": "6d3f3baa61ad2ae53aea73944c1345421d8a824baeed57d7a0a61fc83845ca78"
+    },
+    "mixed": {
+      "planned": 20,
+      "recorded": 20,
+      "passed": 12,
+      "missing": [],
+      "failed": [
+        "C1",
+        "C2",
+        "K2",
+        "K3",
+        "D4",
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "stopped_pass": 12,
+      "done_no_pass": [
+        "D4",
+        "M3"
+      ],
+      "terminal": {
+        "done": 2,
+        "stopped": 12,
+        "timeout": 6
+      },
+      "manual": 0,
+      "mic_enabled": 20,
+      "median_elapsed_pass_ms": 6344.0,
+      "source_sha256": "d224588d1a4143add0c161dc83d57a45cff4ed8614f9b8d027802eaf7efc776a"
+    },
+    "mtp": {
+      "planned": 20,
+      "recorded": 20,
+      "passed": 12,
+      "missing": [],
+      "failed": [
+        "K2",
+        "K3",
+        "K4",
+        "D4",
+        "M1",
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "stopped_pass": 12,
+      "done_no_pass": [
+        "K3",
+        "K4",
+        "D4",
+        "M4"
+      ],
+      "terminal": {
+        "done": 4,
+        "stopped": 12,
+        "timeout": 4
+      },
+      "manual": 0,
+      "mic_enabled": 20,
+      "median_elapsed_pass_ms": 5828.0,
+      "source_sha256": "d9d9a7b7f74b0baa6241e9b730f39634c5b915410315d50b4946b65692075f90"
+    },
+    "focus-v1": {
+      "planned": 20,
+      "recorded": 20,
+      "passed": 13,
+      "missing": [],
+      "failed": [
+        "T3",
+        "K2",
+        "K3",
+        "K4",
+        "D2",
+        "M2",
+        "M3"
+      ],
+      "stopped_pass": 13,
+      "done_no_pass": [],
+      "terminal": {
+        "disconnected": 1,
+        "stopped": 17,
+        "timeout": 2
+      },
+      "manual": 0,
+      "mic_enabled": 20,
+      "median_elapsed_pass_ms": 5578.0,
+      "source_sha256": "68c429f380e1077f632c64b0d5e6f5a83fa600421b8d20d1bdc6e72a8f0045f2"
+    },
+    "focus-v2": {
+      "planned": 20,
+      "recorded": 20,
+      "passed": 16,
+      "missing": [],
+      "failed": [
+        "K3",
+        "K4",
+        "D1",
+        "M2"
+      ],
+      "stopped_pass": 16,
+      "done_no_pass": [],
+      "terminal": {
+        "stopped": 19,
+        "timeout": 1
+      },
+      "manual": 0,
+      "mic_enabled": 20,
+      "median_elapsed_pass_ms": 5828.0,
+      "source_sha256": "863a0ab26d4eddc6236f38a16a277d436c57896630e3f62eec81a14327d0912f"
+    },
+    "focus-v3": {
+      "planned": 20,
+      "recorded": 20,
+      "passed": 19,
+      "missing": [],
+      "failed": [
+        "T4"
+      ],
+      "stopped_pass": 19,
+      "done_no_pass": [],
+      "terminal": {
+        "stopped": 20
+      },
+      "manual": 0,
+      "mic_enabled": 20,
+      "median_elapsed_pass_ms": 7032.0,
+      "source_sha256": "0ad34744f280c5f90b62c99f1a620ec9ecda8b307ecb9968a4dc5820ec7efc89"
+    }
+  }
+}

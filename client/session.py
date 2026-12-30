@@ -1,6 +1,6 @@
 """FlashCUA Run.open/play/receive/on_act/carried, specialized for interactive Windows.
 
-One thread owns all screen captures, RIL readers and input. A receiver only
+One thread publishes frames and owns RIL readers and input. A receiver only
 timestamps and queues packets. It can interrupt a drag immediately on link loss.
 Each Session owns its queue, image base, action order and audio sequence.
 """
@@ -18,9 +18,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import escape
-from .desktop import DRAW, ENDINGS, FocusChanged, Hands, Interrupted, Paused, Refused
-from .guard import FEEDBACK, MAX_AGE_MS, QUIET_MS, InputGuard, Stale
-from .reference import DLL, ROOT, Reader, delta_frame, wire
+from .desktop import DRAW, ENDINGS, DesktopInactive, FocusChanged, Hands, Interrupted, Paused, Refused
+from .guard import FEEDBACK, MAX_AGE_MS, QUIET_MS, InputGuard, ReplyOrder, Stale
+from .pacing import TIMINGS, Interrupt
+from .pixels import encode
+from .reference import DLL, ROOT, Reader, wire
+
+
+# Selection of the next desktop picture, in milliseconds. The default, the
+# restricted-window path and explicit deployment overrides remain unchanged.
+PACES = {"deliberate": 1200, "balanced": 800, "fast": 400}
+TEAM_TEXT_LIMIT = 4096  # server.scheduler.Desktop.accept, also checks accumulated turns
+FRAME_MS = 100
+IDLE_FRAME_MS = 500
+REPLY_WAIT_MS = 500
 
 
 def ms():
@@ -65,6 +76,8 @@ class Action:
     used: int = 0
     final: bool = False
     blocked: bool = False
+    pending_end: tuple | None = None
+    wait_until: float = 0.
     ending: tuple | None = None
     typing_at: float | None = None
 
@@ -73,10 +86,13 @@ class Session:
     def __init__(self, relay, desk, *, task="", mic=False, timeout=0, once=False,
                  out=None, notify=None):
         self.relay, self.desk, self.timeout, self.once = relay, desk, timeout, once
+        # Synthetic backends supply no input desktop and never use OS devices.
+        self._input_ready = getattr(desk, "input_ready", None)
+        self.video = getattr(desk, "video", None)
         # CTRL.settle_ms delays server-side selection of the next image. Keep
         # the client capturing/acknowledging immediately, including during a
         # Windows opening animation. The isolated target window redraws inline.
-        default_settle = 0 if getattr(desk, "hwnd", None) else 800
+        default_settle = 0 if getattr(desk, "hwnd", None) else PACES["balanced"]
         self.settle_ms = int(os.getenv("SKYDIVE_SETTLE_MS", default_settle))
         if not 0 <= self.settle_ms <= 2000:
             raise ValueError("SKYDIVE_SETTLE_MS must be between 0 and 2000")
@@ -85,15 +101,17 @@ class Session:
         self.notify = notify or (lambda event, **fields: None)
         self.events = None
         self.result = None
+        self.online_full = False
         self.queue_position = self.queue_seen_at = 0
         self.expected_admission = None
+        self.gateway_status = None
         self.request_fifo = False
         self.epoch = self.model_position = self.model_seq = 0
         self.retiring_until = self.held_since = None
         self.admitted_at = -math.inf
         self.link = None
         self.receiver = None
-        self.cancel = threading.Event()
+        self.cancel = Interrupt()
         self.over = threading.Event()
         # An explicit pause outlives the short-lived input cancellation and
         # is independent of losing foreground focus (self.paused).
@@ -104,10 +122,17 @@ class Session:
         self._resume_after = -math.inf
         self._speech_fence = None
         self._mic_stopped = -math.inf
+        self._mute_requested = -math.inf
+        self._mic_start = None
+        self._audio_send = threading.Lock()
         self.incoming = queue.Queue(maxsize=512)
         self.commands = queue.SimpleQueue()
+        # Do not interleave local wakeups with the ordered wire stream or
+        # reserve one of its bounded slots for each keystroke.
+        self.changed = threading.Event()
         self.hands = Hands(desk, self.cancel)
         self.guard = InputGuard()
+        self.replies = ReplyOrder()
         self.task_no = self.resume_frame = 0
         self.pause_reason = None
         self.frames, self.acts = {}, {}
@@ -125,6 +150,7 @@ class Session:
         self.armed_at = self.started
         self.stop_time = -math.inf
         self.last_sound = None
+        self.last_audio = -math.inf
         if task:
             self.say(task)
         if mic:
@@ -153,28 +179,63 @@ class Session:
     def say(self, text):
         if text.strip():
             with self._interrupt:
-                self.commands.put(("say", ms(), text.strip()))
+                self._enqueue("say", ms(), text.strip())
+
+    def _enqueue(self, cmd, at, value):
+        self.commands.put((cmd, at, value))
+        self.changed.set()
 
     def handoff(self, entry, mine, ok, elapsed_ms):
         """Keep Tk off the events file, including before the worker starts."""
         if entry not in ("say", "heard", "mic", "connect"):
             return
-        self.commands.put(("handoff", ms(), dict(
+        self._enqueue("handoff", ms(), dict(
             entry=entry, own_foreground=bool(mine), external_ready=bool(ok),
-            elapsed_ms=round(elapsed_ms, 2))))
+            elapsed_ms=round(elapsed_ms, 2)))
 
     def listen(self, enabled):
         with self._interrupt:
-            self.commands.put(("mic", ms(), enabled))
+            at = ms()
+            if not enabled:
+                # Block this source even if a slow capture/input has not
+                # yet returned control to the command loop.
+                self._mute_requested = at
+            self._enqueue("mic", at, enabled)
+
+    def pace(self, mode):
+        if mode not in PACES:
+            raise ValueError("unknown desktop pace")
+        if not getattr(self.desk, "hwnd", None) and "SKYDIVE_SETTLE_MS" not in os.environ:
+            self._enqueue("pace", ms(), PACES[mode])
+
+    def action_speed(self, mode):
+        if mode not in TIMINGS:
+            raise ValueError("unknown action speed")
+        if not getattr(self.desk, "hwnd", None):
+            self._enqueue("action_speed", ms(), mode)
 
     def stop(self):
         self._interrupt_task("stop")
+
+    def input_changed(self):
+        """Signal physical takeover. Hook callbacks never release keys or send packets."""
+        if self.active:
+            self.changed.set()
+            self.cancel.wake()
+        if self.video and self.video.busy.is_set():
+            self.video.wake.set()
 
     def suspend(self):
         """Physical Esc. Block capture, audio and input even before the worker wakes."""
         self._interrupt_task("suspend")
 
-    def _interrupt_task(self, cmd):
+    def _interactive(self):
+        if self._input_ready is not None and not self._input_ready():
+            self._interrupt_task("suspend", "desktop")
+            return False
+        return True
+
+    def _interrupt_task(self, cmd, reason=None):
         with self._interrupt:
             self.stop_time = ms()
             if self.suspended.is_set() or self.over.is_set():
@@ -183,7 +244,9 @@ class Session:
             self.cancel.set()
             if cmd == "suspend":
                 self.suspended.set()
-            self.commands.put((cmd, self.stop_time, None))
+            self._enqueue(cmd, self.stop_time, reason)
+            if self.video:
+                self.video.wake.set()
 
     def close(self):
         self._disconnect(local=True)
@@ -194,13 +257,19 @@ class Session:
                 self.result = "stopped"
             self.over.set()
             self.cancel.set()
+            if self.video:
+                self.video.wake.set()
+            self.changed.set()
 
     def receive(self):
         try:
             while not self.over.is_set():
+                if self.gateway_status is not None and self.gateway_status.closed.is_set():
+                    break
                 packet = self.link.recv(50)
                 if packet is not None:
                     self.incoming.put_nowait((*packet, ms()))
+                    self.changed.set()
         except (ConnectionError, queue.Full):
             pass
         finally:
@@ -215,6 +284,10 @@ class Session:
                     or not isinstance(d.get("session"), str) or not d["session"]):
                 raise ConnectionError("invalid session handshake")
             self.request_fifo = True
+            # Only a per-connection correlation key, never the server's
+            # actual namespace or any machine / site identifier.
+            from deploy.diagnose import session_key
+            self.log("admission", trace=session_key(d["session"]))
         if self.request_fifo and "retired" in d:
             if (self.retiring_until is not None and type(d["retired"]) is int
                     and d["retired"] == self.epoch):
@@ -240,6 +313,7 @@ class Session:
                     self.log("queued", position=pos)
             return
         if d.get("error") in ("idle timeout", "queue full", "online full"):
+            self.online_full = d["error"] == "online full"
             self.result = "idle" if d["error"] == "idle timeout" else "full"
             self.close()
             return
@@ -280,7 +354,9 @@ class Session:
                        "ASR busy": "asr_busy",
                        "Too many instructions": "too_many"}.get(d.get("error"))
             if failure:
-                if failure == "asr_busy" and self.mic:
+                # A busy report from the retired ASR reader still requires
+                # stop/retired, but it must not close a newly opened mic.
+                if failure == "asr_busy" and self.mic and self._speech_fence is None:
                     self._microphone(False)
                 self._halt(ms(), failure)
                 return
@@ -316,6 +392,7 @@ class Session:
                 if at > self.stop_time and not self.active and not self.pending and self.commands.empty():
                     self.ctrl(stop=True)
             else:
+                self.replies.request(end if valid(end) else None, self.active, self.n)
                 self.task_no += 1
                 self.notify("heard", text=d["heard"], stop_time=stopped, received=at)
                 self.last_sound = last if valid(last) else None
@@ -327,6 +404,8 @@ class Session:
                 if not self.active and valid(end):
                     first = next((n for n, (taken, _) in self.frames.items() if taken >= end), self.n)
                     self.floor = max(self.floor, first)
+                    if self.request_fifo and first == self.n:
+                        self.kick = True
                 else:
                     self.floor = max(self.floor, self.n - 1)
                 self.guard.reset(d["heard"] if not self.active else "")
@@ -345,6 +424,13 @@ class Session:
             self.log("turn", **{k: turn[k] for k in
                      ("n", "frame", "start", "p", "first", "end", "cached", "tokens", "prompt")
                      if type(turn.get(k)) in (int, float)})
+            self.replies.turn(turn, self.acted)
+
+    def _retry_reply(self):
+        a = self.acts.get(self.acted + 1)
+        if a and a.wait_until and (self.replies.waiting is None or self.acted + 1 < self.replies.floor
+                                    or ms() >= a.wait_until):
+            self._dispatch()
 
     def _message(self, packet):
         kind, data, at = packet
@@ -353,6 +439,8 @@ class Session:
                 self._log_packet(data, at)
             except (ValueError, TypeError, KeyError, OverflowError):
                 self.log("reject", code="log")
+            else:
+                self._retry_reply()
         elif kind == wire.TOKENS and self.retiring_until is None:
             try:
                 acts = parse_packet(data)
@@ -390,6 +478,15 @@ class Session:
             self.log("buffered", act=n, waiting_for=self.acted + 1)
         self._dispatch()
 
+    def _supersede(self, n, a):
+        # Retire an obsolete result in order. Do not let a previous task
+        # increment the new task's refusal streak or replace its UI.
+        a.blocked = True
+        self.ctrl(error=f"stale: {FEEDBACK['stale']}", act=n)
+        age = ms() - self.frames[a.frame][0] if a.frame in self.frames else None
+        self.log("reject", act=n, frame=a.frame, code="stale", did=False, age_ms=age,
+                 superseded=True)
+
     def _dispatch(self):
         while a := self.acts.get(self.acted + 1):
             n = self.acted + 1
@@ -398,26 +495,34 @@ class Session:
             if self.active and a.frame < self.floor and not a.blocked:
                 # The preceding task's final packets can cross a new SAY. Retire
                 # them in order and acknowledge the refusal without stopping it.
-                a.blocked = True
-                self.ctrl(error=f"stale: {FEEDBACK['stale']}", act=n)
-                age = ms() - self.frames[a.frame][0] if a.frame in self.frames else None
-                self.log("reject", act=n, frame=a.frame, code="stale", did=False, age_ms=age)
+                self._supersede(n, a)
             if not a.blocked and self.active and not a.ending:
+                terminal = False
                 try:
                     if a.frame not in self.frames:
                         raise Stale()
                     taken, view = self.frames[a.frame]
+                    self.replies.observe(a.frame)
+                    if a.pending_end is not None and not a.final:
+                        return
                     steps = a.reader.feed(a.text[a.used:])
                     a.used = len(a.text)
                     if a.final and a.reader.at != "outside":
                         raise Refused("incomplete RIL")
+                    if a.pending_end is not None:
+                        steps = (a.pending_end,)
                     for step in steps:
                         got, started = a.received, ms()
-                        if (step[0] == "event" and step[1] in ENDINGS and
-                                (self.paused or a.frame < self.resume_frame or view != self.last_view)):
-                            # The server re-observes only if the refused
-                            # terminal is explicitly marked as stale.
-                            raise Stale()
+                        terminal = step[0] == "event" and step[1] in ENDINGS
+                        if terminal:
+                            if n < self.replies.floor:
+                                self.hands.drop()
+                                self._supersede(n, a)
+                                break
+                            if not self._reply_ready(n, a, step, started):
+                                return
+                            if self.paused or a.frame < self.resume_frame or view != self.last_view:
+                                raise Stale()
                         if self.paused or a.frame < self.resume_frame:
                             raise FocusChanged()
                         continuing = step[0] == "text" and a.typing_at is not None
@@ -463,10 +568,17 @@ class Session:
                             self.notify("drawing", step=step, view=view, units=self.units)
                 except Interrupted:
                     return
+                except DesktopInactive:
+                    self._interrupt_task("suspend", "desktop")
+                    return
                 except Refused as e:
                     a.blocked = True
                     self.errors += 1
                     reason = e.reason if e.reason in FEEDBACK else "invalid"
+                    if terminal and reason == "focus":
+                        # A window changed after capture, before the final
+                        # foreground check. Ask the server to observe again.
+                        reason = "stale"
                     stop = self.guard.reject(reason, self.last_view)
                     self.hands.drop()
                     self.ctrl(error=f"{reason}: {FEEDBACK[reason]}", act=n)
@@ -480,6 +592,27 @@ class Session:
             if not a.final or self.retiring_until is not None:
                 return
             self.carried(n, a)
+
+    def _reply_ready(self, n, a, step, now):
+        if a.final and self.replies.waiting is None:
+            return True
+        # A complete token prefix can precede the final packet. Release
+        # holds immediately but validate the result when it can be shown.
+        if a.pending_end is None:
+            self.hands.drop()
+            a.pending_end = step
+        if not a.final:
+            return False
+        if not a.wait_until:
+            a.wait_until = now + REPLY_WAIT_MS
+        if now < a.wait_until:
+            return False
+        # Missing LOG.turn after a correction. Ask for a new observation
+        # rather than displaying an unverified completion. A fresh decision
+        # on the new image does not have to repeat the original timestamp.
+        self.replies.waiting = None
+        self.log("unpaired_reply", act=n)
+        raise Stale()
 
     def carried(self, n, a):
         self.acted, self.kick = n, True
@@ -496,35 +629,75 @@ class Session:
             if self.once:
                 self.ending = a.ending[0]
 
-    def _microphone(self, enabled):
+    def _microphone(self, enabled, requested=None):
         from .audio import Microphone
         if enabled and not self.mic:
+            requested = requested if requested is not None else ms()
+
             def emit(pcm, end):
-                if self.mic is mic:
-                    self._audio(pcm, end)
+                with self._audio_send:
+                    if (self.mic is mic and self._mute_requested < requested
+                            and not getattr(mic, "opening", False)):
+                        self._audio(pcm, end)
+            self._mic_start = ms()
             self.mic = mic = Microphone(emit)
             try:
                 mic.start()
-            except OSError:
+            except (OSError, RuntimeError):
                 self.mic = None
+                self._mic_start = None
                 mic.close()
                 self.notify("mic_error")
                 self.log("mic_error")
                 return
-        if not enabled and self.mic:
-            mic, self.mic = self.mic, None
+            if getattr(mic, "opening", False):
+                self.log("mic_opening")
+                self.notify("mic_opening")
+                return
+            self._mic_ready()
+            return
+        if enabled:
+            return
+        if self.mic:
+            # Retire the source before issuing the CTRL fence. A driver
+            # returning late cannot submit PCM for a replacement source.
+            with self._audio_send:
+                mic, self.mic, self._mic_start = self.mic, None, None
             mic.close()
             if self.request_fifo and not self.over.is_set():
                 self._speech_fence = self._mic_stopped = ms()
                 self.ctrl(audio_close=True, audio_until=self._speech_fence)
                 self.ctrl(ping=self._speech_fence)
-        self.log("mic", enabled=bool(self.mic))
-        self.notify("mic", enabled=bool(self.mic))
+        self.log("mic", enabled=False)
+        self.notify("mic", enabled=False)
+
+    def _mic_ready(self):
+        elapsed = ms() - self._mic_start
+        if self.suspended.is_set() or self.over.is_set():
+            self._microphone(False)
+            return
+        self._mic_start = None
+        if self.request_fifo:
+            self.kick = True
+        self.log("mic", enabled=True, open_ms=round(elapsed, 3))
+        self.notify("mic", enabled=True)
+
+    def _check_mic(self):
+        from .audio import OPEN_TIMEOUT
+        if self.mic.failed or (self._mic_start is not None and self.mic.opening
+                               and ms() - self._mic_start >= OPEN_TIMEOUT * 1000):
+            self._microphone(False)
+            self.notify("mic_error")
+            self.log("mic_error")
+        elif self._mic_start is not None and not self.mic.opening:
+            self._mic_ready()
 
     def _audio(self, pcm, end):
-        if self.over.is_set() or self.suspended.is_set() or self.retiring_until is not None:
+        if (self.over.is_set() or self.suspended.is_set() or self.retiring_until is not None
+                or not self._interactive()):
             return
         self.link.send(wire.AUDIO, struct.pack("<Id", self.pieces, end) + pcm)
+        self.last_audio = end
         self.pieces += 1
 
     def _halt(self, at, reason=None, *, suspend=False):
@@ -534,9 +707,11 @@ class Session:
         with self._interrupt:
             self.stop_time = max(self.stop_time, at)
         self.hands.drop()
+        released = ms()
         if suspend and self.mic:
             self._microphone(False)
         self.ctrl(stop=True)
+        sent = ms()
         if suspend:
             # Esc may interrupt prefill before the first action is visible.
             # Wait for its retirement, bounded by FlashCUA's 1.5 s fresh()
@@ -544,16 +719,21 @@ class Session:
             self._resume_after = ms() + 1500 if self.active else -math.inf
         self.active = False
         self.pending.clear()
+        self.replies.waiting = None
         self._prime_text = False
         self.ending = self.last_sound = None
         self.floor = self.n
         for action in self.acts.values():
             action.blocked = True
         self.guard.reset()
-        self.log("stop", requested=at, released=ms(), acted=self.acted, reason=reason)
+        self.log("stop", requested=at, released=released, sent=sent, acted=self.acted, reason=reason)
         if suspend:
             self.previous = None
             self.guard.samples.clear()
+            if self.video:
+                self.video.clear()
+            if (converter := getattr(self.desk, "converter", None)) is not None:
+                converter.clear()
             # Partial ASR messages have no audio time. CTRL and LOG are each
             # ordered, so this reply follows retirement of the old ASR reader.
             self._speech_fence = ms()
@@ -573,6 +753,13 @@ class Session:
             self._halt(last, "user")
 
     def _resume(self, at, *, text=False):
+        paused = self.suspended.is_set()
+        if not self._interactive():
+            if paused and not self.over.is_set():
+                # No second suspend command will be enqueued. Restore any
+                # draft hidden by a handoff that raced a desktop switch.
+                self.notify("suspended", reason="desktop")
+            return False
         with self._interrupt:
             if self.over.is_set() or at <= self.stop_time:
                 return False
@@ -603,17 +790,36 @@ class Session:
                         self.cancel.clear()
                 self._dispatch()
                 if suspend:
-                    self.notify("suspended")
-                    self.log("suspended")
+                    fields = dict(reason="desktop") if data == "desktop" else {}
+                    self.notify("suspended", **fields)
+                    self.log("suspended", **fields)
+                    if self.once and fields:
+                        self.result = "stopped"
             elif cmd == "say" and at <= self.admitted_at:
                 self.notify("resend")
                 if self.once:
                     self.result = "stopped"
+            elif cmd == "say" and self.request_fifo and len(data) > TEAM_TEXT_LIMIT:
+                # Never clear an unsent draft or resume after Esc for a
+                # request the service cannot accept, including on first open.
+                self.notify("long_draft")
+                if self.once:
+                    self.result = "stopped"
             elif cmd == "say" and self._resume(at, text=True):
+                self.log("typed", requested=at)
                 self.pending.append(data)
                 self.kick = True
-            elif cmd == "mic" and (not data or self._resume(at)):
-                self._microphone(data)
+            elif cmd == "mic" and (not data or (at > self._mute_requested and self._resume(at))):
+                self._microphone(data, requested=at)
+            elif cmd == "pace" and self.settle_ms != data:
+                self.settle_ms = data
+                self.ctrl(settle_ms=data)
+                self.log("timing", settle_ms=data)
+            elif cmd == "action_speed":
+                # Only the session owner changes the settings. Never change
+                # a double-click, drag or text fragment halfway through.
+                self.hands.timing = TIMINGS[data]
+                self.log("action_speed", mode=data)
 
     def open(self):
         key = os.environ.get("LIVE_KEY", "")
@@ -623,6 +829,8 @@ class Session:
         self.link = wire.Net(os.environ.get("LIVENET_LIB") or str(DLL)).connect(endpoint(self.relay))
         self.receiver = threading.Thread(target=self.receive, daemon=True, name="wire-rx")
         self.receiver.start()
+        if self.gateway_status is not None and self.gateway_status.bridge_id is not None:
+            self.ctrl(bridge=self.gateway_status.bridge_id)
         size = list(self.desk.size)
         scope = ("Only the target window and its dialogs are in scope. Stay within them."
                  if self.desk.hwnd else
@@ -666,6 +874,10 @@ class Session:
     def _pause(self, reason):
         if not self.paused:
             self.paused = True
+            if self.video:
+                self.video.clear()
+            if (converter := getattr(self.desk, "converter", None)) is not None:
+                converter.clear()
             self.resume_frame = self.n
             self.hands.drop()
         if self.pause_reason != reason:
@@ -674,9 +886,18 @@ class Session:
             self.log("paused", reason=reason)
         return False
 
+    def _can_publish(self, taken):
+        if self.over.is_set() or self.cancel.is_set() or not self._interactive():
+            return False
+        if escape.last_input() > taken:
+            self._takeover()
+            return self._pause("user")
+        return True
+
     def _capture(self):
         self._takeover()
-        if self.suspended.is_set() or self.retiring_until is not None:
+        if (self.cancel.is_set() or self.suspended.is_set() or self.retiring_until is not None
+                or not self._interactive()):
             return False
         if ms() - escape.last_input() < QUIET_MS:
             return self._pause("user")
@@ -685,56 +906,66 @@ class Session:
             self.log("skip")
             return False
         taken = ms()
+        prev = None if self.resync or self.paused else self.previous
         try:
-            frame, view = self.desk.capture()
+            if self.video:
+                view = self.desk.current()
+                prepared = self.video.take(view, prev, self.cancel,
+                                           lambda: escape.last_input() <= taken and self._interactive())
+                if prepared is None:
+                    if escape.last_input() > taken and not self.cancel.is_set():
+                        self._takeover()
+                        return self._pause("user")
+                    return False
+                frame, captured, payload = prepared
+                if self.desk.current() != view:
+                    raise Paused("window moved during capture")
+            else:
+                frame, view = self.desk.capture()
+                if not self._can_publish(taken):
+                    return False
+                captured = ms()
+                payload = encode(frame, prev)
             pointer = view.pointer(self.desk.pointer())
+        except DesktopInactive:
+            self._interrupt_task("suspend", "desktop")
+            return False
         except Paused:
             return self._pause("focus")
-        if escape.last_input() > taken:
-            self._takeover()
-            return self._pause("user")
+        if not self._can_publish(taken):
+            return False
         if self.paused:
             self.resync, self.paused = True, False
             self.pause_reason = None
             self.notify("ready")
-        captured = ms()
         if view != self.last_view:
             if self.last_view is not None:
                 self.hands.drop()
             self.log("geometry", box=view.box, size=view.size, content=view.content,
                      dpi=view.dpi, generation=view.generation)
         n = self.n
-        if self.previous is None or self.resync:
-            payload, base = wire.whole(frame.tobytes()), wire.NONE
-        else:
-            _, payload, share = delta_frame(frame, self.previous, str(n), str(n - 1))
-            if not share:
-                payload = b""
-            base = n - 1
-        if self.over.is_set() or self.cancel.is_set():
-            return False
+        base = wire.NONE if prev is None else n - 1
         encoded = ms()
-        self.link.send(wire.FRAME, wire.frame(n, taken, base, *view.size, self.acted,
-                                             payload, *pointer))
+        packet = wire.frame(n, taken, base, *view.size, self.acted, payload, *pointer)
+        if not self._can_publish(taken):
+            return False
+        self.link.send(wire.FRAME, packet)
         self.frames[n] = taken, view
-        # delta_frame compares every pixel. Empty updates can confirm the
+        # encode compares every pixel. Empty updates can confirm the
         # original image only across uninterrupted, identical observations.
         state = (self.task_no, self.acted, pointer)
         if payload or view != self.last_view or state != self._frame_state:
             self._unchanged_from = n
         self._frame_state = state
-        self.guard.observe(n, frame)
+        self.guard.observe(n, frame, unchanged=not payload)
         self.frames.pop(n - 600, None)
         self.previous, self.last_view, self.resync, self.n = frame, view, False, n + 1
         self.log("frame", n=n, taken=taken, capture_ms=captured - taken,
                  encode_ms=encoded - captured, bytes=len(payload), whole=base == wire.NONE,
-                 acted=self.acted)
+                 acted=self.acted, same_pixels=not payload, reused_rgb=prev is frame)
         if self.pending:
-            if self.cancel.is_set() or self.over.is_set():
+            if not self._can_publish(taken):
                 return False
-            if escape.last_input() > taken:
-                self._takeover()
-                return self._pause("user")
             # SAY gets priority over FRAME on the wire. On text resume, let
             # the full frame drain before sending SAY at the next capture.
             # Both frames are eligible only if focus and user input stayed put.
@@ -748,28 +979,60 @@ class Session:
             self._prime_text = False
             self.armed_at = taken
         for task in self.pending:
+            if not self._can_publish(taken):
+                return False
+            stamp = ms()
+            self.replies.request(stamp, self.active, self.n)
             self.task_no += 1
             if self.request_fifo:
-                self.ctrl(say=task, stamp=ms(), min_frame=n)
+                self.ctrl(say=task, stamp=stamp, min_frame=n)
             else:
-                self.link.send(wire.SAY, wire.say(ms(), task))
+                self.link.send(wire.SAY, wire.say(stamp, task))
             self.active = True
             self.log("say", frame=n)
             self.notify("sent")
         self.pending.clear()
         return True
 
+    def _wait(self, deadline):
+        # Clear *before* checking both queues. A concurrent producer either
+        # leaves its item visible here or wakes the wait below. Keep one
+        # packet per iteration so local stop always has priority over bursts.
+        self.changed.clear()
+        if self.active and escape.last_input() > self.armed_at:
+            return
+        if self.commands.empty() and self.incoming.empty() and not self.over.is_set():
+            remaining = deadline - ms()
+            if remaining > 0:
+                self.changed.wait(remaining / 1000)
+        if not self.over.is_set() and self.commands.empty():
+            try:
+                self._message(self.incoming.get_nowait())
+            except queue.Empty:
+                pass
+
+    def _idle_frame(self, now):
+        # TEAM never prewarms from an idle frame. Require two seconds of
+        # identical pixels, view, pointer, task and receipts. New text,
+        # unmute and resync all request an immediate capture via kick.
+        return (self.request_fifo and not self.mic and now - self.last_audio > 1000
+                and not self.active and not self.pending and not self.acts
+                and self.held_since is None and self.n - 1 - self._unchanged_from >= 20)
+
     def play(self):
         start = due = ms()
         ping, pings = start + 30, 1
+        idle = False
+        # Synthetic benchmark subclasses drive timed audio and barriers from
+        # _commands. Preserve their sampling cadence even when no task is live.
+        timed_commands = type(self)._commands is not Session._commands
         while not self.over.is_set() and self.result is None:
             self._commands()
-            if self.mic and self.mic.failed:
-                self._microphone(False)
-                self.notify("mic_error")
-                self.log("mic_error")
+            if self.mic:
+                self._check_mic()
             if self.result is not None:
                 break
+            self._retry_reply()
             now = ms()
             if self.retiring_until is not None and now >= self.retiring_until:
                 raise TimeoutError("stop not acknowledged")
@@ -787,18 +1050,28 @@ class Session:
                 pings += 1
                 ping = now + (30 if pings < 10 else 2000)
             if self.suspended.is_set() or self.retiring_until is not None:
-                due = now + 100
+                idle = False
+                due = self.retiring_until if self.retiring_until is not None else ping
             elif self.kick or now >= due:
                 self.kick = False
                 sent = self._capture()
-                due = now + (100 if sent or self.paused else 15)
+                idle = sent and self._idle_frame(now)
+                delay = IDLE_FRAME_MS if idle else FRAME_MS
+                due = now + (delay if sent or self.paused else 15)
                 if sent and self.ending:
                     self.result = self.ending
                     break
-            try:
-                self._message(self.incoming.get(timeout=max(0, min(.01, (due - ms()) / 1000))))
-            except queue.Empty:
-                pass
+            deadline = min(due, ping)
+            if idle and self._input_ready is not None:
+                # Never lengthen the check for a lock / desktop switch.
+                self._interactive()
+                deadline = min(deadline, now + FRAME_MS)
+            if self.timeout:
+                deadline = min(deadline, start + 1000 * self.timeout)
+            if self.active or self.held_since is not None or self._mic_start is not None or timed_commands:
+                # Keep checking physical takeover and held inputs at 10 ms.
+                deadline = min(deadline, ms() + 10)
+            self._wait(deadline)
         return self.result or "disconnected"
 
     def run(self):
@@ -813,8 +1086,16 @@ class Session:
                 status = "interrupted"
             except Exception as error:
                 # Never persist exception arguments, raw input, screenshots or transcripts.
-                self.log("error", code=type(error).__name__)
-                self.notify("error", code=type(error).__name__)
+                if self.gateway_status is not None and self.gateway_status.denial:
+                    # Another desktop can take the last slot between preflight
+                    # and upgrade. Preserve the useful reason across the relay.
+                    from deploy.relay import AccessError
+                    denied = AccessError(self.gateway_status.denial)
+                    self.log("error", code="AccessError", access=denied.code)
+                    self.notify("error", code="AccessError", detail=str(denied))
+                else:
+                    self.log("error", code=type(error).__name__)
+                    self.notify("error", code=type(error).__name__)
             finally:
                 self._disconnect()
                 try:
@@ -838,6 +1119,8 @@ class Session:
                         pass
                     self.link.close()
                 self.desk.close()
+                if self.video and not self.video.finished:
+                    self.log("capture_cleanup", pending=not self.video.close_failed)
                 if self.receiver:
                     self.receiver.join(timeout=.5)
                 for channel in (self.commands, self.incoming):

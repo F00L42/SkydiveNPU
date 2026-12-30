@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Skydive · Windows 操作检查</title>
+<style>
+:root {
+  color-scheme:light; --ink:#19272a; --muted:#536566; --pale:#e2e9e7; --green:#006851;
+  --paper:#fff; --field:#f1f5f4; --dark:#202426; --mint:#84e6c9; --warn:#974212;
+  font:16px/1.55 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  background:#f3f6f5; color:var(--ink)
+}
+*{box-sizing:border-box}
+body,h1,h2,p,ul,dl,dd,dt,details{margin:0}
+button,input,textarea{font:inherit;color:inherit;min-width:0}
+button{padding:0;cursor:pointer;font-weight:600;background:none;border:0;border-radius:10px}
+button:disabled{cursor:default}
+button,input,textarea,p,h1,h2,dd,dt,span,strong{overflow-wrap:anywhere}
+p,.note,footer{text-wrap:pretty}
+button,input,textarea{outline-offset:4px}
+:focus-visible{outline:3px solid #2166c2}
+button:not(:disabled):active{transform:translateY(1px)}
+:disabled{color:var(--muted)}
+svg{display:block;flex:none}
+[hidden]{display:none!important}
+.wrap{width:min(1100px,92%);margin:auto}
+header{background:var(--dark);color:#fff}
+header .wrap,.brand,.save,.tags,.bar,.intro,.actions,.status,.heading,.cell,.node,.legend,footer{
+  display:flex;align-items:center
+}
+header .wrap,footer,.bar,.heading,.cell,.intro{justify-content:space-between;gap:16px}
+header .wrap{min-height:74px}
+.brand{gap:12px;font-size:19px;letter-spacing:-.02em}
+.brand b{font-size:21px}
+.brand span{color:#c5ced0;border-left:1px solid #505658;padding-left:14px;font-size:14px;letter-spacing:.04em}
+.save{gap:9px;padding:8px 13px;border:1px solid #586466;font-size:14px}
+.save:enabled:hover{background:#374b48;border-color:#88b6a8}
+.save:disabled{color:#a7b1b3;border-color:#414b4e}
+main{padding:32px 0 30px}
+.intro{margin:0 0 24px;flex-wrap:wrap}
+h1{font-size:clamp(24px,3vw,32px);line-height:1.3;letter-spacing:-.02em}
+.intro p{font-size:14px;color:var(--muted);margin-top:7px}
+.tags{gap:10px;color:var(--muted);font-size:14px}
+.meter{display:flex;gap:4px}
+.meter i{height:6px;width:23px;border-radius:4px;background:#d5dfdc}
+.meter .done{background:var(--green)}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;
+  border-radius:14px;padding:5px;background:#e1e8e6;margin-bottom:16px}
+nav button{padding:11px 5px;color:#425554;display:flex;justify-content:center;align-items:center;gap:11px}
+nav button:enabled:hover{background:#f1f5f4}
+nav button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 5px #0d292216}
+nav button:disabled:not([aria-pressed=true]){color:#607371}
+nav span{color:var(--green);font:600 13px/1.3 Consolas,monospace}
+nav .done{text-decoration:underline;text-underline-offset:5px}
+.session{background:white;border:1px solid var(--pale);border-radius:20px;
+  box-shadow:0 8px 32px #193b3006;overflow:hidden}
+.bar{padding:18px 24px;border-bottom:1px solid var(--pale);flex-wrap:wrap}
+.status{gap:9px;font-size:14px}
+.status b{font-size:15px;font-weight:600}
+.status:before{content:"";display:block;width:9px;height:9px;border-radius:50%;background:#83908f;flex:none}
+.status.live:before{background:#008667;box-shadow:0 0 0 4px #dbf5ec}
+#hint{color:var(--muted)}
+.actions{gap:8px}
+.actions button{padding:9px 18px;font-size:15px}
+.primary{background:var(--dark);color:white}
+.primary:enabled:hover{background:#394549}
+#finish{color:white;background:var(--green)}
+#finish:enabled:hover{background:#004f3e}
+#again{border:1px solid #cad7d5}
+#again:hover{background:var(--field)}
+.content{display:grid;grid-template-columns:minmax(0,1fr) 300px}
+.workspace{min-width:0;padding:28px;display:grid;align-items:center}
+.board{width:100%;min-width:0}
+#target{display:grid;gap:22px}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.tile{border:2px solid #d4dfdc;border-radius:17px;min-height:164px;background:#fbfcfc;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:15px}
+.tile b{font:650 50px/1.2 "Segoe UI",sans-serif;color:var(--ink)}
+.tile[aria-pressed=true]{border-color:var(--green);background:#e4f7f0;color:var(--green)}
+.tile:enabled:hover{border-color:#508778}
+label{display:grid;gap:8px;font-weight:600;font-size:15px}
+input,textarea{border-radius:10px;border:1px solid #b6c7c3;background:white;width:100%;
+  padding:13px 16px;font-size:18px;font-weight:400;line-height:1.5;resize:none}
+input:disabled,textarea:disabled{background:#f7f9f8;border-color:#dae4e1}
+input:focus,textarea:focus{border-color:var(--green);outline-color:#79c8b6}
+input::placeholder,textarea::placeholder{color:#6a7879}
+aside{background:#fafcfb;border-left:1px solid var(--pale);min-width:0;padding:26px 23px}
+h2{font-size:16px;font-weight:650}
+#sample{font-size:13px;color:var(--muted)}
+dl{margin:13px 0 16px}
+.cell{font-size:14px;min-height:40px;padding:7px 0;gap:8px}
+.cell+.cell{border-top:1px solid var(--pale)}
+dt{color:var(--muted)}
+dd{font-size:16px;font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
+.note{padding:15px;border-radius:12px;background:#ecf1ef;font-size:13px;color:#445857}
+.note.good{background:#d9f7ed;color:#065740}
+.note.check{background:#fff0df;color:#7e3a0d}
+#finding{display:block;font-size:15px;margin-bottom:4px}
+#guide{margin-top:4px}
+#gestures .tile{min-height:100px;gap:10px}
+#gestures .choices{margin-bottom:18px}
+#gestures svg{color:var(--green)}
+#track{position:relative;isolation:isolate;background:#eff5f3;display:flex;align-items:center;
+  justify-content:space-between;border-radius:14px;padding:18px;touch-action:none;user-select:none}
+#track:before{content:"";position:absolute;inset:50% 30px auto;border-top:2px dashed #a8c4bc;z-index:-1}
+.node{flex-direction:column;justify-content:center;font-size:14px;font-weight:600;text-align:center}
+#piece{width:min(100px,35%);min-height:80px;background:var(--dark);color:white;border-radius:14px;
+  touch-action:none;cursor:grab;gap:6px;padding:6px;z-index:2}
+#piece svg{color:var(--mint)}
+#piece.moving{cursor:grabbing;box-shadow:0 6px 18px #081f1b44}
+#drop{width:min(154px,43%);min-height:110px;border:2px dashed #358370;border-radius:15px;
+  background:#e2f4ec;color:var(--green);padding:8px}
+#drop.arrived{background:var(--green);color:#fff}
+#composer textarea{min-height:170px}
+#store{display:block;margin:18px 0 0 auto;background:var(--dark);color:white;padding:12px 24px}
+#store:disabled{background:#e3e9e7;color:var(--muted)}
+#field{position:relative;height:clamp(260px,41vh,420px);border:1px solid #cbdad6;
+  border-radius:14px;overflow:hidden;background:#f6f9f8;touch-action:manipulation;user-select:none}
+#field.live{cursor:crosshair}
+#disc{border:3px solid #9c2c13;border-radius:50%;background:#e75731;position:absolute;
+  transform:translate(-50%,-50%);display:grid;place-items:center}
+#disc:before{content:"";width:42%;height:42%;background:white;border-radius:50%}
+#empty{height:100%;display:grid;place-items:center;color:var(--muted);font-size:14px}
+.legend{justify-content:center;gap:8px;font-size:13px;color:var(--muted);padding-top:12px}
+footer{font-size:13px;color:var(--muted);margin-top:19px;align-items:flex-start;flex-wrap:wrap}
+footer span:last-child{font-weight:600}
+details{border-radius:12px;margin-top:16px;font-size:14px;color:var(--muted)}
+details[open]{background:white;border:1px solid var(--pale);padding:16px 20px}
+summary{font-weight:600;cursor:pointer}
+details p{margin-top:9px}
+@media(max-width:890px) {
+ .wrap{width:94%}.brand span{display:none}
+ .content{grid-template-columns:minmax(0,1fr) 242px}.workspace,aside{padding:18px}
+ #hint{display:none}.bar{padding:14px 18px}.tile{min-height:140px}
+ .actions button{padding:8px 12px}.choices{gap:10px}nav button{gap:6px;font-size:14px}
+}
+@media(max-width:760px) {
+ .content{grid-template-columns:minmax(0,1fr)}
+ aside{border-top:1px solid var(--pale);border-left:0}
+ .tile{min-height:112px}.intro{gap:10px;margin-bottom:14px}.intro p{display:none}
+ header .wrap{min-height:56px}main{padding:16px 0}nav button span{display:none}
+ .workspace{padding:18px}.bar{gap:8px}dl{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
+ #target{gap:14px}.actions button{font-size:14px}#track{padding:12px}
+}
+@media(max-width:510px) {
+ .wrap{width:94%}nav{grid-template-columns:1fr 1fr;gap:3px}
+ nav button{padding:9px 4px}nav button span{display:block}
+ .tags{font-size:13px}.meter{display:none}.intro{gap:6px}.brand b{font-size:18px}
+ header .wrap{gap:8px}.brand{gap:7px}.save{padding:7px 10px;font-size:13px}
+ .bar,.workspace,aside{padding:14px}.status b{font-size:14px}.tile b{font-size:36px}
+ .session{border-radius:14px}.actions{gap:6px}.actions button{padding:8px 10px}
+ .cell{font-size:13px}.cell dd{font-size:15px}
+ #piece{font-size:13px}.choices{gap:9px}.tile{font-size:14px}footer{gap:6px}
+}
+@media(max-height:680px) and (min-width:511px) {
+ main{padding-top:10px}.intro{display:none}header .wrap{min-height:48px}
+ nav{padding:3px;margin-bottom:9px}nav button{padding:6px}
+ .bar{padding:8px 15px}.actions button{padding:6px 13px}
+ .workspace,aside{padding:12px 16px}.tile{min-height:96px}#target{gap:12px}label{gap:6px}
+ #track{padding:10px}#drop{min-height:86px}#piece{min-height:66px}
+ #gestures .tile{min-height:75px}#gestures .choices{margin-bottom:10px}
+ dl{margin:6px 0 10px}.cell{min-height:32px;padding:3px 0}.note{padding:10px 12px}
+ #field{height:clamp(215px,44vh,282px)}#composer textarea{min-height:132px}
+ .legend{padding-top:5px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#2860df"/>
+        <path d="M5 9h26L18 30z" fill="#80ebc7"/><path d="M5 9h26L21 16z" fill="#b8d7ff"/><path d="M5 9l16 7-3 14z" fill="white"/>
+      </svg>
+      <b>Skydive</b><span>Windows 操作检查</span>
+    </div>
+    <button class="save" id="save" disabled>
+      <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 2v10M5.5 8L10 12.5 14.5 8M3 13v4h14v-4"/>
+      </svg>导出检查记录
+    </button>
+  </div>
+</header>
+<div class="wrap">
+<main>
+  <div class="intro">
+    <div><h1>桌面操作检查</h1><p>先选项目，开始记录后操作。结束时核对页面实际收到的结果。</p></div>
+    <div class="tags"><div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></div><span id="progress"></span></div>
+  </div>
+  <nav aria-label="检查项目">
+    <button type="button" data-mode="select"><span>01</span>选择与补充</button>
+    <button type="button" data-mode="pointer"><span>02</span>点击与拖动</button>
+    <button type="button" data-mode="text"><span>03</span>中文与换行</button>
+    <button type="button" data-mode="aim"><span>04</span>连续点击</button>
+  </nav>
+  <div class="session">
+    <div class="bar">
+      <div class="status" id="status"><b id="phase">等待开始</b><span id="hint"></span></div>
+      <div class="actions">
+        <button id="again" hidden>再测一轮</button>
+        <button id="start" class="primary">开始记录</button>
+        <button id="finish" hidden>结束并核对</button>
+      </div>
+    </div>
+    <div class="content">
+      <div class="workspace">
+        <div class="board" id="target">
+          <div class="choices">
+            <button class="tile" id="a" aria-pressed="false"><b>A</b><span>选择 A</span></button>
+            <button class="tile" id="b" aria-pressed="false"><b>B</b><span>选择 B</span></button>
+          </div>
+          <label>B 的编号<input id="number" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="16" placeholder="输入编号"></label>
+        </div>
+        <div class="board" id="gestures" hidden>
+          <div class="choices">
+            <button class="tile" id="single">
+              <svg aria-hidden="true" viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="4" fill="currentColor" stroke="none"/></svg>
+              单击区
+            </button>
+            <button class="tile" id="double">
+              <svg aria-hidden="true" viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="4" fill="currentColor" stroke="none"/></svg>
+              双击区
+            </button>
+          </div>
+          <div id="track">
+            <div class="node" id="piece">
+              <svg aria-hidden="true" width="26" height="19" viewBox="0 0 32 22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h25M20 3l8 8-8 8"/></svg>
+              拖动块
+            </div>
+            <div class="node" id="drop">放置区</div>
+          </div>
+        </div>
+        <div class="board" id="composer" hidden>
+          <label>试写区<textarea id="memo" maxlength="512" rows="4" spellcheck="false" autocomplete="off" placeholder="可以输入中文、数字和换行"></textarea></label>
+          <button id="store">保存练习</button>
+        </div>
+        <div class="board" id="aim" hidden>
+          <div id="field"><div id="empty">开始后会出现第一个圆点</div><div id="disc" hidden></div></div>
+          <div class="legend" id="aimState">共 30 个目标</div>
+        </div>
+      </div>
+      <aside>
+        <div class="heading"><h2>本轮记录</h2><span id="sample"></span></div>
+        <dl id="counters"></dl>
+        <div class="note" id="note" role="status">
+          <strong id="finding"></strong><div id="guide"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <details id="help">
+    <summary>查看操作说明和核对规则</summary>
+    <p>选好项目后点「开始记录」。真人操作或授权桌面代理均可。结束前先确认助手已停止，避免把现场人员的操作混入任务。切换页签不会删除已结束的轮次，刷新页面会清空全部记录。</p>
+    <p>为了独立核对动作，请从配套说明读取任务口令。记录期间不显示答案。结束后每轮都会保留，即使没有任何动作。再次测试请点「再测一轮」。</p>
+    <p>只统计本页事件，无法判断操作者身份、语音识别和其他窗口收到的输入。导出文件包含项目、轮次、相对时间、事件代码和核对结果。不会包含输入原文或指针位置。请勿输入个人信息。</p>
+  </details>
+  <footer><span>本页离线运行，不录音、不读屏。刷新前请先导出。</span><span id="history"></span></footer>
+</main>
+</div>
+<script>
+"use strict"
+
+const $ = id => document.getElementById(id)
+const tabs = [...document.querySelectorAll("nav button")]
+const boards = {select:"target",pointer:"gestures",text:"composer",aim:"aim"}
+const goals = {
+  select:"先选 A，再选 B，在 B 的编号中输入 2。两次选择各一次，编号一次写对。",
+  pointer:"依次单击一次、双击一次，再把拖动块放进放置区。独立检查次数、双击事件和松开位置。",
+  text:"第一行是“验收通过”，第二行是“下一步”。只保存一次，不含引号、空行或额外空格。",
+  aim:"30 个目标均需第一次就点中。最后一个消失后不再点。间隔按本页两次命中之间计时。"
+}
+const titles = {
+  select:"可在操作中补充第二条指令。",
+  pointer:"核对浏览器收到的点击与拖动。",
+  text:"只保存练习状态，不会写入磁盘。",
+  aim:"完成 30 次后再结束记录。"
+}
+const limit = 4096
+const logbook = []
+let mode = "select", live = false, started = 0, record, drag, choice
+const fresh = () => ({mode, events:[], overflow:false, scripted:false})
+const elapsed = () => Math.max(0,Math.round(performance.now()-started))
+const counts = new Map()
+const count = kind => counts.get(kind) || 0
+function push(code,e) {
+  if (!live) return
+  if (e && !e.isTrusted) record.scripted=true
+  if (record.events.length>=limit) {record.overflow=true;return}
+  counts.set(code,count(code)+1)
+  record.events.push([elapsed(),code])
+}
+function mark(code,e) {push(code,e); update()}
+function aimStats() {
+  let n=0,accurate=0,first=true,times=[],prev=0
+  for (const [ms,k] of record.events) {
+    if (k==="miss") first=false
+    if (k!=="hit") continue
+    if (n) times.push(ms-prev)
+    if (first) accurate++
+    first=true
+    n++
+    prev=ms
+  }
+  times.sort((a,b)=>a-b)
+  return {n,accurate,p95:times.length?times[Math.ceil(.95*times.length)-1]:null}
+}
+function success() {
+  if (record.overflow) return false
+  const steps=record.events.map(e=>e[1]).filter(k=>k!=="blur" && k!=="ime")
+  if (mode==="select") {
+    return steps.join(" ")==="a b number.ok final.ok"
+  }
+  if (mode==="pointer") {
+    return steps.join(" ")==="single double.click double.click double drag land"
+  }
+  if (mode==="text") {
+    return steps.length>=3 && steps.slice(-2).join(" ")==="save.ok final.ok" &&
+      steps.slice(0,-2).every(k=>k==="edit")
+  }
+  return count("hit")===30 && !count("miss") && !count("extra")
+}
+function rows() {
+  if (mode==="select") return [
+    ["选择 A",count("a")+" 次"], ["选择 B",count("b")+" 次"],
+    ["当前选择",choice?choice.toUpperCase():"无"],["编号改动",count("number.ok")+count("number.other")+" 次"]]
+  if (mode==="pointer") return [
+    ["单击区点击",count("single")+" 次"],["双击区点击",count("double.click")+" 次"],
+    ["识别到双击",count("double")+" 次"],["成功放入 / 开始拖动",count("land")+" / "+count("drag")]]
+  if (mode==="text") return [
+    ["编辑事件",count("edit")+" 次"],["确认输入法组字",count("ime")+" 次"],
+    ["行数",$("memo").value?$("memo").value.split("\n").length:0],
+    ["保存练习",count("save.ok")+count("save.other")+" 次"]]
+  const a=aimStats()
+  return [["已命中",a.n+" / 30"],["首击命中",a.accurate+" / "+a.n],
+    ["点空 / 多点",count("miss")+" / "+count("extra")],
+    ["命中间隔 P95",a.p95===null?"—":a.p95+" ms"]]
+}
+function update() {
+  $("counters").replaceChildren()
+  for (const [k,v] of [...rows(),["页面失焦",count("blur")+" 次"]]) {
+    const r=document.createElement("div")
+    r.className="cell"
+    const dt=document.createElement("dt"), dd=document.createElement("dd")
+    dt.textContent=k
+    dd.textContent=v
+    r.append(dt,dd)
+    $("counters").append(r)
+  }
+  const done=record.passed!==undefined
+  $("phase").textContent=live?"记录中":done?"已结束":"等待开始"
+  $("status").classList.toggle("live",live)
+  $("hint").textContent=titles[mode]
+  $("sample").textContent="第 "+(logbook.filter(x=>x.mode===mode).length+Number(!done))+" 轮"
+  $("note").className="note"+(done?(record.passed?" good":" check"):"")
+  $("finding").textContent=record.overflow?"记录已满":done?(record.passed?"符合本项步骤":"请复核操作"):
+    live?"正在观察本页操作":"准备好再开始"
+  if (done && record.scripted) $("finding").prepend("脚本自检 · ")
+  $("guide").textContent=record.overflow?"事件数量超出上限，本轮不能判为通过。":
+    done?goals[mode]:live?"先停下助手，再结束本轮。本页无法区分人工和助手的操作。":
+    "任务口令见配套的升级说明。开始后，目标区才会接收操作。"
+}
+function controls() {
+  const done=record.passed!==undefined
+  const complete = new Set(logbook.map(r=>r.mode))
+  $("start").hidden=live || done
+  $("finish").hidden=!live
+  $("again").hidden=!done
+  $("save").disabled=live || !logbook.length
+  $("help").hidden=live
+  tabs.forEach((tab,i)=>{
+    const key=tab.dataset.mode
+    tab.disabled=live
+    tab.setAttribute("aria-pressed",String(key===mode))
+    tab.firstElementChild.classList.toggle("done",complete.has(key))
+    document.querySelectorAll(".meter i")[i].className=complete.has(key)?"done":""
+    $(boards[key]).hidden=key!==mode
+  })
+  document.querySelectorAll(".workspace button, .workspace input, .workspace textarea").forEach(el=>{
+    el.disabled=!live
+  })
+  $("progress").textContent="已测 "+complete.size+" / 4 项"
+  $("history").textContent="已记录 "+logbook.length+" 轮"
+  $("field").classList.toggle("live",live)
+  update()
+}
+function select(key) {
+  choice=key
+  for (const k of ["a","b"]) {
+    $(k).setAttribute("aria-pressed",String(k===key))
+    $(k).lastElementChild.textContent=(k===key?"已选 ":"选择 ")+k.toUpperCase()
+  }
+}
+function reset(key) {
+  mode=key
+  counts.clear()
+  record=fresh()
+  select(null)
+  $("number").value=$("memo").value=""
+  $("drop").classList.remove("arrived")
+  $("drop").textContent="放置区"
+  $("store").textContent="保存练习"
+  $("disc").hidden=true
+  $("empty").textContent="开始后会出现第一个圆点"
+  $("empty").hidden=false
+  $("aimState").textContent="共 30 个目标"
+  controls()
+}
+function begin(e) {
+  if (live) return
+  reset(mode)
+  started=performance.now()
+  $("help").open=false
+  live=true
+  record.scripted=!e.isTrusted
+  controls()
+  if (mode==="aim") place()
+}
+function finish(e) {
+  if (!live) return
+  interruptDrag(e)
+  // Keep an independent final equality check without exporting field contents.
+  if (mode==="select") push(choice==="b" && $("number").value==="2"?"final.ok":"final.other",e)
+  if (mode==="text") push(correctText()?"final.ok":"final.other",e)
+  record.passed=success()
+  record.duration_ms=elapsed()
+  record.scripted ||= !e.isTrusted
+  live=false
+  $("disc").hidden=true
+  if (mode==="aim") {
+    $("empty").hidden=false
+    $("empty").textContent="已结束"
+  }
+  logbook.push(record)
+  controls()
+}
+tabs.forEach(tab=>tab.onclick=()=>{if(!live && mode!==tab.dataset.mode) reset(tab.dataset.mode)})
+$("start").onclick=$("again").onclick=begin
+$("finish").onclick=finish
+for (const k of ["a","b"]) {
+  $(k).onclick=e=>{
+    if (!live || mode!=="select") return
+    select(k)
+    mark(k,e)
+  }
+}
+$("number").oninput=e=>{
+  if (live && mode==="select") mark($("number").value==="2"?"number.ok":"number.other",e)
+}
+function correctText() {return $("memo").value==="验收通过\n下一步"}
+$("memo").oninput=e=>{
+  if (!live || mode!=="text") return
+  $("store").textContent="保存练习"
+  mark("edit",e)
+}
+$("memo").oncompositionend=e=>{if(live && mode==="text") mark("ime",e)}
+$("store").onclick=e=>{
+  if (!live || mode!=="text") return
+  $("store").textContent="已保存"
+  mark(correctText()?"save.ok":"save.other",e)
+}
+for (const [id,code] of [["single","single"],["double","double.click"]]) {
+  $(id).onclick=e=>{
+    if (live && mode==="pointer") mark(e.detail>0?code:"nonpointer",e)
+  }
+}
+$("double").ondblclick=e=>{if(live && mode==="pointer")mark("double",e)}
+const piece=$("piece")
+function clearDrag() {
+  const id=drag.id
+  drag=null
+  piece.classList.remove("moving")
+  piece.style.transform=""
+  if (piece.hasPointerCapture(id)) piece.releasePointerCapture(id)
+}
+function interruptDrag(e) {
+  if (!drag) return
+  clearDrag()
+  mark("cancel",e)
+}
+piece.onpointerdown=e=>{
+  if (!live || mode!=="pointer" || drag || e.button!==0) return
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY}
+  if (e.isTrusted) piece.setPointerCapture(e.pointerId)
+  piece.classList.add("moving")
+  $("drop").classList.remove("arrived")
+  $("drop").textContent="放置区"
+  mark("drag",e)
+}
+piece.onpointermove=e=>{
+  if (drag && drag.id===e.pointerId) {
+    piece.style.transform="translate("+(e.clientX-drag.x)+"px,"+(e.clientY-drag.y)+"px)"
+  }
+}
+piece.onpointerup=e=>{
+  if (!drag || drag.id!==e.pointerId) return
+  const b=$("drop").getBoundingClientRect()
+  const ok=e.clientX>=b.left && e.clientX<b.right && e.clientY>=b.top && e.clientY<b.bottom
+  clearDrag()
+  $("drop").classList.toggle("arrived",ok)
+  $("drop").textContent=ok?"已放入":"放置区"
+  mark(ok?"land":"cancel",e)
+}
+piece.onlostpointercapture=piece.onpointercancel=e=>{
+  if (drag && drag.id===e.pointerId) interruptDrag(e)
+}
+window.addEventListener("blur",e=>{
+  if (!live) return
+  interruptDrag(e)
+  mark("blur",e)
+})
+function place() {
+  const n=count("hit")
+  $("empty").hidden=n<30
+  $("disc").hidden=n>=30
+  if(n>=30) {
+    $("empty").textContent="30 个目标已完成"
+    $("aimState").textContent="请结束记录"
+    return
+  }
+  $("aimState").textContent="第 "+(n+1)+" / 30 个目标"
+  // 13 is coprime to 30. Visit all cells exactly once in the same order.
+  const pos=(8+13*n)%30
+  const side=Math.floor(Math.min(58,$("field").clientWidth/6-7,$("field").clientHeight/5-7))
+  Object.assign($("disc").style,{width:side+"px",height:side+"px",
+    left:(pos%6+.5)*100/6+"%",top:(Math.floor(pos/6)+.5)*100/5+"%"})
+}
+$("field").onclick=e=>{
+  if (!live || mode!=="aim") return
+  if(count("hit")>=30) mark("extra",e)
+  else if(e.target===$("disc") && e.detail>0) {mark("hit",e);place()}
+  else mark("miss",e)
+}
+window.addEventListener("resize",()=>{if(live && mode==="aim")place()})
+function exportData() {
+  return {schema:"windows-practice-v1",trials:logbook}
+}
+$("save").onclick=()=>{
+  if (live || !logbook.length) return
+  const url=URL.createObjectURL(new Blob([JSON.stringify(exportData(),null,2)],{type:"application/json"}))
+  const a=document.createElement("a")
+  a.download="skydive-windows-check.json"
+  a.href=url
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+reset(mode)
+</script>
+</body>
+</html>

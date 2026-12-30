@@ -49,6 +49,12 @@ class AccessError(tunnel.NotReady):
         super().__init__(ERRORS[self.code])
 
 
+def failure_code(error):
+    """Only expose a known denial category, never an HTTP or exception string."""
+    if isinstance(error, AccessError) and isinstance(error.code, str) and error.code in ERRORS:
+        return error.code
+
+
 def address(url):
     try:
         if not isinstance(url, str) or len(url) > 1024 or re.search(r"[\s\\?#@\x00-\x1f\x7f]", url):
@@ -103,6 +109,8 @@ def _validate(site, status):
     for field in ("online_limit", "model_seqs"):
         if type(status.get(field)) is not int or not 1 <= status[field] <= 1024:
             raise AccessError("service_mismatch")
+    if status["model_seqs"] > status["online_limit"]:
+        raise AccessError("service_mismatch")
     return status
 
 
@@ -165,6 +173,11 @@ def info(site, token=None):
         for field in ("online", "model_active", "model_waiters"):
             if type(status.get(field)) is not int or not 0 <= status[field] <= 1024:
                 raise AccessError("service_mismatch")
+        if (type(status.get("load_known", False)) is not bool
+                or status["online"] > status["online_limit"]
+                or status["model_active"] > status["model_seqs"]
+                or status["model_active"] + status["model_waiters"] > status["online"]):
+            raise AccessError("service_mismatch")
     return status
 
 
@@ -210,31 +223,67 @@ def bridge(tcp, tls, stop, *, server):
     tunnel._bridge(tcp, lambda n: io(tls.recv, n), send, server=server, stop=stop, hello_done=True)
 
 
-@contextlib.contextmanager
-def _desktop(site, token):
-    lease = _request(site, "sessions", token)
-    with _connection(site) as (conn, _):
-        headers = _headers(site, lease.get("ticket"), "invalid_ticket")
-        headers.update(Connection="Upgrade", Upgrade=UPGRADE)
-        conn.request("GET", "/v1/desktop", headers=headers)
-        with conn.getresponse() as reply:
-            if reply.status != 101:
-                _json(reply)
-                raise AccessError("network")
-            if reply.getheader("Upgrade") != UPGRADE or conn.sock is None:
+class DesktopStatus(dict):
+    """Keep in-process signalling separate from public JSON status fields."""
+    def __init__(self, status, closed):
+        super().__init__(status)
+        self.closed = closed
+        self.bridge_id = None
+        self.denial = None
+
+
+def _upgrade(conn, site, lease, status=None):
+    headers = _headers(site, lease.get("ticket"), "invalid_ticket")
+    headers.update(Connection="Upgrade", Upgrade=UPGRADE)
+    notify = status is not None and status["admission"] == "request-fifo-v1"
+    if notify:
+        headers["X-Skydive-Notify"] = "close-v1"
+    conn.request("GET", "/v1/desktop", headers=headers)
+    with conn.getresponse() as reply:
+        if reply.status != 101:
+            _json(reply)
+            raise AccessError("network")
+        if reply.getheader("Upgrade") != UPGRADE or conn.sock is None:
+            raise AccessError("service_mismatch")
+        if notify:
+            marker = reply.getheader("X-Skydive-Bridge")
+            if marker is not None and not re.fullmatch("[0-9a-f]{64}", marker):
                 raise AccessError("service_mismatch")
-        conn.sock.sendall(HANDSHAKE)
-        yield conn.sock
+            status.bridge_id = marker
+    conn.sock.sendall(HANDSHAKE)
+    return conn.sock
+
+
+@contextlib.contextmanager
+def _desktop(site, token, status=None):
+    # Keep the checked/pinned TLS socket only for one immediate reservation
+    # and its own upgrade. Never pool authenticated streams or retry a lease.
+    with _connection(site) as (conn, _):
+        checked = conn.sock
+        headers = _headers(site, token, "invalid_device")
+        headers["X-Skydive-Continue"] = "desktop"
+        conn.request("POST", "/v1/sessions", headers=headers)
+        with conn.getresponse() as reply:
+            lease = _json(reply)
+        if lease.get("continue_here") is True:
+            if checked is None or conn.sock is not checked:
+                raise AccessError("network")
+            yield _upgrade(conn, site, lease, status)
+            return
+    # Old gateways send Connection: close. Check the site and certificate
+    # afresh, then spend the *same* ticket, exactly as in the original flow.
+    with _connection(site) as (conn, _):
+        yield _upgrade(conn, site, lease, status)
 
 
 @contextlib.contextmanager
 def gateway(site, token):
     """Preflight without reserving a slot. Wait for a genuine local session."""
-    status = info(site, token)
+    stop = threading.Event()
+    status = DesktopStatus(info(site, token), stop)
     if not status["available"]:
         raise AccessError("busy")
     key = secrets.token_urlsafe(32)
-    stop = threading.Event()
     errors = []
     with socket.socket() as listener:
         tunnel._bind_local(listener)
@@ -257,10 +306,11 @@ def gateway(site, token):
                         if stop.is_set():
                             return
                         listener.close()
-                        with _desktop(site, token) as tls:
+                        with _desktop(site, token, status) as tls:
                             bridge(tcp, tls, stop, server=False)
                         return
             except AccessError as exc:
+                status.denial = failure_code(exc)
                 errors.append(exc)
             except (OSError, ValueError, EOFError):
                 pass

@@ -257,6 +257,19 @@ def test_passive_connect_only_observes_focus(ui):
     p.status_text.assert_not_called()
 
 
+def test_mic_starting_can_be_cancelled_before_first_buffer(ui):
+    p, _ = ui
+    p.hud_status, p.status, p.mic, p.line = "执行中", {"text": "执行中"}, Mock(), Mock()
+    p.update("mic_opening", {})
+    assert not p.recording and p.starting_mic and p.hud_content() == (None, "执行中", "暂停")
+    p.mic.opening.assert_called_once()
+    p.toggle_mic()
+    p.session.listen.assert_called_once_with(False)
+    p.update("mic", dict(enabled=False))
+    assert not p.starting_mic and p.hud_content() == (False, "执行中", "暂停")
+    p.mic.set_live.assert_called_once_with(False)
+
+
 def test_strip_without_microphone_has_only_status_and_escape(ui):
     p, _ = ui
     p.connecting = True
@@ -516,3 +529,77 @@ def test_one_shot_guard_returns_without_waiting_for_another_turn(capsys):
     assert s.result == "stopped" and s.play() == "stopped"
     assert "guarded focus" in capsys.readouterr().out
     s.link.recv.assert_not_called()
+
+
+def test_visible_idle_disambiguates_muting_and_desktop_share(ui):
+    p, _ = ui
+    p.hud_status = "已就绪"
+    assert p.hud_content() == (False, "共享桌面中", "暂停")
+    p.args.hwnd = 17
+    assert p.hud_content() == (False, "共享窗口中", "暂停")
+    p.session.suspended.set()
+    assert "共享" not in p.hud_content()[1]
+
+
+def test_queue_updates_do_not_flood_history_or_revive_a_cancelled_task(ui):
+    p, _ = ui
+    for position in range(15, 0, -1):
+        p.update("model_queue", dict(position=position))
+    assert [r.text for r in p.activity.rows] == ["等待推理"]
+    assert "第 1 位" in p.status_text.call_args.args[0]
+    p.update("model_queue", dict(position=0))
+    assert p.status_text.call_args.args[0] == "处理中"
+    p.update("stopped", {})
+    p.update("model_queue", dict(position=0))
+    assert p.status_text.call_args.args[0] == "已停止"
+
+
+def test_overlong_team_draft_never_hides_or_sends(ui):
+    p, _ = ui
+    p.session.request_fifo = True
+    p.editor.get.return_value = "长" * 4097
+    p.send()
+    assert not p.pending_draft and p.status_text.call_args.args[0] == "指令过长"
+    p.root.withdraw.assert_not_called()
+    p.editor.delete.assert_not_called()
+    p.session.say.assert_not_called()
+
+
+def test_busy_feedback_follows_the_current_mic_state(ui):
+    p, _ = ui
+    p.recording = True
+    p.update("guarded", dict(reason="asr_busy"))
+    assert "仍开启" in p.status_text.call_args.args[1]
+    p.recording = False
+    p.update("guarded", dict(reason="asr_busy"))
+    assert "重开" in p.status_text.call_args.args[1]
+
+
+@pytest.mark.parametrize("change", ["steady", "new_window", "generation", "cancel", "closed", "detached"])
+def test_queued_guidance_rechecks_view_before_tk_shows_it(ui, monkeypatch, change):
+    from client.desktop import View
+    p, api = ui
+    api.GetForegroundWindow.return_value = 21
+    view = View((0, 0, 128, 96), (128, 96), 21)
+    p.session.last_view = view
+    window = Mock()
+    monkeypatch.setattr(panel, "Drawings", window)
+    if change == "new_window":
+        api.GetForegroundWindow.return_value = 22
+    if change == "generation":
+        p.session.last_view = View(view.box, view.size, 21, generation=1)
+    if change == "cancel":
+        p.session.cancel.set()
+    if change == "closed":
+        p.session.over.set()
+    if change == "detached":
+        p.session = None
+    p.draw(dict(view=view, units=(127, 95), step=("event", "point", ["5", "6"], [])))
+    if change == "steady":
+        window.return_value.add.assert_called_once_with("point", [(5, 6)], "", int, p.clear_drawing)
+    else:
+        window.assert_not_called()
+    old = p.drawing = Mock()
+    p.draw(dict(step=("event", "clear", [], [])))
+    old.destroy.assert_called_once()
+    assert p.drawing is None

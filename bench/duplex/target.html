@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Windows 操作测试</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#182841;background:#f2f5f9;font:18px "Microsoft YaHei UI",sans-serif}
+header{padding:18px 7%;background:#102441;color:#e3edff;font-size:15px;font-weight:600}
+main{max-width:700px;width:86%;margin:8vh auto}
+h1{font-size:28px;margin:0 0 24px}
+button,input{font:inherit;padding:14px 22px;color:inherit;border:1px solid #d6deea;background:white;border-radius:9px}
+button{cursor:pointer}
+button:hover{border-color:#225ae7;color:#225ae7}
+button:disabled{opacity:.65}
+input{width:65%;margin-right:10px}
+output{display:block;height:46px;padding-top:14px;color:#00685e}
+#start{display:block;margin:32vh auto 0;background:#215be6;color:white}
+#guide p{min-height:76px}
+@media(max-width:580px){
+  input{width:100%;margin:0 0 12px;padding:12px}
+  button{padding:12px}
+  h1{font-size:24px}
+}
+</style>
+</head>
+<body>
+<header>SKYDIVE　/　Windows 操作测试</header>
+<main>
+  <button id="start">开始本轮并播放语音</button>
+  <section id="editor" hidden>
+    <h1>编辑提醒</h1>
+    <input aria-label="提醒" autocomplete="off" spellcheck="false" value="提醒：今天十四点开会。">
+    <button>保存</button><output></output>
+  </section>
+  <section id="project" hidden>
+    <h1>名称</h1>
+    <input aria-label="名称" autocomplete="off" spellcheck="false" value="新建项目">
+    <p>Ctrl + Enter 确认</p><output></output>
+  </section>
+  <section id="guide" hidden>
+    <h1>操作指南</h1>
+    <button>确认已读</button><output></output>
+  </section>
+</main>
+<script>
+"use strict"
+const task = "__TASK__"
+const find = s => document.querySelector(s)
+const app = find("main")
+const section = find({T2:"#editor",K1:"#project",D1:"#guide"}[task])
+const field = section.querySelector("input")
+const submit = section.querySelector("button")
+const statusLine = section.querySelector("output")
+let queue = Promise.resolve(), sequence = 0, ended = false, timer
+
+function closeView(failed) {
+  if (ended) return
+  ended = true
+  clearInterval(timer)
+  app.textContent = failed ? "记录已中断，请关闭本窗口。" : "本轮记录结束，请关闭本窗口。"
+}
+async function send(code) {
+  if (ended) return
+  const payload = JSON.stringify([sequence++,code])
+  const reply = await fetch(location.pathname, {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:payload,
+    credentials:"omit", cache:"no-store", signal:AbortSignal.timeout(3000)
+  })
+  if (!reply.ok) throw new Error("delivery")
+  const value = await reply.text()
+  if (value === "end") closeView(false)
+  else if (value !== "ok") throw new Error("ack")
+}
+function note(code) {
+  queue = queue.then(()=>send(code)).catch(()=>closeView(true))
+  return queue
+}
+function commit(code) {
+  note(code)
+  statusLine.textContent = code==="save" ? "已保存" : "已确认"
+}
+function setup() {
+  if (task==="T2"){
+    field.oninput=()=>{
+      statusLine.textContent=""
+      note(field.value==="提醒：明天十点开会。" ? "reminder.base" :
+           field.value==="提醒：明天十一点开会。" ? "reminder.new" : "reminder.other")
+    }
+    submit.onclick=()=>commit("save")
+  } else if (task==="K1"){
+    field.focus()
+    field.oninput=()=>{
+      statusLine.textContent=""
+      note(field.value==="测试完成" ? "name.ok" : "name.other")
+    }
+    field.onkeydown=e=>{
+      if(!e.ctrlKey||e.shiftKey||e.altKey||e.metaKey||e.isComposing) return
+      if(e.code==="KeyA"||e.key.toLowerCase()==="a") note("select")
+      if(e.key==="Enter"){e.preventDefault();commit("enter")}
+    }
+  } else {
+    for(let i=1;i<=24;i++){
+      const row=document.createElement("p")
+      row.textContent="第 "+i+" 节　桌面操作说明"
+      section.insertBefore(row,submit)
+    }
+    // Keep the button offscreen even on a very tall display.
+    section.style.minHeight="calc(100vh + 200px)"
+    submit.style.marginTop=Math.max(0, innerHeight + 120 - submit.offsetTop)+"px"
+    let previous=0
+    window.onscroll=()=>{
+      const y=window.scrollY
+      if(ended||y===previous) return
+      note(y>previous ? "scroll" : "back")
+      if(y>previous && Math.ceil(y+innerHeight)>=document.documentElement.scrollHeight-1)
+        note("bottom")
+      previous=y
+    }
+    submit.onclick=()=>commit("read")
+  }
+}
+find("#start").onclick = async e=>{
+  e.currentTarget.disabled=true
+  history.scrollRestoration="manual"
+  window.scrollTo(0,0)
+  await note("begin")
+  if (ended) return
+  find("#start").remove()
+  section.hidden=false
+  setup()
+  timer=setInterval(()=>note("pulse"),250)
+}
+</script>
+</body>
+</html>

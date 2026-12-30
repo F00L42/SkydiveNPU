@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Skydive · 会话诊断</title>
+<style>
+:root{font:16px/1.55 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color-scheme:light;
+ --ink:#1b2528;--dim:#516469;--line:#dce6e4;--soft:#f1f5f4;--teal:#006a55;--blue:#305ea6;
+ --mint:#85e8c6;--warm:#9a4314;--black:#202426;background:var(--soft);color:var(--ink)}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,dl,dd,ul,ol{margin:0}
+body,*{overflow-wrap:anywhere}
+svg{display:block;flex:none}
+button,select,input{font:inherit;color:inherit;min-width:0;max-width:100%}
+button,summary,select{cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+button{border:1px solid var(--line);background:white;padding:9px 15px;border-radius:9px;font-weight:600;font-size:14px}
+button:enabled:hover{color:var(--teal);border-color:#75ad9e}
+button:enabled:active{transform:translateY(1px)}
+button.primary{background:var(--teal);color:white;border-color:var(--teal)}
+button.primary:enabled:hover{background:#004d3e;color:white}
+:focus-visible{outline:3px solid #1564cc;outline-offset:4px}
+[hidden]{display:none!important}
+:where(.line,.brand,.controls,.toggle,.actions,.banner,.kicker,.panelHead,footer){display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+:where(.line,.panelHead,footer,.banner){justify-content:space-between}
+.wrap{width:min(1216px,92%);margin:auto}
+header{background:var(--black);color:white}
+header .line{min-height:72px;padding:12px 0}
+.brand{gap:10px;letter-spacing:-.5px;font-size:21px}
+.brand span{padding-left:13px;border-left:1px solid #586366;color:#dce4e5;font-size:15px;letter-spacing:0}
+.brand svg{color:var(--mint)}
+.controls{gap:9px}
+.controls button{background:transparent;border-color:#586366;font-weight:500}
+.controls button:enabled:hover{background:#324341;color:var(--mint)}
+.controls .primary{background:var(--mint);border-color:var(--mint);color:#113c31;font-weight:650}
+.controls .primary:enabled:hover{background:#acffdf;color:#15342c}
+main.wrap{padding:27px 0}
+h1,h2,h3{line-height:1.4;letter-spacing:-.025em}
+h1{font-size:clamp(24px,2.2vw,31px);font-weight:680}
+h2{font-size:21px}
+h3{font-size:16px}
+p,li,small,footer{color:var(--dim)}
+small,footer{font-size:13px}
+.kicker{color:var(--teal);font-size:13px;font-weight:650;letter-spacing:.045em;gap:7px}
+.kicker:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.mono,code{font:14px/1.55 Consolas,monospace;letter-spacing:0}
+#intro{margin:4vh auto 1vh;max-width:960px}
+#intro .sheet{border:1px solid var(--line);border-radius:18px;background:white;overflow:hidden}
+.lead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,4vw,48px);padding:clamp(20px,4vw,48px)}
+.lead h1{margin:12px 0}
+.lead p{font-size:15px;line-height:1.8}
+.lead .actions{margin-top:24px}
+.route{background:#edf6f3;border-radius:12px;padding:26px;display:grid;gap:13px;align-content:center}
+.route div{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:start;gap:12px}
+.route b{display:grid;place-items:center;border-radius:50%;height:30px;font-size:13px;background:white;color:var(--teal);font-variant-numeric:tabular-nums}
+.route h3{padding:3px 0 5px;font-size:15px}
+.route p{font-size:14px}
+.tip{padding:17px clamp(20px,4vw,48px);border-top:1px solid var(--line);font-size:14px}
+#message:not(:empty){background:#fff;border-left:4px solid var(--teal);padding:12px 17px;margin-bottom:18px;font-size:14px}
+#message.warn{color:var(--warm);border-left-color:var(--warm)}
+#drop{position:fixed;inset:12px;background:#e8fff5f5;border:3px dashed var(--teal);pointer-events:none;z-index:5;display:grid;place-items:center;color:var(--teal);text-align:center;font-size:24px;font-weight:600}
+#choices{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+#choices p{font-size:14px;margin-top:6px}
+#choices h1{margin-top:5px}
+#session{border:1px solid #bbcac8;background:white;border-radius:9px;padding:10px;max-width:100%;width:280px;font-size:14px}
+#sessionLabel{display:grid;gap:4px;font-size:13px;color:var(--dim);max-width:100%}
+#sessionLabel select{color:var(--ink)}
+#fleet{margin-top:18px}
+#fleet .line{margin:14px 0}
+#fleet select{padding:7px 5px;border-radius:8px;background:white;border:1px solid #b9cac6;font-size:14px}
+#fleet th:first-child,#fleet td:first-child{width:22%;min-width:140px}
+#fleet button{font-size:13px;padding:6px 9px}
+#fleet button[aria-current=true]{border-color:var(--teal);color:var(--teal);background:#ebf7f3}
+#fleet .warn{color:var(--warm)}
+#fleet td{vertical-align:middle}
+#fleet td small{font-size:12px;margin:3px 0}
+#fleet .actions{gap:8px}
+#fleet h3{margin:16px 0 0}
+#board{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;align-items:start;margin-top:23px}
+#board>*{min-width:0}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px}
+.toc{padding:16px}
+.toc h3{font-size:14px;margin:0 5px 13px;color:var(--dim)}
+#routes{display:grid;gap:4px}
+#routes button{display:flex;align-items:center;gap:8px;justify-content:space-between;text-align:left;padding:11px 12px;border-color:transparent;font-size:15px}
+#routes button span{font-size:12px;font-weight:500;color:var(--dim)}
+#routes button[aria-pressed=true]{background:#e6f5ef;color:#005845}
+#routes button[aria-pressed=true] span{color:#005845}
+#routes button.caution span{color:var(--warm)}
+#sources{display:grid;gap:14px;border-top:1px solid var(--line);margin-top:15px;padding:17px 6px 3px}
+#sources p{font-size:13px}
+#sources strong{display:block;font-size:14px;margin-bottom:4px}
+#sources .attention{color:var(--warm)}
+#trace{font:15px/1.6 Consolas,monospace;user-select:all}
+#identity{margin:17px 0 3px;padding:0 6px;font-size:13px;color:var(--dim)}
+section#detail{display:grid;gap:16px}
+#detail>*{min-width:0}
+.panelHead{gap:12px}
+.panelHead p{font-size:14px;margin-top:6px}
+.toggle{background:#dfe8e6;padding:3px;gap:2px;border-radius:10px}
+.toggle button{border-color:transparent;background:transparent;padding:6px 11px;min-height:34px;color:var(--dim);font-size:13px;border-radius:7px}
+.toggle button[aria-pressed=true]{color:var(--ink);background:white;box-shadow:0 1px 4px #255f5414}
+#summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;overflow:hidden;background:#404b4a;border-radius:14px}
+.readout{background:var(--black);color:white;min-width:0;padding:20px}
+.readout dt{font-size:14px;color:#cee2db}
+.readout dd:not(.sample){line-height:1.3;margin:9px 0 6px;font-weight:640;font-size:clamp(23px,2.4vw,32px);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.readout dd span{font-size:14px;padding-left:4px;letter-spacing:0}
+.readout:first-child dd:not(.sample){color:var(--mint)}
+.readout small{display:block;color:#c8d4d4;font-size:13px;letter-spacing:0}
+#interpret{background:#e5f2ed;color:#114e42;padding:15px 19px;border-radius:12px;font-size:14px}
+#interpret.warn{background:#fff3df;color:#7d3815}
+#interpret p{color:inherit;margin-top:4px}
+#meters{padding:0 22px 20px}
+.segments{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
+.segments h3{display:flex;align-items:center;gap:8px;font-size:15px;border-bottom:1px solid var(--line);padding:18px 0 12px}
+.segments h3:before{content:"";height:10px;width:10px;background:var(--shade);border-radius:3px}
+.segments article{min-width:0;--shade:var(--teal)}
+.segments article+article{--shade:var(--blue)}
+.meter{font-size:14px;margin-top:13px}
+.meter .line{align-items:baseline;gap:5px}
+.meter strong{font-variant-numeric:tabular-nums;font-weight:620}
+.track{height:6px;margin:6px 0;border-radius:3px;background:var(--soft)}
+.track div{height:100%;background:var(--shade);border-radius:3px}
+.meter small{font-size:12px;display:block}
+.explain{font-size:13px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+details{padding:15px 21px}
+summary{font-size:15px;font-weight:600}
+details[open] summary{margin-bottom:14px}
+details ul{padding-left:22px;font-size:14px}
+details li+li{margin-top:6px}
+details h3{font-size:14px;margin:15px 0 6px}
+details p{font-size:14px}
+#eventList{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+#eventList article{min-width:0}
+#eventList div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 0;border-top:1px solid #edf1ef;font-size:14px}
+#eventList code{font-size:13px;display:block;color:var(--dim)}
+#eventList dd{font-weight:600;font-variant-numeric:tabular-nums;max-width:50%}
+.table{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 6px;text-align:right;border-bottom:1px solid var(--line);vertical-align:top}
+th:first-child,td:first-child{text-align:left;width:38%}
+td code{display:block;font-size:12px;color:var(--dim)}
+th{color:var(--dim);font-weight:500;background:#f7f9f8}
+details small{display:block;margin:10px 0}
+#latencyStats .none,#eventList .none{padding:12px 0;color:var(--dim)}
+footer.wrap{padding:17px 0 28px;border-top:1px solid #d1dfdc}
+details.about{margin-top:24px}
+#intro:not([hidden])~.about{margin-left:auto;margin-right:auto;max-width:960px}
+#copy{padding:7px 13px;font-size:13px;margin-top:12px}
+#extract{font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--ink);width:100%;resize:vertical;padding:12px;background:#fbfcfc;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+@media(max-width:960px){
+ #board{grid-template-columns:minmax(0,1fr);gap:16px}.toc h3{display:none}
+ #routes{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #routes button{display:grid;align-content:start;text-align:center;justify-content:center;padding:9px 5px;gap:3px;font-size:14px}
+ #sources{grid-template-columns:1fr 1fr;gap:15px;margin-top:12px;padding:12px 5px 0}
+ #identity{margin-top:10px}.readout{padding:16px}
+ .toc,details{padding:13px 15px}
+ .lead{padding:24px;gap:18px}
+ .route{padding:19px}
+}
+@media(max-width:760px){
+ #fleet td:first-child{width:100%}
+ #fleet td:first-child small{display:inline-block;margin:0 0 0 8px}
+ header .line{gap:12px}.brand{font-size:19px}.brand span{font-size:14px}
+ .lead,.segments,#eventList{grid-template-columns:minmax(0,1fr);gap:16px}
+ #intro{margin:0}.lead{padding:22px}.lead .actions{margin-top:16px}
+ #choices{gap:14px}#board{margin-top:14px}
+ main.wrap{padding:17px 0}
+ #choices label,#session{width:100%}
+ #meters{padding:0 16px 15px}
+ #eventList{gap:4px}
+ .segments{gap:0}
+ #summary{grid-template-columns:minmax(0,1fr)}
+ .readout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;column-gap:6px;padding:12px 16px}
+ .readout dd:not(.sample){grid-column:2;grid-row:1/3;text-align:right;margin:0}
+ .readout dt{color:white}
+ tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line);padding:9px 0;gap:7px}
+ th,td,td:first-child{border:0;padding:0;text-align:left;width:auto}
+ td:first-child{grid-column:1/-1}
+ td:not(:first-child):before{content:attr(data-head);display:block;color:var(--dim);font-size:12px}
+ thead{display:none}tbody{display:grid}
+ table{display:block}
+}
+@media(max-width:540px){
+ .controls{width:100%;gap:6px;justify-content:flex-start}
+ .controls button{font-size:13px;padding:8px 11px}
+ .toc{padding:10px}#routes{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #routes button{font-size:13px}
+ #sources{gap:10px;padding:12px 3px 0}
+ .brand{gap:8px}#trace{font-size:14px}
+ .route{padding:13px}.lead{padding:18px}.tip{padding:12px 18px}
+ .readout dd:not(.sample){font-size:21px}
+ .lead .actions{gap:8px}
+}
+@media(prefers-reduced-motion:reduce){button:enabled:active{transform:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap line">
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <path d="M2 12 25 3l-7 22-6-9-10-4Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="m12 16 13-13" stroke="currentColor" stroke-width="2.2"/>
+      </svg>
+      <b>Skydive</b><span>会话诊断</span>
+    </div>
+    <div class="controls">
+      <button id="clear" disabled>清空</button>
+      <button id="example">查看示例</button>
+      <button id="choose" class="primary">导入统计</button>
+      <input type="file" accept=".json,application/json" multiple id="input" hidden>
+    </div>
+  </div>
+</header>
+<div id="drop" hidden>松开鼠标，导入本地统计</div>
+<main class="wrap">
+  <p id="message" role="status" aria-live="polite"></p>
+  <section id="intro">
+    <div class="sheet">
+      <div class="lead">
+        <div>
+          <span class="kicker">本地文件 · 离线读取</span>
+          <h1>一次操作，时间花在哪？</h1>
+          <p>拖入一份客户端或服务端统计，查看各段等待。再放入另一端的文件，页面会按同一连接的短编号配对。</p>
+          <div class="actions"><button id="pick" class="primary">选择 JSON 文件</button><button id="tour">试用示例</button></div>
+        </div>
+        <div class="route">
+          <div><b>1</b><section><h3>从问题开始</h3><p>选文字、语音、画面、排队或停止，先看用户能感知到的等待。</p></section></div>
+          <div><b>2</b><section><h3>核对共同的一次连接</h3><p>确认两端都有起止记录，再看每个指标有几条有效样本。</p></section></div>
+          <div><b>3</b><section><h3>分开读两端的时长</h3><p>例如说完到收到整句按客户端计时，识别排队按服务端每个音频块计时。</p></section></div>
+        </div>
+      </div>
+      <p class="tip">只接受同版 <code>diagnosis.json</code> 和服务端统计 JSON。不要拖入原始日志、站点配置或录音。文件只在当前页面读取。</p>
+    </div>
+  </section>
+  <div id="workspace" hidden>
+    <div id="choices">
+      <div>
+        <span id="source" class="kicker"></span>
+        <h1 id="heading"></h1>
+        <p id="overview"></p>
+      </div>
+      <label id="sessionLabel">选择连接或单侧记录<select id="session"></select></label>
+    </div>
+    <details class="card" id="fleet" hidden>
+      <summary id="compareTitle">多连接对照</summary>
+      <p>按连接分别读数，只比较相同任务、时段和配置。先看有效样本数。缺测排在末尾，不把多条连接的分位数合成一个分位数。</p>
+      <div class="line">
+        <label>排序　<select id="order" aria-label="连接排序">
+          <option value="">导入顺序</option>
+          <option value="submit_to_input_ms">文字首操作 · 从慢到快</option>
+          <option value="voice_to_input_ms">语音首操作 · 从慢到快</option>
+          <option value="model_wait_ms">模型许可等待 · 从慢到快</option>
+          <option value="stop_to_retired_ms">停止到退场 · 从慢到快</option>
+        </select></label>
+        <div id="compareQ" role="group" class="toggle" aria-label="对照统计量">
+          <button data-q="p50" aria-pressed="true">中位数</button>
+          <button data-q="p95" aria-pressed="false">P95</button>
+          <button data-q="maximum" aria-pressed="false">最大值</button>
+        </div>
+      </div>
+      <div id="grid" class="table"></div>
+      <div class="line">
+        <small id="currentPage" role="status"></small>
+        <div class="actions">
+          <button id="previous">上一页</button>
+          <button id="next">下一页</button>
+        </div>
+      </div>
+    </details>
+    <div id="board">
+      <aside class="toc card">
+        <h3>按现象查看</h3>
+        <nav id="routes" aria-label="诊断方向"></nav>
+        <div id="sources"></div>
+        <p id="identity">连接编号　<span id="trace"></span></p>
+      </aside>
+      <section id="detail">
+        <div class="panelHead">
+          <div><h2 id="prompt"></h2><p id="subtitle"></p></div>
+          <div id="choice" role="group" class="toggle" aria-label="统计量">
+            <button data-q="p50" aria-pressed="true">中位数</button>
+            <button data-q="p95" aria-pressed="false">P95</button>
+            <button data-q="maximum" aria-pressed="false">最大值</button>
+          </div>
+        </div>
+        <dl id="summary" aria-live="polite"></dl>
+        <div id="interpret"></div>
+        <section id="meters" class="card">
+          <div id="comparison" class="segments"></div>
+          <p class="explain">条长按当前视图最长的有效时长缩放。各项可能重叠，起止点和样本数也不同，不能相加或相减。横线表示没有有效值。P95 用最近秩，少于 20 条时通常等于最大值。</p>
+        </section>
+        <details class="card" id="more">
+          <summary>查看全部指标与缺测数</summary>
+          <div id="latencyStats"></div>
+          <small>缺测只计算遇到事件但字段缺失、非法或倒序的次数。没有对应事件时无从计算。</small>
+        </details>
+        <details class="card" id="details">
+          <summary>核对两端事件次数</summary>
+          <div id="eventList"></div>
+          <small>只列统计文件中的事件。动作回执也可能来自完成、空动作或拒绝，不能据此判断目标窗口是否已改变。</small>
+        </details>
+        <details id="share" class="card">
+          <summary>整理当前视图的排查记录</summary>
+          <p>仅包含本页所选视图、样本数和统计。复制前请核对内容和分享范围。与管理员核对编号时请另用获准渠道。</p>
+          <textarea id="extract" aria-label="当前视图的排查记录" readonly rows="9" spellcheck="false" autocomplete="off"></textarea>
+          <button id="copy">全选文字</button>
+        </details>
+      </section>
+    </div>
+  </div>
+  <details class="card about">
+    <summary>如何准备文件、核对配对和读数</summary>
+    <ul>
+      <li>先断开再导出。Windows 用 <code>Skydive.exe --diagnose</code> 加会话目录名生成 <code>diagnosis.json</code>。管理员用同版 <code>deploy/diagnose.py --server</code> 导出服务端统计。完整命令见升级手册。</li>
+      <li>可分次导入。每次最多 128 个文件，每份不超过 8 MiB，合计最多 32 MiB 或 2,048 个会话记录。一次导入出错时整批不加入。示例与本地记录分开。</li>
+      <li>只有短编号完全相同且各端均唯一时才配对。多次导入同一侧会产生冲突。请清空后只导入要比较的那一份。短编号只用来关联记录，不能验证来源或替代设备身份。</li>
+      <li>起止齐全只表示各有一条开始与结束。坏行数按整个文件统计。即使两端都有记录，也需核对起止、版本、是否使用相同的测试条件，以及应用实际结果。</li>
+      <li>多连接表每页显示 8 行，切换统计量会同步更新排序和下方详情。点击连接按钮可查看各段等待。少于 20 个有效值时 P95 等于最大值，用小样本排序需谨慎。</li>
+      <li>每条连接独立计算，共用指标也不跨连接合并。界面不读取其他目录、不保存导入内容、不发起网络请求。用完请清空或关闭页面。</li>
+    </ul>
+  </details>
+  <noscript>需要启用本地 JavaScript 才能读取统计文件。</noscript>
+</main>
+<footer class="wrap"><span>SkydiveNPU　·　会话统计 v1</span><span>只在本地处理　·　刷新页面清空数据</span></footer>
+<script>
+"use strict"
+const $=id=>document.getElementById(id)
+const sides=["client","server"]
+const label={client:"客户端",server:"服务端"}
+const units={p50:"中位数",p95:"P95",maximum:"最大值"}
+const MiB=1024**2
+function element(tag,text,css) {
+  const node=document.createElement(tag)
+  if(text!=null) node.textContent=text
+  if(css) node.className=css
+  return node
+}
+function format(value) {
+  return value.toLocaleString("zh-CN",{maximumFractionDigits:3})
+}
+function duration(row,key) {
+  return row ? format(row[key])+" ms" : "—"
+}
+function countText(n) {
+  return n==null?"—":format(n)
+}
+const vocabulary={
+ client:{
+  metric:{
+   units_wait_ms:"连接后等坐标设置",admitted_ms:"等接入许可",focus_handoff_ms:"等待前台交接",
+   capture_ms:"取图",encode_ms:"编码",frame_bytes:"每帧图像载荷",rtt_ms:"往返",
+   mic_open_ms:"成功开启麦克风",changed_bytes:"非空图像载荷",changed_capture_ms:"非空帧取图",
+   changed_encode_ms:"非空帧编码",voice_to_heard_ms:"句尾到收到整句",submit_to_say_ms:"文字提交到发出",
+   frame_to_input_ms:"依据画面采集到输入完成",dispatch_ms:"收到动作到开始执行",say_to_input_ms:"文字发出到首次输入",
+   heard_to_input_ms:"收到整句到首次输入",voice_to_input_ms:"句尾到首次输入",submit_to_input_ms:"文字提交到首次输入",
+   stop_to_release_ms:"停止到释放输入",stop_to_ctrl_ms:"停止到交给传输库",stop_to_retired_ms:"停止到收到退场确认"
+  },
+  event:{
+   open:"连接开始",admission:"确认团队协议",ready:"连接就绪",queued:"接入排队",admitted:"接入许可",
+   frame:"发送画面",skip:"跳过采集",pong:"往返响应",typed:"提交文字",say:"发出文字",heard:"收到整句",
+   heard_ignored:"忽略整句",handoff:"交接前台",capture_cleanup:"取图清理",model_queue:"模型队列通知",
+   step:"处理步骤",carried:"累计动作进度",result:"收到结果",reject:"拒绝动作",duplicate:"重复报文",
+   buffered:"缓存待处理",paused:"暂停输入",suspended:"暂停会话",stop:"停止任务",unpaired_reply:"未配对结果",
+   retired:"确认退场",resync:"画面重同步",resumed:"会话恢复",closed:"连接结束",server_error:"服务异常",error:"错误",
+   mic_opening:"等待录音",mic:"录音状态变化",mic_error:"录音错误",asr_error:"识别错误",release_error:"释放输入错误",
+   handoff_not_ready:"交接未就绪",superseded:"被新指令替代",reject_focus:"焦点变化",reject_stale:"过期",
+   reject_blocked:"被阻挡",reject_invalid:"非法输入",reject_repeat:"重复动作",reject_user:"人工接管",
+   same_pixels:"空图像载荷",reused_rgb:"复用 RGB",real_steps:"报告已执行的实际输入",
+   say_with_input:"匹配到首次输入的文字",heard_with_input:"匹配到首次输入的语音"
+  }
+ },
+ server:{
+  metric:{
+   rx_decode_ms:"收帧解码总时长",decode_work_ms:"解码工作时长",frame_bytes:"每帧图像载荷",model_wait_ms:"等模型许可",
+   model_hold_ms:"占用模型许可",timeout_wait_ms:"超时前等待",asr_queue_ms:"音频块排队",asr_run_ms:"音频块处理",
+   asr_deliver_ms:"音频块结果交付",preprocess_ms:"预处理",queue_ms:"引擎内部排队",prefill_ms:"预填充",
+   ttft_ms:"首个输出 token",tpot_ms:"每个输出 token",decode_ms:"模型解码",prompt_tokens:"提示词 token 数",
+   vision_tokens:"视觉 token 数",tokens:"输出 token 数",images:"图片数",changed_bytes:"非空图像载荷",
+   changed_rx_decode_ms:"非空帧解码总时长"
+  },
+  event:{
+   connect:"连接开始",gateway_disconnect:"网关关闭通知",say:"收到文字",heard:"收到整句",frame:"收到画面",
+   asr_chunk:"音频块",asr_busy:"识别繁忙",asr_unavailable:"识别不可用",request:"引擎请求",model_enter:"申请许可",
+   model_recheck:"资格复核",model_acquire:"获得许可",model_release:"归还许可",model_timeout:"等待超时",
+   model_cancel:"撤销申请",did:"动作回执",client_error:"客户端异常",idle_timeout:"空闲超时",resync:"画面重同步",
+   receipt_resync:"回执重同步",receipt_timeout:"等待回执超时",failed:"失败",disconnect:"连接结束",
+   terminal_reobserve:"结束前重新观察",asr_final:"音频末块"
+  }
+ }
+}
+function unit(key) {
+  if(key.endsWith("_ms")) return "ms"
+  if(key.endsWith("_bytes")) return "B"
+  return key==="images"?"张":"个"
+}
+// Require an allowlisted summary. Never read or display raw event fields.
+function requireValue(ok) {if(!ok) throw Error("summary")}
+function object(v) {return v!=null && typeof v==="object" && !Array.isArray(v)}
+function whole(n) {return Number.isSafeInteger(n) && n>=0}
+function shape(value,keys) {
+  requireValue(object(value) && Object.keys(value).length===keys.length && keys.every(k=>Object.hasOwn(value,k)))
+}
+function validate(report) {
+  shape(report,["schema","side","instance_filtered","trace_filtered","malformed_rows_in_file","sessions"])
+  const side=report.side
+  requireValue(report.schema===1 && sides.includes(side) && whole(report.malformed_rows_in_file))
+  requireValue(typeof report.instance_filtered==="boolean" && typeof report.trace_filtered==="boolean")
+  if(side==="client") requireValue(!report.instance_filtered && !report.trace_filtered)
+  requireValue(Array.isArray(report.sessions) && report.sessions.length>0 && report.sessions.length<=2048)
+  const names=vocabulary[side]
+  return report.sessions.map(record=>{
+    shape(record,["trace","closed","counts","unavailable","metrics"])
+    const {trace,closed,counts,unavailable,metrics}=record
+    requireValue(trace===null || (typeof trace==="string" && trace.length===16 && /^[0-9a-f]{16}$/.test(trace)))
+    requireValue(object(counts) && object(unavailable) && object(metrics))
+    for(const [key,v] of Object.entries(counts)) requireValue(Object.hasOwn(names.event,key) && whole(v))
+    const endpoints=side==="client"?["open","closed"]:["connect","disconnect"]
+    requireValue(closed===endpoints.every(key=>counts[key]===1))
+    for(const [key,v] of Object.entries(unavailable)) requireValue(Object.hasOwn(names.metric,key) && whole(v))
+    for(const [key,row] of Object.entries(metrics)) {
+      requireValue(Object.hasOwn(names.metric,key))
+      shape(row,["n","p50","p95","maximum"])
+      const {n,p50,p95,maximum}=row
+      requireValue(whole(n) && n>0 && [p50,p95,maximum].every(x=>Number.isFinite(x) && x>=0 && x<2**53))
+      requireValue(p50<=p95 && p95<=maximum && (n>=20 || p95===maximum) && (n!==1 || p50===maximum))
+    }
+    return {side,...record,bad:report.malformed_rows_in_file,filtered:report.instance_filtered,
+            targeted:report.trace_filtered}
+  })
+}
+function pair(records) {
+  const groups=new Map()
+  for(const r of records) {
+    if(r.trace==null) continue
+    if(!groups.has(r.trace)) groups.set(r.trace,{client:[],server:[]})
+    groups.get(r.trace)[r.side].push(r)
+  }
+  const result=[]
+  const visited=new Set()
+  for(const r of records) {
+    const g=groups.get(r.trace)
+    const conflict=Boolean(g && (g.client.length>1 || g.server.length>1))
+    if(!conflict && g && g.client.length===1 && g.server.length===1) {
+      if(visited.has(r.trace)) continue
+      visited.add(r.trace)
+      result.push({trace:r.trace,client:g.client[0],server:g.server[0],paired:true,conflict:false})
+    } else {
+      result.push({trace:r.trace,[r.side]:r,paired:false,conflict})
+    }
+  }
+  return result
+}
+const views=[
+ {id:"text",title:"文字指令",prompt:"发出文字后，多久开始操作？",
+  caption:"首个匹配输入按同一任务编号核对，时间计至客户端执行完这一步。",
+  top:["submit_to_input_ms","submit_to_say_ms","model_wait_ms"],
+  client:["submit_to_input_ms","submit_to_say_ms","focus_handoff_ms","say_to_input_ms","dispatch_ms","frame_to_input_ms"],
+  server:["model_wait_ms","model_hold_ms","changed_rx_decode_ms","queue_ms","ttft_ms","decode_ms"]},
+ {id:"voice",title:"说完等待",prompt:"停顿发生在识别前后哪一段？",
+  caption:"句尾取检测到的末个有声采样。客户端按句或任务，服务端识别按块。",
+  top:["voice_to_input_ms","voice_to_heard_ms","heard_to_input_ms"],
+  client:["voice_to_input_ms","voice_to_heard_ms","heard_to_input_ms","mic_open_ms","rtt_ms"],
+  server:["asr_queue_ms","asr_run_ms","asr_deliver_ms","model_wait_ms","ttft_ms"]},
+ {id:"frame",title:"画面更新",prompt:"看到的画面有多旧？",
+  caption:"非空帧包括首次全帧、局部变化和重同步。往返值包含回程。",
+  top:["frame_to_input_ms","changed_capture_ms","changed_rx_decode_ms"],
+  client:["frame_to_input_ms","changed_capture_ms","changed_encode_ms","capture_ms","encode_ms","rtt_ms"],
+  server:["changed_rx_decode_ms","rx_decode_ms","decode_work_ms","model_wait_ms","model_hold_ms"]},
+ {id:"queue",title:"多人排队",prompt:"等待的是接入、模型许可，还是引擎？",
+  caption:"模型许可按轮次计算，一条指令可能多次排队。接入等待属于另一环节。",
+  top:["model_wait_ms","model_hold_ms","ttft_ms"],
+  client:["admitted_ms","units_wait_ms","rtt_ms","say_to_input_ms","heard_to_input_ms"],
+  server:["model_wait_ms","timeout_wait_ms","model_hold_ms","queue_ms","preprocess_ms","prefill_ms","ttft_ms","tpot_ms","decode_ms"]},
+ {id:"stop",title:"停止操作",prompt:"停止后，输入和许可何时释放？",
+  caption:"三个时间分别从本地请求停止算起。口头说停还依赖识别和模型。",
+  top:["stop_to_release_ms","stop_to_ctrl_ms","stop_to_retired_ms"],
+  client:["stop_to_release_ms","stop_to_ctrl_ms","stop_to_retired_ms","rtt_ms"],
+  server:["model_hold_ms","model_wait_ms","timeout_wait_ms"]}
+]
+function exampleReports() {
+  // Constructed quantities teach the controls. They are not measurements.
+  const one=(side,trace,closed,counts,values,unavailable={})=>{
+    const metrics={}
+    for(const [key,[n,p50,p95,maximum=p95]] of Object.entries(values)) metrics[key]={n,p50,p95,maximum}
+    const bounds=side==="client"?{open:1,closed:closed?1:0}:{connect:1,disconnect:closed?1:0}
+    return {schema:1,side,instance_filtered:side==="server",trace_filtered:false,malformed_rows_in_file:0,
+            sessions:[{trace,closed,counts:{...bounds,...counts},metrics,unavailable}]}
+  }
+  const first="0000000000000001", second="0000000000000002"
+  return [
+    one("client",first,true,
+        {admission:1,say:12,typed:12,say_with_input:12,heard:12,heard_with_input:11,real_steps:23,
+         step:48,frame:580,same_pixels:530,stop:1,retired:1,mic_opening:1,mic:2},
+        {submit_to_say_ms:[12,14,47],submit_to_input_ms:[12,980,1630],say_to_input_ms:[12,946,1590],
+         mic_open_ms:[1,170,170],voice_to_input_ms:[11,1160,1780],voice_to_heard_ms:[12,285,401],
+         heard_to_input_ms:[11,850,1380],rtt_ms:[21,29,44,51],capture_ms:[580,9,12,18],encode_ms:[580,1,12,22],
+         frame_to_input_ms:[23,815,1420,1580],changed_capture_ms:[50,9,14,18],changed_encode_ms:[50,11,17,22],
+         changed_bytes:[50,35914,74481,181084],dispatch_ms:[23,1.8,4,6],
+         stop_to_release_ms:[1,2.3,2.3],stop_to_ctrl_ms:[1,3,3],stop_to_retired_ms:[1,68,68]}),
+    one("server",first,true,
+        {say:12,heard:12,frame:580,asr_chunk:72,asr_final:12,model_enter:49,model_acquire:48,model_release:48,model_cancel:1,did:48,request:48},
+        {model_wait_ms:[48,210,601,819],model_hold_ms:[48,724,912,1300],queue_ms:[48,13,54,61],
+         preprocess_ms:[48,32,46,62],prefill_ms:[48,288,394,601],ttft_ms:[48,380,517,727],
+         decode_ms:[48,267,355,471],tpot_ms:[48,16,20,21],changed_rx_decode_ms:[50,6,14,23],
+         asr_queue_ms:[72,3,5,8],asr_run_ms:[72,49,68,81],asr_deliver_ms:[72,.5,2,6],vision_tokens:[48,1030,2010,2496]}),
+    one("client",second,false,
+        {say:2,say_with_input:1,typed:2,handoff:2,handoff_not_ready:1,reject:1,reject_focus:1,real_steps:1,
+         stop:1,mic_error:1,release_error:1},
+        {submit_to_say_ms:[1,318,318],focus_handoff_ms:[2,36,224],submit_to_input_ms:[1,1185,1185]},
+        {submit_to_say_ms:1,stop_to_release_ms:1})
+  ]
+}
+let records=[],groups=[],selected=0,view=views[0],q="p50",isDemo=false,totalBytes=0,revision=0
+function issueCounts(g,v) {
+  const {client:c,server:s}=g
+  const a=c?.counts,b=s?.counts
+  const n=(row,...ks)=>row?ks.reduce((sum,k)=>sum+(row[k]||0),0):null
+  const lines=[]
+  let warn=false
+  function notice(text){warn=true;lines.push(text)}
+  function alertCount(val,text){if(val) notice(format(val)+" 次"+text)}
+  const missing=sides.filter(k=>!g[k])
+  if(g.conflict) notice("同一编号在一端出现多次，已保留为单侧记录。请清空后只导入要比较的文件。")
+  else if(g.trace==null) notice("这条记录没有短编号，无法与另一端配对。")
+  else if(missing.length) lines.push("还没有"+label[missing[0]]+"统计。可追加同一编号的另一端文件。")
+  if(sides.some(k=>g[k] && !g[k].closed)) notice("起止记录不齐或重复，请在断开后重新导出完整会话。")
+  if(sides.some(k=>g[k]?.bad)) notice("来源文件有无法解析的行，可能涉及其他连接。请核对导出时机和文件完整性。")
+  const release=n(a,"release_error")
+  alertCount(release,"释放输入异常。请先确认按键、鼠标和目标窗口状态，再决定是否恢复任务。")
+  const drops=n(b,"gateway_disconnect")
+  if(drops) lines.push("网关报告了连接关闭。该事件本身不区分正常退出、断线与撤销。")
+  alertCount(n(a,"server_error","error"),"客户端记录错误。请先核对连接状态与服务是否在运行。")
+  alertCount(n(b,"failed","client_error"),"服务端记录失败或客户端异常，需按该连接排查。")
+  if(v.id==="text" || v.id==="voice") {
+    const text=v.id==="text",key=text?"say":"heard"
+    if(c) {
+      const total=n(a,key),matched=n(a,key+"_with_input")
+      if(total) lines.push("在客户端"+(text?"发出的 "+total+" 条文字":"记录的 "+total+" 个语音整句")+"中，"+matched+" 条匹配到首次输入。"+
+         (matched===total?"仍需检查应用结果。":"纯回答、改口、未执行等都可能没有匹配输入。"))
+      else lines.push("当前客户端没有"+(text?"发出文字":"整句转写")+"记录。")
+    }
+    if(text) {
+      alertCount(n(a,"handoff_not_ready"),"前台交接未就绪。先核对发令前的活动窗口。")
+      alertCount(n(a,"reject_focus"),"因焦点变化拒绝输入。请检查弹窗和切换时机。")
+      if(n(a,"unpaired_reply") || n(b,"terminal_reobserve")) notice("观察到结束报文配对超时或重新观察，请核对双方版本及改口顺序。")
+    } else {
+      alertCount(n(a,"mic_error"),"录音错误。检查默认设备、权限与静音状态。")
+      alertCount(n(a,"asr_error"),"客户端识别异常。核对服务的 ASR 状态。")
+      alertCount(n(b,"asr_busy","asr_unavailable"),"语音通路繁忙或不可用。核对语音进程和排队。")
+      lines.push("句尾到收到整句包含静音等待和传输。单个音频块的处理耗时不能直接解释整句等待。")
+    }
+    if(n(a,"superseded")) lines.push("有 "+n(a,"superseded")+" 次过期判断涉及新指令。需核对改口后实际完成的内容。")
+  }
+  if(v.id==="frame") {
+    if(c) lines.push("客户端共发出 "+n(a,"frame")+" 个画面包，其中 "+n(a,"same_pixels")+" 个标为空图像载荷，另记录 "+n(a,"skip")+" 次跳过。空包仍可携带指针与回执。")
+    if(n(a,"resync") || n(b,"resync")) lines.push("有画面重新同步，非空图像载荷可能包含完整帧。")
+    alertCount(n(b,"receipt_timeout"),"等待回执超时。请检查桌面持续可见性以及链路。")
+    lines.push("依据画面采集到输入完成还可能包含往返、选帧、模型排队和生成。")
+  }
+  if(v.id==="queue") {
+    if(s) {
+      const got=n(b,"model_acquire"),back=n(b,"model_release")
+      lines.push("申请 "+n(b,"model_enter")+" 次，获准 "+got+" 次，归还 "+back+" 次。撤销和超时另计。")
+      if(got!==back) notice("获准和归还次数不同。先查连接是否已结束、记录是否齐全，再核查服务端许可回收。")
+      alertCount(n(b,"model_timeout"),"等待许可超时。只看获准请求的分位数会漏掉这些等待。")
+      if(!s.metrics.ttft_ms) lines.push("没有可用的首 token 数据，无法判断引擎耗时。")
+    }
+    lines.push("许可等待发生在提交模型之前。首 token、引擎内部排队和预处理可能重叠。")
+  }
+  if(v.id==="stop") {
+    if(c) {
+      const count=n(a,"stop")
+      if(count) {
+        lines.push("本地共记录 "+count+" 次停止，收到 "+n(a,"retired")+" 次退场事件。连续停止或直接断开时二者不一定一一对应。")
+        if(!c.metrics.stop_to_ctrl_ms) lines.push("缺少单独的移交时间，旧版释放时间可能还包含发送。")
+        if(!c.metrics.stop_to_retired_ms) notice("没有可用的退场时长，不能判断远端何时停止。")
+      } else lines.push("此连接没有本地停止事件，不能据此确认停止响应。")
+    }
+    if(s) lines.push("服务端记录了 "+n(b,"model_cancel")+" 次撤销。下方占用时间覆盖所有获准请求，无法从汇总确定哪次由停止触发。")
+    lines.push("已交给应用的动作可能生效。重新发令前，请核查实际画面和按键状态。")
+  }
+  return {warn,lines}
+}
+const topics={
+ text:{client:["say"],server:["say"]},voice:{client:["heard"],server:["heard"]},
+ frame:{client:["frame"],server:["frame"]},queue:{server:["model_enter"]},stop:{client:["stop"]}
+}
+function sourceOf(metric) {return Object.hasOwn(vocabulary.client.metric,metric)?"client":"server"}
+function samples(g,side,key) {
+  const record=g[side]
+  if(!record) return "未导入"+label[side]
+  const row=record.metrics[key]
+  const missed=record.unavailable[key]||0
+  return (row?format(row.n)+" 条"+(q==="p95" && row.n<20?" · 小样本":""):"暂无样本")+(missed?" · 缺测 "+format(missed):"")
+}
+function describe(g) {
+  return g.paired?"两端已配对":(g.conflict?"编号冲突":g.trace==null?"缺少编号":"仅有一端")
+}
+function drawSelect() {
+  $("session").replaceChildren()
+  for(const [i,g] of groups.entries()) {
+    const tag=g.paired?"已配对":(g.conflict?"冲突 · ":"")+(g.client?"客户端":"服务端")
+    $("session").append(new Option((i+1)+"　"+tag+"　"+(g.trace??"缺编号"),String(i)))
+  }
+  $("session").value=String(selected)
+}
+function drawSource(g) {
+  $("source").textContent=isDemo?"示例 · 构造数据，不计入实测":"本地文件 · 会话统计"
+  $("heading").textContent=describe(g)
+  const paired=groups.filter(row=>row.paired).length
+  $("overview").textContent="已读 "+records.length+" 条记录　·　"+paired+" 对连接　·　"+(groups.length-paired)+" 条单侧记录"
+  $("trace").textContent=g.trace??"无"
+  $("sources").replaceChildren()
+  for(const side of sides) {
+    const r=g[side]
+    const section=element("section")
+    const status=!r?"缺少统计":(r.closed?"起止齐全":"起止异常")
+    section.append(element("strong",label[side]+" · "+status,r&&!r.closed?"attention":""))
+    if(!r) section.append(element("p","可追加该端的统计文件"))
+    else {
+      const total=Object.keys(r.metrics).length
+      section.append(element("p",total+" 项指标 · "+format(r.bad)+" 行异常",r.bad?"attention":""))
+      if(side==="server") {
+        const scope=[r.filtered?"按启动实例":"不限实例",r.targeted?"按编号筛选":"未筛编号"]
+        section.append(element("p",scope.join(" · ")))
+      }
+    }
+    $("sources").append(section)
+  }
+}
+function drawTopics(g) {
+  $("routes").replaceChildren()
+  for(const option of views) {
+    const button=element("button",option.title)
+    button.dataset.key=option.id
+    button.setAttribute("aria-pressed",String(option===view))
+    const counters=topics[option.id]
+    const side=sides.find(k=>g[k] && counters[k])
+    const n=side?(g[side].counts[counters[side][0]]||0):null
+    button.append(element("span",n==null?"缺一端":(side==="client"?"客户端 ":"服务端 ")+format(n)))
+    button.addEventListener("click",()=>{
+      view=option
+      drawDetail(g)
+      for(const b of $("routes").children) b.setAttribute("aria-pressed",String(b===button))
+    })
+    $("routes").append(button)
+  }
+}
+function drawDetail(g) {
+  $("prompt").textContent=view.prompt
+  $("subtitle").textContent=view.caption
+  for(const el of $("choice").children) el.setAttribute("aria-pressed",String(q===el.dataset.q))
+  const shortlist=view.top.slice()
+  $("summary").replaceChildren()
+  for(const key of shortlist) {
+    const side=sourceOf(key),row=g[side]?.metrics[key]
+    const item=element("div",null,"readout")
+    const amount=element("dd",row?format(row[q]):"—")
+    if(row) amount.append(element("span","ms"))
+    const hint=element("dd",null,"sample")
+    hint.append(element("small",g[side]?label[side]+" · "+samples(g,side,key):"未导入"+label[side]))
+    const name=element("dt",vocabulary[side].metric[key])
+    item.append(name,amount,hint)
+    $("summary").append(item)
+  }
+  const {warn,lines}=issueCounts(g,view)
+  $("interpret").className=warn?"warn":""
+  $("interpret").replaceChildren(element("strong",warn?"先核对这些情况":"怎样读这组数据"))
+  for(const line of lines) $("interpret").append(element("p",line))
+  const cap=Math.max(0,...sides.flatMap(side=>view[side].map(key=>g[side]?.metrics[key]?.[q]||0)))
+  const note=[isDemo?"Skydive 示例 · 构造数据，非实测":"Skydive 会话诊断",describe(g)+" · "+view.title+" · "+units[q]]
+  $("comparison").replaceChildren()
+  for(const side of sides) {
+    const panel=element("article")
+    panel.append(element("h3",label[side]+" · "+units[q]))
+    const record=g[side]
+    note.push(label[side]+" · "+(!record?"未导入":(record.closed?"起止齐全":"起止异常")+" · 来源文件异常行 "+format(record.bad)))
+    for(const key of view[side]) {
+      const row=record?.metrics[key],name=vocabulary[side].metric[key]
+      const meter=element("div",null,"meter")
+      meter.dataset.metric=key
+      const title=element("div",null,"line")
+      title.append(element("span",name),element("strong",duration(row,q)))
+      const track=element("div",null,"track"),bar=element("div")
+      bar.style.width=(cap>0 && row?100*row[q]/cap:0)+"%"
+      track.append(bar)
+      const count=samples(g,side,key)
+      meter.append(title,track,element("small",count))
+      panel.append(meter)
+      if(record) note.push(name+"　"+duration(row,q)+"　"+count)
+    }
+    $("comparison").append(panel)
+  }
+  note.push(...lines,"计时可能重叠，不合计。需另核对应用结果。")
+  $("extract").value=note.join("\n")
+}
+function drawTables(g) {
+  $("latencyStats").replaceChildren()
+  $("eventList").replaceChildren()
+  for(const side of sides) {
+    const item=g[side]
+    if(!item) continue
+    const section=element("article")
+    section.append(element("h3",label[side]))
+    const events=element("dl")
+    for(const [key,name] of Object.entries(vocabulary[side].event)) {
+      if(!Object.hasOwn(item.counts,key)) continue
+      const row=element("div"),term=element("dt",name)
+      term.append(element("code",key))
+      row.append(term,element("dd",format(item.counts[key])))
+      events.append(row)
+    }
+    section.append(events.children.length?events:element("p","没有事件","none"))
+    $("eventList").append(section)
+    const title=element("h3",label[side]),wrap=element("div",null,"table")
+    $("latencyStats").append(title,wrap)
+    const table=element("table"),head=table.createTHead().insertRow(),body=table.createTBody()
+    const labels=["指标 / 单位","有效","缺测","中位数","P95","最大值"]
+    table.setAttribute("aria-label",label[side]+"时长与样本")
+    for(const col of labels) head.append(element("th",col))
+    for(const [key,name] of Object.entries(vocabulary[side].metric)) {
+      const m=item.metrics[key],u=item.unavailable[key]
+      if(!m && u==null) continue
+      const row=body.insertRow(),cell=row.insertCell()
+      cell.textContent=name+" / "+unit(key)
+      cell.append(element("code",key))
+      const fields=[m?.n??0,u??0,m?.p50,m?.p95,m?.maximum]
+      fields.forEach((x,i)=>{
+        const td=row.insertCell()
+        td.textContent=countText(x)
+        td.dataset.head=labels[i+1]
+      })
+    }
+    wrap.append(body.rows.length?table:element("p","没有可用的指标","none"))
+  }
+}
+const fleetFields=["submit_to_input_ms","voice_to_input_ms","model_wait_ms","stop_to_retired_ms"]
+const perPage=8
+let pageNumber=0
+function fleetRows(all,field,stat) {
+  const items=all.map((g,id)=>({g,id}))
+  if(field) {
+    const side=sourceOf(field)
+    const value=x=>x.g[side]?.metrics[field]?.[stat]??-1
+    items.sort((a,b)=>value(b)-value(a)||a.id-b.id)
+  }
+  return items
+}
+function drawFleet() {
+  $("grid").replaceChildren()
+  $("fleet").hidden=groups.length<2
+  $("currentPage").textContent=""
+  $("compareTitle").textContent="多连接对照"
+  if($("fleet").hidden) {
+    $("fleet").open=false
+    return
+  }
+  $("compareTitle").textContent="多连接对照　·　"+groups.length+" 条　·　"+units[q]
+  for(const el of $("compareQ").children) el.setAttribute("aria-pressed",String(q===el.dataset.q))
+  const ordered=fleetRows(groups,$("order").value,q)
+  const table=element("table"),head=table.createTHead().insertRow(),body=table.createTBody()
+  table.setAttribute("aria-label","多连接对照 "+units[q])
+  const titles=["连接","文字首操作","语音首操作","等待许可","停止到退场"]
+  for(const name of titles) head.append(element("th",name))
+  const start=pageNumber*perPage,end=Math.min(start+perPage,ordered.length)
+  for(const {g,id} of ordered.slice(start,end)) {
+    const tr=body.insertRow(),identity=tr.insertCell()
+    const text=(id+1)+"　"+(g.trace?"…"+g.trace.slice(-6):"缺编号")
+    const button=element("button",text)
+    button.dataset.index=String(id)
+    button.setAttribute("aria-current",String(selected===id))
+    button.setAttribute("aria-label","查看记录 "+(id+1)+" "+(g.trace||"无编号"))
+    button.onclick=()=>{
+      selected=id
+      render()
+      $("routes").querySelector('[aria-pressed="true"]').focus({preventScroll:true})
+      $("board").scrollIntoView({block:"start"})
+    }
+    const bad=sides.some(side=>g[side] && (!g[side].closed || g[side].bad))
+    const status=g.paired?"已配对":describe(g)+" · "+label[g.client?"client":"server"]
+    identity.append(button,element("small",status+(bad?" · 核对记录":""),bad || g.conflict?"warn":""))
+    fleetFields.forEach((key,col)=>{
+      const m=g[sourceOf(key)]?.metrics[key]
+      const cell=tr.insertCell()
+      cell.dataset.head=titles[col+1]
+      cell.textContent=duration(m,q)
+      if(m) cell.append(element("small",format(m.n)+" 条"+(q==="p95" && m.n<20?" · 小样本":"")))
+    })
+  }
+  $("grid").append(table)
+  $("previous").disabled=pageNumber===0
+  $("next").disabled=end>=groups.length
+  $("currentPage").textContent="第 "+(start+1)+"–"+end+" 条，共 "+groups.length+" 条"
+}
+
+
+function render() {
+  const g=groups[selected]
+  $("clear").disabled=!g
+  $("workspace").hidden=!g
+  $("intro").hidden=Boolean(g)
+  $("example").disabled=Boolean(g) && !isDemo
+  $("choose").textContent=g && !isDemo?"追加统计":"导入统计"
+  drawFleet()
+  if(g) {
+    drawSelect()
+    drawSource(g)
+    drawTopics(g)
+    drawDetail(g)
+    drawTables(g)
+  } else {
+    for(const id of ["routes","sources","session","heading","overview","trace","summary",
+                     "interpret","comparison","latencyStats","eventList","source","subtitle","prompt"]) {
+      $(id).replaceChildren()
+    }
+    $("extract").value=""
+    for(const id of ["share","more","details"]) $(id).open=false
+  }
+}
+function message(text,bad=false) {
+  $("message").className=bad?"warn":""
+  $("message").textContent=text
+}
+function clearPage() {
+  ++revision
+  records=[];groups=[];isDemo=false;selected=0;totalBytes=0
+  $("order").value="";pageNumber=0
+  q="p50";view=views[0]
+  $("input").value=""
+  message("")
+  render()
+}
+function showExample() {
+  if(!isDemo && records.length) return
+  clearPage()
+  records=exampleReports().flatMap(validate)
+  groups=pair(records);isDemo=true
+  render()
+  message("正在查看构造示例。切换到第二条可查看单侧记录。导入本地文件会替换示例。")
+}
+async function importFiles(batch) {
+  const files=Array.from(batch)
+  if(!files.length) return
+  const action=++revision
+  let bytes=totalBytes
+  message("正在检查统计文件…")
+  try {
+    requireValue(files.length<=128)
+    for(const file of files) {
+      requireValue(file.size>0 && file.size<=8*MiB && /\.json$/i.test(file.name))
+      bytes+=file.size
+    }
+    requireValue(bytes<=32*MiB)
+    const base=isDemo?[]:records
+    // Append only if every file is valid and no later selection superseded it.
+    const add=[]
+    for(const file of files) {
+      const text=await file.text()
+      if(action!==revision) return
+      const rows=validate(JSON.parse(text))
+      requireValue(base.length+add.length+rows.length<=2048)
+      add.push(...rows)
+    }
+    const prev=!isDemo && groups[selected]
+    const all=base.concat(add), next=pair(all)
+    const match=prev?next.findIndex(g=>(prev.client && prev.client===g.client) || (prev.server && prev.server===g.server)):-1
+    records=all;groups=next;totalBytes=bytes;selected=Math.max(0,match)
+    pageNumber=0
+    if(isDemo) {
+      $("order").value=""
+      q="p50";view=views[0]
+      for(const id of ["share","more","details"]) $(id).open=false
+    }
+    isDemo=false
+  } catch {
+    if(action===revision) message("这批文件没有导入。请选择同版导出的统计 JSON，检查格式、文件数量和大小。原来的内容未变。",true)
+    return
+  }
+  render()
+  const conflicts=groups.filter(r=>r.conflict).length
+  const extra=conflicts?"　有 "+conflicts+" 条记录的编号重复，未配对。清空后可重新选择。":""
+  message("已导入 "+files.length+" 份本地统计。"+extra,Boolean(conflicts))
+}
+$("input").addEventListener("change",e=>{
+  const files=Array.from(e.target.files)
+  e.target.value=""
+  importFiles(files)
+})
+$("choose").onclick=$("pick").onclick=()=>$("input").click()
+$("example").onclick=$("tour").onclick=showExample
+$("clear").onclick=clearPage
+$("session").onchange=()=>{
+  selected=$("session").selectedIndex
+  render()
+}
+$("copy").onclick=()=>{$("extract").focus();$("extract").select()}
+$("previous").onclick=()=>{if(pageNumber>0){pageNumber--;drawFleet()}}
+$("next").onclick=()=>{if((pageNumber+1)*perPage<groups.length){pageNumber++;drawFleet()}}
+$("order").onchange=()=>{pageNumber=0;drawFleet()}
+for(const button of document.querySelectorAll("[data-q]")) button.onclick=()=>{
+  q=button.dataset.q
+  pageNumber=0
+  drawFleet()
+  drawDetail(groups[selected])
+}
+function drag(e) {
+  e.preventDefault()
+  if(!e.dataTransfer?.types.includes("Files")) return
+  $("drop").hidden=false
+  e.dataTransfer.dropEffect="copy"
+}
+window.addEventListener("dragenter",drag)
+window.addEventListener("dragover",drag)
+window.addEventListener("dragleave",e=>{if(!e.relatedTarget)$("drop").hidden=true})
+window.addEventListener("drop",e=>{
+  e.preventDefault()
+  $("drop").hidden=true
+  if(e.dataTransfer?.files) importFiles(e.dataTransfer.files)
+})
+window.addEventListener("pagehide",clearPage)
+clearPage()
+</script>
+</body>
+</html>

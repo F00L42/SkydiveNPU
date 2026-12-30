@@ -3,15 +3,14 @@ import ctypes as C
 import os
 import sys
 import threading
-import time
 from contextlib import contextmanager
 from ctypes import wintypes as W
 from dataclasses import dataclass
 
-import numpy as np
-from PIL import Image
-
 from . import escape
+from .capture import CaptureTimeout, CaptureWorker
+from .pacing import TIMINGS, Interrupt
+from .pixels import Converter
 from .reference import MODIFIERS, character, problem, wire
 
 
@@ -34,6 +33,10 @@ class Takeover(Refused):
 
 class Paused(FocusChanged):
     """Do not capture a restricted window while another application has focus."""
+
+
+class DesktopInactive(Paused):
+    """A different Win32 desktop now receives user input. Require explicit resume."""
 
 
 class Interrupted(Exception):
@@ -109,6 +112,9 @@ if sys.platform == "win32":
         ("SetProcessDpiAwarenessContext", W.BOOL, W.HANDLE),
         ("SetThreadDpiAwarenessContext", W.HANDLE, W.HANDLE),
         ("GetForegroundWindow", W.HWND),
+        ("GetThreadDesktop", W.HANDLE, W.DWORD),
+        ("GetUserObjectInformationW", W.BOOL, W.HANDLE, C.c_int, C.c_void_p, W.DWORD,
+         C.POINTER(W.DWORD)),
         ("SetForegroundWindow", W.BOOL, W.HWND),
         ("GetWindowThreadProcessId", W.DWORD, W.HWND, C.POINTER(W.DWORD)),
         ("GetWindow", W.HWND, W.HWND, W.UINT),
@@ -144,6 +150,17 @@ def pid(hwnd):
     return value.value
 
 
+def input_desktop():
+    """UOI_IO on this thread's borrowed desktop handle. Never open or switch desktops."""
+    return receives_input(user.GetThreadDesktop(threading.get_native_id()))
+
+
+def receives_input(handle):
+    active = W.BOOL()
+    return bool(handle and user.GetUserObjectInformationW(
+        handle, 6, C.byref(active), C.sizeof(active), None) and active.value)
+
+
 def virtual_screen():
     return tuple(user.GetSystemMetrics(i) for i in (76, 77, 78, 79))
 
@@ -155,7 +172,56 @@ def absolute(x, origin, span):
     return ((x - origin) * 65536 + 32768) // span
 
 
+_screen_owner = threading.Lock()
+
+
+class ScreenSource:
+    """Thread-local GDI capture for desktop sessions. No access to user input."""
+    def __init__(self):
+        import mss
+        # Never accumulate stuck GDI owners if a session is reopened after a
+        # timeout. Synthetic surfaces and other processes have their own owner.
+        if not _screen_owner.acquire(blocking=False):
+            raise CaptureTimeout()
+        try:
+            enable_dpi()
+            self.grabber = mss.MSS()
+        except BaseException:
+            _screen_owner.release()
+            raise
+
+    @staticmethod
+    def _check(view):
+        if not input_desktop():
+            raise DesktopInactive()
+        if user.GetForegroundWindow() != view.foreground or virtual_screen() != view.box:
+            raise Paused("foreground or geometry changed during capture")
+
+    def grab(self, view, cancelled):
+        self._check(view)
+        x, y, w, h = view.box
+        if cancelled():
+            return None
+        shot = self.grabber.grab((x, y, x + w, y + h))
+        self._check(view)
+        return shot
+
+    def close(self):
+        if self.grabber is not None:
+            try:
+                self.grabber.close()
+            finally:
+                self.grabber = None
+                _screen_owner.release()
+
+
 class Desk:
+    make_room = None
+
+    @staticmethod
+    def input_ready():
+        return input_desktop()
+
     def __init__(self, hwnd=None, size=(1280, 736)):
         enable_dpi()
         if any(i <= 0 or i % 32 for i in size):
@@ -167,11 +233,15 @@ class Desk:
                 raise ValueError("invalid HWND")
             self.owner_pid = pid(self.hwnd)
         self.grabber = None
+        self.converter = Converter()
+        # The restricted-window experiments also issue inline reads
+        # immediately before an input. Keep their capture owner unchanged.
+        self.video = CaptureWorker(ScreenSource) if self.hwnd is None else None
         self.previous = None
         self.generation = 0
 
     def activate(self):
-        if self.hwnd:
+        if self.hwnd and self.input_ready():
             if user.IsIconic(self.hwnd):
                 user.ShowWindow(self.hwnd, 9)
             user.SetForegroundWindow(self.hwnd)
@@ -189,6 +259,10 @@ class Desk:
         return False
 
     def current(self):
+        if not self.input_ready():
+            self.previous = None
+            self.generation += 1
+            raise DesktopInactive()
         fg = user.GetForegroundWindow()
         process = pid(fg) if fg else 0
         if process in (0, os.getpid()) or not self.belongs(fg):
@@ -224,6 +298,12 @@ class Desk:
             raise Refused("outside captured area")
         p = W.POINT(*point)
         hwnd = user.WindowFromPoint(p)
+        if hwnd and self.make_room and pid(hwnd) == os.getpid():
+            # Only our floating strip can yield. Never click through a panel
+            # or another local window, even if its position changes meanwhile.
+            if self.make_room(user.GetAncestor(hwnd, 2)):
+                self.check(view)
+                hwnd = user.WindowFromPoint(p)
         if (not user.MonitorFromPoint(p, 0) or not hwnd or not self.belongs(hwnd)
                 or pid(hwnd) == os.getpid()):
             raise Blocked("point outside allowed windows")
@@ -236,24 +316,19 @@ class Desk:
 
     def capture(self):
         import mss
+        view = self.current()
         if self.grabber is None:
             self.grabber = mss.MSS()
-        view = self.current()
         x, y, w, h = view.box
         shot = self.grabber.grab((x, y, x + w, y + h))
         if self.current() != view:
             raise Paused("window moved during capture")
-        image = Image.frombuffer("RGB", shot.size, shot.bgra, "raw", "BGRX", 0, 1)
-        left, top, cw, ch = view.content
-        if image.size != (cw, ch):
-            image = image.resize((cw, ch), Image.Resampling.BILINEAR)
-        if image.size != view.size:
-            frame = Image.new("RGB", view.size)
-            frame.paste(image, (left, top))
-            image = frame
-        return np.asarray(image), view
+        return self.converter.convert(shot, view), view
 
     def close(self):
+        self.converter.clear()
+        if self.video is not None:
+            self.video.close()
         if self.grabber is not None:
             self.grabber.close()
             self.grabber = None
@@ -315,7 +390,8 @@ class Hands:
     """Owned by the session thread. Stop/connection loss can interrupt any hold."""
     def __init__(self, desk, cancel=None):
         self.desk = desk
-        self.cancel = cancel or threading.Event()
+        self.timing = TIMINGS["balanced"]
+        self.cancel = cancel or Interrupt()
         self.keys = []
         self.buttons = []
         self.view = None
@@ -328,10 +404,21 @@ class Hands:
         if user.SendInput(len(buf), buf, C.sizeof(Input)) != len(buf):
             raise Blocked("SendInput blocked")
 
+    def _taken_over(self):
+        return self.armed_at is not None and escape.last_input() > self.armed_at
+
+    def _hold(self, delay):
+        if isinstance(self.cancel, Interrupt):
+            self.cancel.hold(delay, self._taken_over)
+        else:
+            self.cancel.wait(delay)
+
     def _guard(self, delay=0):
-        if self.cancel.wait(delay):
+        if delay:
+            self._hold(delay)
+        if self.cancel.is_set():
             raise Interrupted
-        if self.armed_at is not None and escape.last_input() > self.armed_at:
+        if self._taken_over():
             raise Takeover()
         self.desk.check(self.view)
 
@@ -356,6 +443,7 @@ class Hands:
         if down:
             self._guard()
             self.desk.target(self.view, self.desk.pointer())
+            self._guard()
         self._send(Input(0, Body(mouse=Mouse(0, 0, 0, flag if down else flag * 2))))
         (self.buttons.append if down else self.buttons.remove)(flag)
 
@@ -384,16 +472,21 @@ class Hands:
                 self._key(code, False)
 
     def _type(self, text):
-        for ch in text:
+        # Space out short pieces in deliberate mode. Coalesced packets can
+        # carry a long paste. Limit to five extra waits over the entire piece.
+        stride = max(1, (len(text) + 5) // 6) if self.timing.character else 0
+        for i, ch in enumerate(text):
+            if stride and i and i % stride == 0:
+                self._hold(self.timing.character)
             self._guard()
             if ch in "\n\r\t":
                 with self._holding([9 if ch == "\t" else 13]):
-                    time.sleep(.002)
+                    self._hold(.002)
                 continue
             utf16 = ch.encode("utf-16-le", errors="surrogatepass")
             events = []
-            for i in range(0, len(utf16), 2):
-                scan = int.from_bytes(utf16[i:i + 2], "little")
+            for offset in range(0, len(utf16), 2):
+                scan = int.from_bytes(utf16[offset:offset + 2], "little")
                 events.extend(Input(1, Body(key=Key(0, scan, flags))) for flags in (4, 6))
             self._send(*events)
 
@@ -402,10 +495,12 @@ class Hands:
         start = self.desk.pointer()
         count = 12 if glide else 1
         for k in range(1, count + 1):
-            self._guard(.004 if glide else 0)
+            self._guard(self.timing.glide if glide else 0)
             xy = tuple(round(s + (t - s) * k / count) for s, t in zip(start, target))
             self.desk.target(self.view, xy)
             data = Mouse(absolute(xy[0], left, w), absolute(xy[1], top, h), 0, 0xC001)
+            # target() may have waited for the control strip to move.
+            self._guard()
             self._send(Input(0, Body(mouse=data)))
         self._guard(.002)
         if self.desk.pointer() != target:
@@ -437,12 +532,14 @@ class Hands:
             flag = {"right": 8, "middle": 32}.get(name, 2)
             for i in range({"double": 2, "triple": 3}.get(name, 1)):
                 if i:
-                    self._guard(.035)
+                    self._guard(self.timing.repeat)
                 if coords and self.desk.pointer() != coords[0]:
                     raise Blocked("pointer moved unexpectedly")
                 self._button(flag, True)
-                time.sleep(.005)
-                self._button(flag, False)
+                try:
+                    self._hold(self.timing.click)
+                finally:
+                    self._button(flag, False)
 
     def perform(self, step, view, units):
         coords = points(step, view, units)
@@ -453,17 +550,20 @@ class Hands:
         _, name, args, held = step
         if name in ENDINGS:
             self.drop()
+            self._guard()
             return
-        if name in DRAW | {"noop", "pause"}:
+        if name in {"noop", "pause", "clear"}:
             return
         self._guard()
+        if name in DRAW:
+            return
         mods = [code for k in held for code in vk_codes(k)]
         shortcut = bool(mods) or any(k.lower() in MODIFIERS for k in args)
         if name == "key":
             mods.extend(code for k in args for code in vk_codes(k, shortcut))
         with self._holding(mods):
             if name == "key":
-                time.sleep(.01)
+                self._hold(self.timing.key)
             elif name in {"keydown", "keyup"}:
                 codes = [code for k in args for code in vk_codes(k, shortcut)]
                 if name == "keydown":

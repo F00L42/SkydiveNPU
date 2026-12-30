@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>SkydiveNPU · 界面复查</title>
+<style>
+:root{font:15px/1.65 "Microsoft YaHei UI","Segoe UI",sans-serif;color:#1c303d;background:#f4f7f6;--line:#d2dedb;--sea:#006957;--muted:#506570;--warn:#984303}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,figure,ul{margin:0}
+main,header,footer{max-width:1220px;margin:auto;padding:0 32px}
+body{overflow-wrap:anywhere}
+header,footer,.row,.buttons,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding-block:22px 14px;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:11px;font:700 19px/1.25 "Segoe UI",sans-serif;letter-spacing:-.3px}
+.brand span{font:13px/1.4 "Microsoft YaHei UI",sans-serif;color:var(--muted);padding-left:11px;border-left:1px solid #afbfbb}
+h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.5px;line-height:1.3}
+h2{font-size:21px;line-height:1.4}
+h3{font-size:16px}
+p{color:var(--muted)}
+code,.number{font-family:Consolas,monospace}
+button,select,input{font:inherit;color:inherit;line-height:1.5;background:white;border:1px solid #baccc8;padding:8px 12px;border-radius:9px;min-width:0;max-width:100%}
+button,select,summary{cursor:pointer}
+button{font-weight:600;font-size:14px}
+button:hover,summary:hover{background:#ebf4f0;color:var(--sea)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #2d73a0;outline-offset:2px}
+button.accent{color:white;background:var(--sea);border-color:var(--sea)}
+button.accent:hover{background:#005647}
+button.flat{background:none;border-color:transparent;color:var(--muted)}
+[hidden]{display:none!important}
+.small,footer,.legend,figcaption,label{font-size:13px;color:var(--muted)}
+.intro{padding:22px 0 18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,26%);gap:24px;align-items:center}
+.intro p{margin-top:8px}
+.intro strong{color:var(--sea)}
+.row{justify-content:space-between}
+.bar{height:7px;display:flex;overflow:hidden;border-radius:10px;background:#dce5e2;margin:8px 0}
+.bar i{background:#008369}
+.bar i+ i{background:#c46614}
+.legend{justify-content:space-between;margin:4px 0}
+.good{color:var(--sea)}
+.warn{color:var(--warn)}
+#notice{padding:10px 16px;margin:6px 0 16px;border:1px solid #add8c9;border-radius:10px;background:#edfaf5;color:#075f4e}
+#notice.error{background:#fff2e3;color:#8a3c00;border-color:#f4ceb5}
+.card,details{background:white;border:1px solid var(--line);border-radius:16px}
+summary{padding:13px 18px;color:var(--sea);font-weight:600;border-radius:14px}
+summary span{font-weight:400;margin-left:12px}
+.env{padding:0 18px 18px;display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+label{display:flex;flex-direction:column;gap:4px}
+label select,label input{font-size:14px;color:#1c303d;width:100%;padding:8px}
+.env p,#displays{grid-column:1/-1}
+#displays{display:flex;gap:10px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;margin:16px 0 18px}
+nav{padding:14px 10px;align-self:start}
+nav button{display:flex;width:100%;align-items:center;gap:8px;text-align:left;font-size:14px;font-weight:500;padding:10px 8px;border:1px solid transparent;margin:2px 0}
+nav button[aria-current]{color:var(--sea);background:#e3f3ed;border-color:#a2cfc2;font-weight:bold}
+nav span{font:13px Consolas,monospace;color:var(--muted)}
+nav small{font-weight:500;margin-left:auto;white-space:nowrap}
+nav p{padding:4px 8px 9px}
+#narrow{display:none}
+.task{padding:24px;min-width:0}
+.eyebrow{font-size:13px;font-weight:600;color:var(--sea);margin-bottom:7px}
+.guide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:19px;align-items:start}
+#method{margin:10px 0 14px}
+#criteria{background:#eff6f4;color:#244d47;border-left:3px solid #2d8a76;border-radius:0 9px 9px 0;padding:10px 13px;font-size:14px}
+#reading{margin:11px 0 0}
+.photo{display:block;width:100%;border:1px solid var(--line);border-radius:12px;padding:0;background:white;overflow:hidden;cursor:zoom-in}
+.photo:hover{border-color:#388c78}
+.photo img{width:100%;display:block}
+figcaption{margin-top:7px}
+.record{padding-top:17px;border-top:1px solid var(--line);margin-top:20px}
+#options{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#options button[aria-pressed=true]{background:#fff1dc;color:#7c3400;border-color:#c2702d}
+#options button[data-code=pass][aria-pressed=true]{color:var(--sea);background:#e0f5ee;border-color:#308972}
+#options button[data-code=pending][aria-pressed=true]{background:#425965;border-color:#425965;color:white}
+#extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+#hint{font-size:14px;min-height:1.6em;margin:11px 0 16px}
+#summary{padding:1px 18px 15px}
+#brief{padding:14px 18px;white-space:pre-line;user-select:all;background:#eff6f4;margin:0 18px 13px;border-radius:10px}
+#linkWhere{margin:12px 0 20px}
+.line{display:grid;grid-template-columns:1fr 1.5fr;gap:8px;padding:9px 0;border-top:1px solid #ecf0ef}
+footer{justify-content:space-between;padding-block:17px 26px;align-items:start}
+footer p:first-child{max-width:800px}
+dialog{max-width:min(900px,95vw);max-height:96vh;overflow:auto;color:inherit;border:1px solid var(--line);border-radius:16px;padding:15px}
+dialog::backdrop{background:#15252aba}
+dialog img{display:block;max-width:100%;margin:12px auto 0}
+#confirm{max-width:min(420px,92vw);padding:23px}
+#confirm p{margin:10px 0 20px}
+@media(max-width:1010px){
+  .grid{grid-template-columns:204px minmax(0,1fr)}
+  nav button{gap:6px;padding-inline:5px}
+  .task{padding:19px}
+  .guide{grid-template-columns:1fr}
+  .photo{max-width:420px}
+}
+@media(max-width:760px){
+  header,main,footer{padding-inline:16px}
+  .intro,.grid{grid-template-columns:1fr;gap:12px}
+  nav{display:none}
+  #narrow{display:flex}
+  .env{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #extra{grid-template-columns:1fr}
+  .intro{padding-top:8px}
+  .task{padding:16px}
+  .buttons,header{gap:7px}
+  button{padding:8px 10px}
+  summary span{display:block;margin:4px 0 0}
+}
+@media(max-width:380px){.env{grid-template-columns:1fr}.intro{font-size:14px}.buttons button{padding:7px 8px;font-size:13px}}
+@media print{header .buttons,.grid,#notice,button,dialog{display:none!important}details{break-inside:avoid}body{background:white}header,main,footer{padding:0}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="#007862" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 12 29 3l-9 26-6-12Z"/><path d="M14 17 29 3"/></svg>
+    SkydiveNPU<span>离线演示</span>
+  </div>
+  <div class="buttons">
+    <button id="read">载入自检或记录</button><input hidden id="file" type="file" accept=".json,application/json">
+    <button class="accent" id="save">导出记录</button>
+  </div>
+</header>
+<main>
+  <div id="notice" role="status" hidden></div>
+  <div class="intro">
+    <div><h1>文字有没有超出背景？</h1>
+      <p>双击同目录的 <strong>Skydive-Demo.exe</strong>，对照下图记录实际看到的情况。可只查一项。<br>拖入 <strong>Skydive-Display.exe</strong> 导出的 JSON 可补齐屏幕参数。测量结果与人工观察分开记录。</p>
+    </div>
+    <div aria-live="polite">
+      <div class="row"><b>人工复查</b><span class="number" id="progress"></span></div>
+      <div class="bar"><i id="passBar"></i><i id="issueBar"></i></div>
+      <div class="legend"><span id="passed" class="good"></span><span id="issues" class="warn"></span><span id="pending"></span></div>
+    </div>
+  </div>
+  <details id="envBox">
+    <summary>本次显示条件<span class="small" id="condition"></span></summary>
+    <div class="env">
+      <p class="small">每份记录仅填一块屏幕和一组设置。没量过的项目可以留空。屏幕参数来自载入的自检文件或手动填写，页面不读取系统配置。</p>
+      <div id="displays" hidden></div>
+      <label>屏幕位置<select id="where"></select></label>
+      <label>Windows 版本<select id="os"></select></label>
+      <label>分辨率宽度（像素）<input type="number" id="w" min="320" max="65535" step="1" placeholder="如 1920"></label>
+      <label>分辨率高度（像素）<input type="number" id="h" min="200" max="65535" step="1" placeholder="如 1200"></label>
+      <label>显示缩放（%）<input type="number" id="scale" min="50" max="1000" step="1" placeholder="如 150"></label>
+      <label>辅助功能文字大小（%）<input type="number" id="text" min="100" max="225" step="1" placeholder="如 115"></label>
+      <label>输入法<select id="ime"></select></label>
+      <label>演示窗口位置<select id="moved"></select></label>
+      <p id="probeInfo" class="small"></p>
+    </div>
+  </details>
+  <div class="grid">
+    <nav class="card" aria-label="按控件复查"><p class="small">选择复查项</p><div id="steps"></div></nav>
+    <label id="narrow">选择复查项<select id="selectStep"></select></label>
+    <section class="task card" id="work">
+      <div class="guide">
+        <div>
+          <div id="group" class="eyebrow"></div>
+          <h2 id="title" tabindex="-1"></h2>
+          <p id="method"></p><p id="criteria"></p><p id="reading" class="small"></p>
+        </div>
+        <figure>
+          <button class="photo" id="zoom" aria-label="放大参考图"><img id="photo" alt=""></button>
+          <figcaption id="caption"></figcaption>
+        </figure>
+      </div>
+      <div class="record">
+        <div class="row"><h3>你在演示窗口里看到了什么？</h3><span class="small">只选最明显的一项</span></div>
+        <div id="options" role="group" aria-label="本项观察"></div>
+        <div id="extra" hidden>
+          <label>出现位置<select id="side"></select></label>
+          <label>出现时机<select id="when"></select></label>
+        </div>
+        <p id="hint"></p>
+        <div class="row">
+          <button id="prev">上一项</button>
+          <button id="next" class="accent">下一项 →</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <details id="results"><summary>全部记录<span class="small" id="status"></span></summary>
+    <p class="small" style="padding:0 18px 8px">下方是本次复查摘要。可选中后按 Ctrl+C 复制。</p>
+    <p id="brief" tabindex="0"></p>
+    <div id="summary"></div>
+  </details>
+  <footer>
+    <p>本页面离线运行。只导出固定选项、显示参数和版本，不收集输入内容、截图、窗口标题或用户名。关闭前请导出。本次观察只适用于演示窗口，跨屏悬浮条和实际操作还需单独核对。</p>
+    <div><p>src-92c2eba9235d</p><button id="reset" class="flat">清空本次记录</button></div>
+  </footer>
+  <noscript>请在本机浏览器允许 JavaScript 后打开本页。</noscript>
+</main>
+<dialog id="imageView"><div class="row"><b>开发机的演示窗口 · 150% 缩放</b><button id="close">关闭</button></div><img alt="本次离线演示参考图" id="large"></dialog>
+<dialog id="confirm" aria-labelledby="question"><h3 id="question">替换本页记录？</h3><p id="reason"></p>
+  <label id="linkWhere" hidden>观察发生在哪一块屏幕？<select id="linkScreen"></select></label>
+  <div class="buttons"><button id="cancel">保留当前记录</button><button id="accept" class="accent">确认替换</button></div>
+</dialog>
+<script>
+"use strict"
+/*VALIDATOR*/
+const photos=/*PHOTOS*/
+const plan=[
+  {id:"guard",name:"自动停止提示",pic:"guard",area:"状态卡片",
+   method:"在右上角点「示例」，选「自动停止提示」。先看底部浅灰底色，再看顶部深色条的右端。",
+   want:"红色标题和灰色说明各占一行或自然折行，文字都留在背景内。右端的 Esc 与暂停完整可见。",
+   sample:"hold_timeout"},
+  {id:"answer",name:"长回答预览",pic:"answer",area:"状态卡片",
+   method:"选「示例 → 展开长回答」。将最后一行和灰色背景的下边缘对齐查看。",
+   want:"中英文都在浅灰背景内。有省略号时应看到「展开实时日志」，点正文能读到最后一句。",sample:"long"},
+  ...positions.map((place,i)=>({
+    id:["nw","ne","se","sw","center"][i],name:"批注 · "+place,pic:"note",area:"长批注",
+    method:"选「示例 → 移动长批注」，在浅蓝区域"+(i===4?"正中央":"靠近"+place+"角")+"点一下，再观察蓝点与深色批注。",
+    want:"白字四边留有内距，批注不挡蓝点，也不越出浅蓝区域。靠近下边时应出现在蓝点上方。"
+  })),
+  {id:"draft",name:"输入与草稿",pic:"guard",area:"输入框",
+   method:"点「输入指令…」，用中文输入法键入“预览 A（修订）”，按 Shift+Enter 换行。切换到自动停止示例，再点「继续编辑」。",
+   want:"草稿保留，候选框与光标可见，文字不被键盘或发送按钮盖住。这里不需要真的提交任务。"},
+  {id:"queue",name:"顶部状态条",pic:"guard",area:"模拟执行",
+   method:"点「开麦」，看顶部从正在听、等待推理切到操作步骤。若未看清，点暂停后可以再试。这里播放固定步骤，不采音。",
+   want:"每次切换时，提示和图标都留在深色条内。允许长步骤缩短，不能与停止或暂停按钮重叠。"},
+  {id:"log",name:"日志与折行",pic:"answer",area:"实时日志",
+   method:"重新选「展开长回答」，点灰色正文。在实时日志里滚动到最后，试一次收起和展开。",
+   want:"长行在日志内换行，能看到最后的“保留哪一份”。回看时，清空按钮与右侧滚动条可用。"}
+]
+const outcomes={pending:"未查",pass:"正常",outside:"超出背景",cut:"文字被裁",cover:"遮住目标",overlap:"控件重叠",other:"其他异常"}
+const sides={unknown:"位置不确定",left:"左边",right:"右边",top:"上边",bottom:"下边",center:"中间",many:"多处"}
+const timing={unknown:"时机不确定",steady:"一直存在",switch:"仅切换状态时",resize:"仅缩放变化后",move:"仅移动屏幕时",ime:"仅使用输入法时",occasion:"偶尔出现"}
+const menus={
+  where:{unknown:"未记位置",main:"主屏",left:"副屏在左",right:"副屏在右",above:"副屏在上",below:"副屏在下",secondary:"其他副屏"},
+  os:{unknown:"未记版本",win10:"Windows 10",win11:"Windows 11",other:"其他 Windows"},
+  ime:{unknown:"未记输入法",ms:"微软拼音",other:"其他中文输入法",off:"未使用中文输入法"},
+  moved:{unknown:"未记状态",static:"留在启动屏",drag:"从主屏移入",back:"移回主屏",remote:"远程桌面"}
+}
+const limits={w:[320,65535],h:[200,65535],scale:[50,1000],text:[100,225]}
+const source="src-92c2eba9235d",pkg="2cd4ca989ceebd230f794dc607ed161b604d8c3fcea8f659a39a03f8e4c8beac"
+const schema="skydive-demo-observation-v1"
+const fresh=()=>({schema,source,scope:"offline-demo",settings:{where:"unknown",os:"unknown",ime:"unknown",moved:"unknown",w:null,h:null,scale:null,text:null},
+  probe:null,rows:plan.map(t=>({id:t.id,code:"pending",side:"unknown",when:"unknown"}))})
+function issue(row){return row.code!=="pass"&&row.code!=="pending"}
+function totals(r){
+  const pass=r.rows.filter(v=>v.code==="pass").length
+  const errors=r.rows.filter(issue).length
+  return {pass,errors,pending:plan.length-pass-errors}
+}
+function choice(options,v){return typeof v==="string"&&Object.hasOwn(options,v)}
+function examine(r){
+  shape(r,"schema source scope settings probe rows")
+  valid(r.schema===schema&&r.source===source&&r.scope==="offline-demo")
+  const s=r.settings
+  shape(s,[...Object.keys(menus),...Object.keys(limits)])
+  for(const [k,choices] of Object.entries(menus))valid(choice(choices,s[k]))
+  for(const [k,[lo,hi]] of Object.entries(limits))valid(s[k]===null||integer(s[k],lo)&&s[k]<=hi)
+  valid(Array.isArray(r.rows)&&r.rows.length===plan.length)
+  for(const [i,v] of r.rows.entries()){
+    shape(v,"id code side when")
+    valid(v.id===plan[i].id&&choice(outcomes,v.code)&&choice(sides,v.side)&&choice(timing,v.when))
+    valid(issue(v)||v.side==="unknown"&&v.when==="unknown")
+  }
+  const p=r.probe
+  if(p!==null){
+    shape(p,"index preferred dpi work checked failed hold_timeout long")
+    valid(integer(p.index)&&p.index<=64&&typeof p.preferred==="boolean"&&
+          size(p.work)&&p.work[0]<=s.w&&p.work[1]<=s.h)
+    valid((p.dpi===null&&s.scale===null)||integer(p.dpi)&&Math.round(p.dpi*100/96)===s.scale)
+    valid(p.index===1?s.where==="main":!["main","unknown"].includes(s.where))
+    if(p.checked===0)valid(p.dpi===null&&p.index>1&&p.failed===null&&p.hold_timeout===null&&p.long===null)
+    else {
+      valid(p.checked===43&&integer(p.failed,0)&&p.failed<=43&&(p.index===1||p.dpi!==null))
+      valid(typeof p.long==="boolean"&&typeof p.hold_timeout==="boolean")
+      const failed=Number(!p.long)+Number(!p.hold_timeout)
+      valid(failed<=p.failed&&p.failed<=41+failed)
+    }
+  }
+  return r
+}
+function profile(doc,index){
+  const screen=doc.displays[index]
+  const c=doc.cases.find(v=>v.label===(index===0?"native":"display-"+(index+1)))
+  const all=c?kinds.flatMap(k=>Object.values(c.groups[k])):[]
+  const [w,h]=screen.screen
+  return {w,h,scale:screen.dpi?Math.round(screen.dpi*100/96):null,
+    where:index===0?"main":"secondary",probe:{index:index+1,preferred:doc.preferred_font,
+      dpi:screen.dpi,work:screen.work,checked:all.length,failed:c?all.filter(v=>!v.ok).length:null,
+      hold_timeout:c?.groups.notice.hold_timeout.ok??null,long:c?.groups.notice.long.ok??null}}
+}
+function decode(doc){
+  if(doc?.schema===schema)return {record:examine(doc)}
+  inspect(doc)
+  valid(doc.version.source===source&&doc.version.package===pkg)
+  return {screens:doc.displays.map((_,i)=>profile(doc,i))}
+}
+function applyProbe(record,d){
+  const r=structuredClone(record)
+  const {probe,...values}=d
+  Object.assign(r.settings,values)
+  r.probe=probe
+  return examine(r)
+}
+const byId=id=>document.getElementById(id)
+const element=(name,value,css="")=>{
+  const el=document.createElement(name)
+  if(value!==undefined)el.textContent=value
+  if(css)el.className=css
+  return el
+}
+const option=(el,k,v)=>{const o=element("option",v);o.value=k;el.append(o)}
+const nn=i=>String(i+1).padStart(2,"0")
+let record=fresh(),active=0,screens=[],revision=0,replace=null
+function notice(text="",error=false){
+  const bar=byId("notice")
+  bar.textContent=text
+  bar.classList.toggle("error",error)
+  bar.hidden=!text
+  if(text)bar.scrollIntoView({block:"nearest"})
+}
+function touch(){
+  revision++
+  notice()
+}
+function confirmChange(reason,action,targets=null){
+  if(byId("confirm").open)return
+  replace=action
+  byId("reason").textContent=reason
+  const select=byId("linkScreen"),accept=byId("accept")
+  byId("question").textContent=targets?"关联本次显示条件？":"替换本页记录？"
+  byId("linkWhere").hidden=!targets
+  accept.textContent=targets?"关联到此屏":"确认替换"
+  select.replaceChildren()
+  accept.disabled=!!targets
+  if(targets){
+    option(select,"","请先选择屏幕")
+    for(const [i,d] of targets.entries()){
+      option(select,String(i),(i===0?"主屏":"副屏 "+(i+1))+" · "+d.w+" × "+d.h+(d.scale?" · "+d.scale+"%":""))
+    }
+    select.onchange=()=>{accept.disabled=select.value===""}
+  }
+  byId("confirm").showModal()
+  byId("cancel").focus()
+}
+byId("cancel").onclick=()=>{replace=null;byId("confirm").close()}
+byId("confirm").oncancel=()=>{replace=null}
+byId("accept").onclick=()=>{
+  const run=replace
+  byId("confirm").close()
+  replace=null
+  if(run)run(Number(byId("linkScreen").value))
+}
+function summaryText(empty="可填屏幕、缩放和输入法"){
+  const s=record.settings
+  return [s.where==="unknown"?"":menus.where[s.where],s.w&&s.h?s.w+" × "+s.h:"",
+    s.scale?s.scale+"% 缩放":"",s.text?"文字 "+s.text+"%":"",
+    record.probe?"已载入自检":""].filter(Boolean).join(" · ")||empty
+}
+function conditionForm(){
+  byId("condition").textContent=summaryText()
+  const p=record.probe
+  for(const [key,value] of Object.entries(record.settings)){
+    const el=byId(key)
+    el.value=value??""
+    el.disabled=!!p&&(["w","h","scale"].includes(key)||key==="where"&&p.index===1)
+  }
+  for(const v of byId("where").options)v.disabled=!!p&&p.index>1&&["main","unknown"].includes(v.value)
+  const list=byId("displays")
+  list.replaceChildren()
+  for(const [i,d] of screens.entries()){
+    const btn=element("button",(i===0?"主屏":"副屏 "+(i+1))+" · "+d.w+" × "+d.h)
+    btn.disabled=p?.index===i+1
+    btn.onclick=()=>selectScreen(i)
+    list.append(btn)
+  }
+  if(p){
+    const btn=element("button","取消关联自检")
+    btn.onclick=()=>{
+      touch()
+      record.probe=null;screens=[]
+      for(const k of ["where","w","h","scale"])record.settings[k]=fresh().settings[k]
+      conditionForm();show()
+    }
+    list.append(btn)
+  }
+  list.hidden=!list.childElementCount
+  byId("probeInfo").textContent=p?
+    (p.index===1?"主屏":"副屏 "+p.index+" · 参数模拟")+"，工作区 "+p.work.join(" × ")+
+    "。首选字体"+(p.preferred?"可用":"缺失")+"。"+(p.checked?
+    "测量 "+p.checked+" 项，其中 "+p.failed+" 项需复核。":"未获取 DPI，未在该屏条件下测量。")+
+    " 切换屏幕前先导出当前记录。":"手工填写时，分辨率和显示缩放在 Windows 显示设置里查看，文字大小在辅助功能里查看。"
+}
+function show(){
+  const t=plan[active],v=record.rows[active],p=record.probe
+  byId("group").textContent=nn(active)+" / "+plan.length+"　"+t.area
+  byId("title").textContent=t.name
+  byId("method").textContent=t.method
+  byId("criteria").textContent=t.want
+  const read=byId("reading")
+  read.textContent=""
+  if(p&&p.checked&&t.sample){
+    read.textContent=(p.index===1?"主屏":"副屏模拟")+" · 自检中该条提示"+(p[t.sample]?"尺寸通过。":"需复核。")+"请独立记录肉眼结果。"
+    read.className=p[t.sample]?"small":"small warn"
+  }
+  if(byId("photo").dataset.kind!==t.pic){
+    byId("photo").dataset.kind=t.pic
+    byId("photo").src=photos[t.pic]
+  }
+  byId("photo").alt={guard:"自动停止时的双行提示",note:"点击中央时的长批注",answer:"长回答预览"}[t.pic]
+  byId("caption").textContent=(t.pic==="note"?"中央点示例":t.sample?"同一示例":"仅参考控件位置")+" · 开发机 150% · 点图放大"
+  for(const el of byId("options").children)el.setAttribute("aria-pressed",el.dataset.code===v.code)
+  byId("extra").hidden=!issue(v)
+  byId("side").value=v.side;byId("when").value=v.when
+  byId("hint").className=issue(v)?"warn":"small"
+  byId("hint").textContent=issue(v)?
+    "请选择位置和时机。若只在一块屏上出现，请补充上方的显示条件。":
+    v.code==="pass"?"已记录为正常。切换项目仍会保留结果。":"没有看过请保留「未查」。页面不会自动判定通过。"
+  byId("prev").disabled=active===0
+  byId("next").textContent=active===plan.length-1?"查看全部记录 →":"下一项 →"
+  const {pass,errors,pending}=totals(record),n=plan.length
+  byId("progress").textContent=(n-pending)+" / "+n
+  byId("passed").textContent="正常 "+pass
+  byId("issues").textContent="异常 "+errors
+  byId("pending").textContent="未查 "+pending
+  byId("passBar").style.width=100*pass/n+"%"
+  byId("issueBar").style.width=100*errors/n+"%"
+  byId("status").textContent=errors?"有 "+errors+" 项异常，请先查看对应控件。":
+    pending?"还有 "+pending+" 项未查，允许部分导出。":"本次人工复查未记录异常。"
+  const s=record.settings
+  const brief=[
+    "SkydiveNPU 离线演示 · "+source,
+    [menus.os[s.os],summaryText("未记录屏幕及缩放"),menus.ime[s.ime],menus.moved[s.moved]].join(" · "),
+    "人工记录 "+(n-pending)+"/"+n+" 项，正常 "+pass+"，异常 "+errors+"，未查 "+pending+"。"
+  ]
+  if(p)brief.push((p.index===1?"主屏测量":"副屏 "+p.index+" 模拟")+
+    " · 工作区 "+p.work.join(" × ")+" · "+(p.preferred?"首选字体可用":"首选字体缺失")+
+    (p.checked?" · "+p.failed+"/"+p.checked+" 项需复核":" · 未测量"))
+  byId("summary").replaceChildren()
+  for(const [i,row] of record.rows.entries()){
+    const flag=issue(row)?"warn":row.code==="pass"?"good":""
+    const value=issue(row)?"异常":outcomes[row.code]
+    const link=byId("steps").children[i]
+    link.lastChild.textContent=value
+    link.lastChild.className=flag
+    if(i===active)link.setAttribute("aria-current","step")
+    else link.removeAttribute("aria-current")
+    byId("selectStep").options[i].textContent=nn(i)+"　"+plan[i].name+" · "+value
+    const line=element("div",undefined,"line")
+    const msg=issue(row)?[outcomes[row.code],sides[row.side],timing[row.when]].join(" · "):outcomes[row.code]
+    if(issue(row))brief.push(plan[i].name+"　"+msg)
+    line.append(element("span",nn(i)+"　"+plan[i].name),element("b",msg,flag))
+    byId("summary").append(line)
+  }
+  byId("brief").textContent=brief.join("\n")
+  byId("selectStep").value=String(active)
+}
+function jump(i,scroll=true){
+  if(i<0||i>=plan.length)return
+  active=i
+  show()
+  if(scroll){
+    byId("title").focus({preventScroll:true})
+    byId("work").scrollIntoView({block:"nearest"})
+  }
+}
+function change(code){
+  touch()
+  const row=record.rows[active]
+  row.code=code
+  if(!issue(row))row.side=row.when="unknown"
+  show()
+}
+for(const [id,values] of Object.entries({...menus,side:sides,when:timing})){
+  const control=byId(id)
+  for(const [k,v] of Object.entries(values))option(control,k,v)
+  control.onchange=()=>{
+    touch()
+    const target=Object.hasOwn(menus,id)?record.settings:record.rows[active]
+    target[id]=control.value
+    byId("condition").textContent=summaryText()
+    show()
+  }
+}
+for(const id of Object.keys(limits)){
+  const control=byId(id)
+  control.oninput=()=>{
+    touch()
+    record.settings[id]=control.validity.valid&&control.value!==""?control.valueAsNumber:null
+    byId("condition").textContent=summaryText()
+  }
+}
+function settingsValid(){
+  for(const id of Object.keys(limits)){
+    if(!byId(id).validity.valid){
+      byId("envBox").open=true
+      byId(id).focus()
+      byId(id).reportValidity()
+      return false
+    }
+  }
+  return true
+}
+function clean(){
+  const snap=fresh()
+  return !screens.length&&JSON.stringify(record)===JSON.stringify(snap)&&
+      Object.keys(limits).every(k=>byId(k).validity.valid)
+}
+for(const [i,t] of plan.entries()){
+  const b=element("button")
+  b.append(element("span",nn(i)),document.createTextNode(t.name),element("small"))
+  b.onclick=()=>jump(i)
+  byId("steps").append(b)
+  option(byId("selectStep"),String(i),t.name)
+}
+for(const [code,name] of Object.entries(outcomes)){
+  const b=element("button",name)
+  b.dataset.code=code
+  b.onclick=()=>change(code)
+  byId("options").append(b)
+}
+byId("selectStep").onchange=()=>jump(Number(byId("selectStep").value),false)
+byId("prev").onclick=()=>jump(active-1)
+byId("next").onclick=()=>{
+  if(active<plan.length-1)jump(active+1)
+  else{
+    byId("results").open=true
+    byId("results").scrollIntoView({block:"start"})
+  }
+}
+byId("zoom").onclick=()=>{
+  byId("large").src=byId("photo").src
+  byId("imageView").showModal()
+}
+byId("close").onclick=()=>byId("imageView").close()
+function update(recordIn,screenList,message){
+  touch()
+  record=recordIn
+  screens=screenList
+  conditionForm()
+  byId("envBox").open=!!record.probe
+  byId("results").open=false
+  jump(Math.max(0,record.rows.findIndex(issue)),false)
+  notice(message)
+}
+function selectScreen(i){
+  if(!settingsValid())return
+  const selected=screens[i]
+  const use=()=>update(applyProbe(fresh(),selected),screens,"已切换到新屏幕，人工复查从未查开始。")
+  if(totals(record).pending===plan.length){
+    const next=applyProbe(record,selected)
+    update(next,screens,"屏幕已切换，请核对显示条件。")
+  }else confirmChange("切换屏幕会清空本页人工记录。请先导出，再为新屏幕单独记录。",use)
+}
+function receive(parsed){
+  if(parsed.record){
+    const open=()=>update(parsed.record,[],"已打开人工记录。未查项仍然保留。")
+    if(clean())open()
+    else confirmChange("载入人工记录会替换当前记录。需要保留的内容请先导出。",open)
+    return
+  }
+  if(!settingsValid())return
+  const items=parsed.screens
+  // Validate all screens before making any changes, including unsuitable virtual displays.
+  for(const s of items)applyProbe(fresh(),s)
+  const use=(i=0)=>{
+    const r=applyProbe(record,items[i])
+    if(i>0&&!["main","unknown"].includes(record.settings.where))r.settings.where=record.settings.where
+    update(r,items,"已关联"+(i===0?"主屏":"副屏 "+(i+1))+"。切换屏幕后请重新检查，勿混用不同屏幕下的观察。")
+  }
+  if(record.probe||record.settings.where!=="unknown"||["w","h","scale"].some(k=>record.settings[k]!=null)||
+      totals(record).pending!==plan.length){
+    confirmChange("仅替换分辨率、屏幕位置和缩放，保留人工结果。请确认自检与现有观察来自同一块屏和同一组设置。",use,items)
+  }else use()
+}
+async function load(files){
+  if(byId("confirm").open||byId("imageView").open)return
+  const now=++revision
+  try{
+    valid(files.length===1&&files[0].size>0&&files[0].size<=2*1024*1024)
+    const payload=await files[0].text()
+    if(now!==revision)return
+    receive(decode(JSON.parse(payload)))
+  }catch{
+    if(now===revision)notice("无法载入。请选择一份同版显示自检或本页导出的 JSON，文件需在 2 MiB 以内。当前记录未改变。",true)
+  }
+}
+byId("read").onclick=()=>byId("file").click()
+byId("file").onchange=e=>{const list=Array.from(e.target.files);e.target.value="";if(list.length)load(list)}
+document.addEventListener("dragover",e=>e.preventDefault())
+document.addEventListener("drop",e=>{e.preventDefault();load(e.dataTransfer.files)})
+byId("reset").onclick=()=>{
+  revision++
+  const clear=()=>update(fresh(),[],"本页记录已清空。已保存的文件不受影响。")
+  if(clean())clear()
+  else confirmChange("清空只影响本页。未导出的内容会丢失。",clear)
+}
+function encode(){
+  return JSON.stringify(examine(record),null,2)+"\n"
+}
+byId("save").onclick=()=>{
+  if(!settingsValid())return
+  const url=URL.createObjectURL(new Blob([encode()],{type:"application/json"}))
+  const a=element("a")
+  a.href=url
+  a.download="Skydive-layout-"+(record.probe?"screen-"+record.probe.index:"manual")+".json"
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+  notice("已请求下载。请确认浏览器已保存 JSON 后再关闭。可以在另一台电脑用本页重新打开。")
+}
+conditionForm()
+show()
+</script>
+</body>
+</html>

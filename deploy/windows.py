@@ -136,11 +136,17 @@ def _check_key(key):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--offline-demo", action="store_true", help="try the panel without a service or devices")
     parser.add_argument("--server", help="site ID or private SSH inventory alias")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--trial", action="store_true")
     parser.add_argument("--targets", action="store_true", help="use dedicated test service only")
     args, rest = parser.parse_known_args()
+    if args.offline_demo:
+        if sys.argv[1:] != ["--offline-demo"]:
+            parser.error("--offline-demo must be used alone")
+        from client.demo import show
+        return show()
     if args.targets and not (args.trial or args.check):
         parser.error("--targets requires --trial or --check")
     if any(v.split("=", 1)[0] in ("--relay", "--hwnd") for v in rest) and args.trial:
@@ -202,7 +208,7 @@ def main():
             return subprocess.call([sys.executable, "-m", "bench.trial", "--relay", relay, *rest],
                                    env=dict(os.environ, LIVE_KEY=key))
     except (NotReady, SSHConfigError) as exc:
-        raise SystemExit(str(exc))
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__ == "__main__":

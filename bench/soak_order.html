@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>八个桌面的两次排队 · SkydiveNPU</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#172e35;background:#f4f6f5;--line:#d4dfdf;--green:#006358;--muted:#526970;--faint:#edf4f2}
+body{margin:0;padding:26px clamp(10px,3vw,44px) 38px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+main{max-width:1180px;margin:auto}
+h1,h2,p{margin:0}
+h1{font-size:clamp(1.72rem,3.7vw,2.7rem);line-height:1.3;letter-spacing:-.034em;margin:.3em 0}
+h2{font-size:1.02rem}
+header{display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap;margin:0 0 20px}
+header p{color:var(--muted)}
+small,.small{font-size:.835rem;color:var(--muted)}
+.kicker{font-size:.77rem;color:var(--green);font-weight:700;letter-spacing:.11em}
+.badge{font-size:.84rem;font-weight:600;letter-spacing:.02em;color:#795119;background:#fcf2de;border:1px solid #ead5ab;border-radius:8px;padding:7px 11px}
+section{border:1px solid var(--line);background:white;border-radius:16px;margin:15px 0;padding:clamp(12px,2vw,23px)}
+.tools,.choices,.rail,.legend,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tools{justify-content:space-between;gap:14px}
+.choices{gap:4px}
+button,select{font:inherit;font-size:.91rem;cursor:pointer;color:#253d43;background:white;border:1px solid #c9d7d6;padding:8px 12px;border-radius:9px;max-width:100%;line-height:1.45}
+button[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+button:disabled{opacity:.48;cursor:default}
+button:enabled:hover,select:hover{box-shadow:0 0 0 2px #8bc9bc}
+:focus-visible{outline:3px solid #ac4d08;outline-offset:2px}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}
+.facts>div{border-radius:9px;background:#f3f7f6;padding:10px 14px}
+b.value{display:block;font-size:clamp(1.15rem,2vw,1.6rem);font-weight:600;color:#0b453f;letter-spacing:-.02em}
+.legend{gap:7px 16px;margin:11px 0}
+.legend span{display:inline-flex;gap:5px;align-items:center}
+.legend i{display:inline-block;width:13px;height:13px;border-radius:3px}
+.heat{min-width:690px;padding:4px 0;user-select:none}
+.scroll{overflow:auto;scrollbar-width:thin;scrollbar-color:#c0d4ce #f1f6f5}
+.heatrow{display:grid;grid-template-columns:88px repeat(135,1fr);column-gap:1px;min-height:24px;margin:3px 0;position:relative}
+.heatrow button,.heatrow .axis{position:sticky;left:0;z-index:1;border:0;border-radius:3px;background:#fff;font-size:.78rem;padding:1px 4px;font-weight:600;text-align:left;white-space:nowrap}
+.heatrow .axis{font-weight:400;font-size:.75rem}
+.heatrow button[aria-pressed=true]{background:#193c43;color:white}
+.cell{background:#dbece8;cursor:crosshair}
+.cell.on{outline:2px solid #102c36;outline-offset:-1px}
+.cell.selected{box-shadow:inset 0 -6px #132f38}
+.c0{background:#daece8}.c1{background:#60b9a6}.c2{background:#f1bc65}.c3{background:#be542f}
+.ticks{display:flex;justify-content:space-between;font-size:.76rem;padding-left:88px;color:var(--muted)}
+.rail{margin:13px 0 10px}
+.rail input[type=range]{accent-color:var(--green);cursor:pointer;flex:1 1 140px;min-width:80px;max-width:100%}
+.rail button,.rail select{padding:6px 9px}
+#sample{min-width:88px;text-align:center}
+#detail{background:#f7faf9;border-left:4px solid #288879;padding:12px 14px;border-radius:0 10px 10px 0;display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:10px}
+#detail b{display:block;font-weight:600;line-height:1.55}
+#detail .chosen{color:var(--green)}
+#detail .chosen small{font-weight:700;color:var(--green)}
+table{border-spacing:0;border-collapse:collapse;font-size:.9rem;width:100%;min-width:668px;margin:8px 0}
+td,th{white-space:nowrap;padding:7px 10px;text-align:right;border-bottom:1px solid #e2e9e8}
+th{font-weight:500;font-size:.82rem;color:#445c65;background:#f4f8f7}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#fff}
+th:first-child{background:#f4f8f7}
+td button{padding:2px 6px;font-size:.83rem}
+tr.chosen td{background:#ecf7f4;color:#004d44}
+td .bar{display:inline-block;width:62px;height:6px;margin-right:8px;border-radius:4px;background:#e2ebe9;text-align:left;vertical-align:middle}
+.bar i{display:block;background:#288879;height:100%;border-radius:4px}
+.note{color:var(--muted);font-size:.85rem;margin-top:8px}
+footer{color:var(--muted);font-size:.82rem;line-height:1.8}
+footer p+p{margin-top:7px}
+summary{cursor:pointer;font-weight:600}
+code{font-size:.8rem}
+@media(max-width:760px){
+ body{padding-top:14px}
+ header{gap:10px}
+ .facts{grid-template-columns:1fr 1fr;gap:6px;margin:13px 0}
+ .facts>div{padding:8px 10px}
+ .choices button{padding:7px 9px}
+ .rail input[type=range]{flex:1 0 100%;margin:5px 0}
+ #detail{grid-template-columns:1fr 1fr;gap:8px}
+ #detail>div:first-child{grid-column:1/-1}
+ .tools{gap:9px}
+ .note{font-size:.8rem}
+}
+@media(max-width:395px){
+ .small,small{font-size:.79rem}
+ #detail{grid-template-columns:1fr}
+ .rail{gap:5px}
+ button,select{font-size:.86rem}
+}
+@media (forced-colors:active){.cell.on{outline:2px solid Highlight}.cell.selected{outline:2px solid ButtonText}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<div class="kicker">SKYDIVE NPU　 /　 WINDOWS 回环复测</div>
+<h1>八个桌面的两次排队</h1>
+<p>540 轮 · 4,320 个任务 · 8,640 次调度。一次点击后，桌面还要重新排队确认完成。</p>
+</div>
+<span class="badge">脚本回放 · 未接入 NPU</span>
+</header>
+<section aria-label="等待分布">
+<div class="tools">
+<div class="choices" id="phase" role="group" aria-label="任务组合">
+<button>全打字</button><button>全语音</button><button>奇数语音</button><button>偶数语音</button>
+</div>
+<div class="choices" id="visit" role="group" aria-label="排队时机">
+<button>首次点击</button><button>确认完成</button>
+</div>
+</div>
+<div class="facts" aria-live="polite">
+<div><small>本组许可次数</small><b class="value" id="count"></b></div>
+<div><small>排队中位数</small><b class="value" id="median"></b></div>
+<div><small>排队 P95</small><b class="value" id="p95"></b></div>
+<div><small>最长等待</small><b class="value" id="maximum"></b></div>
+</div>
+<div class="tools">
+<h2 id="topic">每个桌面的排队时间</h2>
+<div class="legend small" aria-label="等待时间分档，单位毫秒">
+<span><i class="c0"></i>小于 1</span><span><i class="c1"></i>1 至不足 100</span>
+<span><i class="c2"></i>100 至不足 500</span><span><i class="c3"></i>500 毫秒及以上</span>
+</div>
+</div>
+<div class="scroll" id="rows" role="region" aria-label="每行 135 次，横向滚动查看更多。也可用下方的桌面选择和滑块查阅">
+<div class="heat" id="heat"></div>
+</div>
+<p class="note">每列是同一组合的一轮，实际轮次相隔四轮。点色块或拖动滑块查两次等待。深色边框标出所选轮次。</p>
+<div class="rail">
+<label for="desk" class="small">桌面</label>
+<select id="desk" aria-label="所选桌面"></select>
+<button id="prev" aria-label="本组上一次">上一次</button>
+<output id="sample" for="turn" class="small"></output>
+<button id="next" aria-label="本组下一次">下一次</button>
+<input type="range" id="turn" min="1" max="135" value="1" aria-label="本组第几次">
+<button id="peak">跳到最长等待</button>
+</div>
+<div id="detail" aria-live="polite"></div>
+</section>
+<section>
+<h2 id="tableTitle">入队顺序与等待时间</h2>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="tableTitle">
+<table>
+<thead><tr><th>桌面</th><th>前四位次数</th><th>最长连续后四位</th><th>中位数</th><th>P95</th><th>最长等待</th></tr></thead>
+<tbody id="body"></tbody>
+</table>
+</div>
+<p class="note">每行共 135 次。按同轮、同类请求的入队序号排名。最长连续后四位只计算当前组合的相邻样本。序号靠后也可能无需等待。</p>
+</section>
+<footer>
+<details open><summary>这些数字能说明什么</summary>
+<p>8 个 Windows 客户端共用 4 个执行许可。语音使用合成 WAV，服务端按脚本识别并模拟执行。首次点击和确认完成各申请一次。排队时间从本次入队到拿到许可为止，语音播放、识别、取帧、执行以及客户端回执另计。「晚入队」只比较服务端同一轮、同类请求的入队时刻，以最早的请求为起点。</p>
+<p>入队顺序受客户端就绪先后影响。只在已就绪的请求之间检查先进先出。比较奇数和偶数轮换可以观察输入方式的影响，不能仅凭排名推断调度偏袒某个桌面。P95 采用向上取整的次序统计量。分档按原值计算，汇总四舍五入到一位小数。</p>
+<p>详情来自独立复测，不与首轮报告合并。<code>long-order.json</code> 的 SHA256 为 <code id="hash"></code>。</p>
+</details>
+</footer>
+</main>
+<script>
+"use strict"
+const data=__DATA__
+const $=id=>document.getElementById(id)
+const phases=Array.from($("phase").children),visits=Array.from($("visit").children)
+const label=(mode)=>mode==="wav"?"语音":"打字"
+const roundMs=t=>t.toFixed(1)+" ms"
+const exact=t=>t.toFixed(3)+" ms"
+let phase=0,visit=0,desk=0,index=0,highest=null
+function el(tag,content,style){
+  const node=document.createElement(tag)
+  if(content!==undefined)node.textContent=content
+  if(style)node.className=style
+  return node
+}
+const mark=(buttons,k)=>buttons.forEach((b,i)=>b.setAttribute("aria-pressed",k===i))
+function select(d,k,scroll=true){
+  desk=Math.max(0,Math.min(7,d))
+  index=Math.max(0,Math.min(134,k))
+  $("turn").value=index+1
+  $("desk").value=desk
+  $("sample").textContent=(index+1)+" / 135"
+  $("prev").disabled=index===0
+  $("next").disabled=index===134
+  const items=data.slots[phase][desk][index],desc=data.summary.phases[phase].desks[desk]
+  const title=el("div")
+  title.append(el("small","实际第 "+(index*4+phase+1)+" 轮"),el("b","桌面 "+(desk+1)+" · "+label(desc.mode)))
+  $("detail").replaceChildren(title)
+  items.forEach(([pos,t],j)=>{
+    const box=el("div",undefined,j===visit?"chosen":"")
+    const lag=data.lags[index*4+phase][desk][j]
+    box.append(el("small",visits[j].textContent+" · 第 "+pos+" 位"),el("b",exact(t)),
+      el("small",lag===0?"本轮同类最早入队":"晚入队 "+exact(lag)))
+    $("detail").append(box)
+  })
+  mark(document.querySelectorAll(".heatrow button"),desk)
+  document.querySelectorAll(".cell.on").forEach(cell=>cell.classList.remove("on","selected"))
+  const rows=document.querySelectorAll(".heatrow")
+  rows.forEach((row,i)=>{
+    row.children[index+1].classList.add("on")
+    if(i===desk)row.children[index+1].classList.add("selected")
+    const record=$("body").children[i]
+    record.classList.toggle("chosen",i===desk)
+    record.querySelector("button").setAttribute("aria-pressed",i===desk)
+  })
+  if(scroll){
+    const holder=$("rows"),cell=rows[desk].children[index+1].getBoundingClientRect()
+    const box=holder.getBoundingClientRect(),left=box.left+92
+    if(cell.left<left||cell.right>box.right-3)holder.scrollLeft+=cell.left-(left+box.right)/2
+  }
+}
+function show(p,v){
+  phase=p;visit=v
+  mark(phases,p);mark(visits,v)
+  const section=data.summary.phases[p],stats=section.all_wait_ms[v]
+  $("count").textContent=stats.n.toLocaleString("en-US")
+  $("median").textContent=roundMs(stats.median)
+  $("p95").textContent=roundMs(stats.p95)
+  $("topic").textContent=phases[p].textContent+" · "+visits[v].textContent
+  $("tableTitle").textContent=$("topic").textContent+"的入队顺序与等待时间（毫秒）"
+  $("body").replaceChildren()
+  $("heat").replaceChildren()
+  highest={time:-1}
+  section.desks.forEach((row,d)=>{
+    const values=row.visits[visit],name=(d+1)+" · "+label(row.mode)
+    const line=el("div",undefined,"heatrow")
+    const btn=el("button","桌面 "+name)
+    btn.onclick=()=>select(d,index)
+    line.append(btn)
+    for(const [k,pair] of data.slots[p][d].entries()){
+      const [position,t]=pair[v]
+      const cell=el("div",undefined,"cell c"+(t<1?0:t<100?1:t<500?2:3))
+      cell.title="第 "+(k*4+p+1)+" 轮 · 桌面 "+(d+1)+" · 第 "+position+" 位 · "+exact(t)
+      cell.setAttribute("aria-hidden","true")
+      cell.onclick=()=>select(d,k,false)
+      line.append(cell)
+      if(t>highest.time)highest={time:t,d,k}
+    }
+    $("heat").append(line)
+    const tr=el("tr"),td=el("td"),link=el("button",name)
+    link.onclick=()=>select(d,index)
+    td.append(link)
+    const rank=el("td"),bar=el("span",undefined,"bar"),fill=el("i")
+    fill.style.width=(values.front/135*100)+"%"
+    bar.append(fill)
+    rank.append(bar,values.front+" / 135")
+    tr.append(td,rank,el("td",values.longest_late),el("td",values.wait_ms.median.toFixed(1)),
+      el("td",values.wait_ms.p95.toFixed(1)),el("td",values.max_ms.toFixed(3)))
+    $("body").append(tr)
+  })
+  const ticks=el("div",undefined,"ticks")
+  for(const n of [1,27,54,81,108,135])ticks.append(el("span","第 "+n+" 次"))
+  $("heat").append(ticks)
+  $("maximum").textContent=exact(highest.time)
+  select(desk,index)
+}
+for(let i=0;i<8;i++)$("desk").add(new Option(String(i+1),String(i)))
+phases.forEach((b,p)=>b.onclick=()=>show(p,visit))
+visits.forEach((b,v)=>b.onclick=()=>show(phase,v))
+$("desk").onchange=()=>select(+$("desk").value,index)
+$("turn").oninput=()=>select(desk,+$("turn").value-1)
+$("prev").onclick=()=>select(desk,index-1)
+$("next").onclick=()=>select(desk,index+1)
+$("peak").onclick=()=>select(highest.d,highest.k)
+$("hash").textContent=data.digest
+show(0,0)
+</script>
+</body>
+</html>
