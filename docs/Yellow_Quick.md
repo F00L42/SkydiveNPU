@@ -1,5 +1,7 @@
 ## 黄区团队版速查 · 升级现有四卡服务
 
+**已完成 12 月 30 日的部署，只修复悬浮条黑边**　按[客户端更新步骤](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Yellow_Agent.md#已完成团队部署只更新-windows-悬浮条)使用 `src-9800d7368ac3` 基础包，在原站点封装一份新的 `team-corners.zip`。无需重启服务。下文的 `src-92c2eba9235d` 与清单摘要对应原部署版本。
+
 [黄区 Agent 交接单](https://github.com/F00L42/SkydiveNPU/blob/main/docs/Yellow_Agent.md) · [本版完整步骤](https://github.com/F00L42/SkydiveNPU/blob/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc/docs/Offline_Upgrade.md) · [证书与撤权](https://github.com/F00L42/SkydiveNPU/blob/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc/docs/Team_Gateway.md) · [原帖](https://github.com/F00L42/SkydiveNPU/discussions/1) · [现场差异](https://github.com/F00L42/SkydiveNPU/discussions/1#discussioncomment-20868092)
 
 **用 [`e2a872a`](https://github.com/F00L42/SkydiveNPU/tree/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc) 的两端包和网关。** 客户端标识 `src-92c2eba9235d`。从管理员物料取整个 `team/`，仅有源码先照原帖「只有源码时」一节备料。v3 的公开 ZIP 和 `f3b7c91` 的旧校验值不适用。上次现场为 910B3 物理 4–7，按本次实际分配核对。仅有 SSH 或未获准内网 TLS 与 HTTP/1.1 Upgrade 时，保留旧服务。

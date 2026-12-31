@@ -1,5 +1,53 @@
 # SkydiveNPU · 黄区四卡现有部署升级与 Windows 同包分发
 
+## 已完成团队部署，只更新 Windows 悬浮条
+
+**2026-12-31 · [圆角修复 63eff9c](https://github.com/F00L42/SkydiveNPU/commit/63eff9ce858c52025f62bf035e1107155f92ff9c) · `src-9800d7368ac3`。** 已按下文 `e2a872a` 完成部署的站点，**只做本节**。服务包逐字节相同，保留原网关、授权库、证书、URL 和端口，不停服、不执行 `init`。不要把新客户端塞回旧的 `team/` 目录，旧清单继续用于原版验收与回退。
+
+1. 取本次无凭据基础包 `Skydive-Windows-x64-team.zip`，在宿主机另放到 `/data/incoming/skydive/strip/`。如自行构建，使用文末的 Windows 环境，把项目检出版本改成 `63eff9ce858c52025f62bf035e1107155f92ff9c`，准备好传输库后执行 `.\.venv\Scripts\python.exe -m deploy.portable --out .\runs\strip\Skydive-Windows-x64-team.zip` 即可。独立构建以该次可信构建机输出的 SHA256 为准。
+2. **【按现场替换】** 在宿主机先核对原件哈希与站点身份。按第 4 节替换目录、原 HTTPS 地址和证书。确认 `service_id` 和原站点一致。若旧登记窗口已关闭或到期，在原站点用 `invite` 开新窗口。若仍有有效邀请，跳过 `invite`，改用原邀请文件。
+
+~~~bash
+(
+  set -eu
+  cd /data/incoming/skydive/strip
+  echo '4bf1270d42ea61e0322009cfb2420f3ca40403f6ce7bc362382cfa1f097214e8  Skydive-Windows-x64-team.zip' | sha256sum -c -
+  cd /opt/skydive-stage1
+  python3 -E -S -m deploy.gateway list --state /data/skydive-team/auth
+)
+~~~
+
+~~~bash
+cd /opt/skydive-stage1
+umask 077
+python3 -E -S -m deploy.gateway invite --state /data/skydive-team/auth \
+  --invite-out /data/skydive-team/team-corners.invite --invite-hours 24
+~~~
+
+3. 只封装一次。按原方式将同一份 `team-corners.zip` 私发给获准成员，另核对其 SHA256。保留旧包和原解压目录。
+
+~~~bash
+(
+  set -eu
+  umask 077
+  cd /opt/skydive-stage1
+  python3 -E -S -m deploy.gateway package \
+    --state /data/skydive-team/auth \
+    --client /data/incoming/skydive/strip/Skydive-Windows-x64-team.zip \
+    --url https://cua.example.invalid:8443 --name '演示服务' \
+    --invite-file /data/skydive-team/team-corners.invite \
+    --cert /data/skydive-team/server.pem --out /data/skydive-team/team-corners.zip
+  sha256sum /data/skydive-team/team-corners.zip
+)
+~~~
+
+4. 退出旧程序，解压到新目录，新位置需重新登记。右键 `Skydive.exe` → 属性 → 详细信息，检查文件版本 `src-9800d7368ac3`。按第 5 节执行 `--self-test` 和 `--check`。先在获准的空白测试桌面收起敏感内容，接入真实服务，蓝色启动器会自动共享桌面并开麦。全员完成后按第 5 节关闭本批邀请。回退时退出新程序，回到原目录并核对原授权仍有效。
+5. **在实际悬浮条上验收**。在浅色窗口前，按原机缩放，检查录音、执行和排队时左右圆角，切换左、中、右停靠，再跨屏核对。两端应无额外黑边，圆角外不挡鼠标，暂停和停止仍可用。按实体 Esc 结束共享和收音。离线演示内嵌的条有固定底色，无法代替此项。截图排除设置保持原样。
+
+[修复前后对照](evidence/ui/strip-corners.png)使用两版基础包里的控件和 Windows 屏外窗口的实际命中区域合成白底。150% 时两端轮廓外误命中从 288 个像素降到 0。本地 `bench.ui_check --native` 覆盖 8 档缩放、3 种停靠、5 种状态，共核对 931,260 个端部像素。黄区原机效果仍需现场核对。
+
+## 2026-12-30 团队部署基线
+
 **2026-12-30 交接。** 本次应用固定到 [`e2a872a`](https://github.com/F00L42/SkydiveNPU/tree/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc)，同时更新 Windows、网关、ASR 和模型服务代码。沿用现场镜像、容器、权重和卡位。管理员在黄区封装一次，所有获准成员都拿同一个 **`team-ui.zip`**，完整解压后双击 `Skydive\Skydive.exe`。每个安装各自登记，无需逐人配 SSH、另发配置或安装 Python。单独复制 EXE 缺少运行库。
 
 [速查评论](https://github.com/F00L42/SkydiveNPU/discussions/1#discussioncomment-20763751) · [升级与回退](https://github.com/F00L42/SkydiveNPU/blob/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc/docs/Offline_Upgrade.md) · [网关与证书](https://github.com/F00L42/SkydiveNPU/blob/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc/docs/Team_Gateway.md) · [现场回传](https://github.com/F00L42/SkydiveNPU/discussions/1#discussioncomment-20868092) · [离线实测](https://github.com/F00L42/SkydiveNPU/blob/e2a872ab5bae52fb2c5bd0cdec0f9b482b9c00cc/docs/Offline_Results.md)
