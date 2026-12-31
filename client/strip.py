@@ -3,9 +3,22 @@ import math
 import tkinter as tk
 from tkinter import font
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageTk
 
 from .panel_widgets import FONT, PAPER, _icon, _photo, glyph
+
+
+def _key_caps(image, key):
+    """Cut both semicircles at final resolution, testing pixel centres."""
+    w, h = image.size
+    draw = ImageDraw.Draw(image)
+    for y in range(h):
+        # In doubled coordinates the radius is h and the row centre is 2*y+1.
+        half_chord = math.isqrt(h*h - (2*y + 1 - h)**2)
+        inset = (h - half_chord) // 2
+        if inset:
+            draw.line((0, y, inset-1, y), fill=key)
+            draw.line((w-inset, y, w-1, y), fill=key)
 
 
 def shortened(text, width, measure):
@@ -207,19 +220,25 @@ class StatusPill(tk.Canvas):
         if self.surface_key == surface:
             self.tag_lower(self.create_image(0, 0, image=self.bg, anchor="nw", tags="surface"))
             return
-        # Supersample the silhouette, never the text. Use a separate opaque
-        # colour key at the corners for Windows hit testing.
-        im = Image.new("RGB", (w*3, self.h*3), self.backdrop)
+        # Windows only hides exact key pixels. Filtering against the near-black
+        # key creates a visible, clickable halo. Extend the rim through the
+        # filter footprint instead. The embedded demo has a real background.
+        rim = "#505258"
+        keyed = self.backdrop == self.key
+        im = Image.new("RGB", (w*3, self.h*3), rim if keyed else self.backdrop)
         draw = ImageDraw.Draw(im)
         draw.rounded_rectangle((0, 0, w*3-1, self.h*3-1), self.h*3//2,
-                               fill="#232428", outline="#505258", width=px(3))
+                               fill="#232428", outline=rim, width=px(3))
         esc_radius = max(px(10), (self.esc.metrics("linespace")+px(4))//2)
         draw.rounded_rectangle((left*3, (y-esc_radius)*3, right*3, (y+esc_radius)*3),
                                px(15), fill="#393B40", outline="#64676F", width=px(3))
         if circle:
             r = px(13)
             draw.ellipse(((circle-r)*3, (y-r)*3, (circle+r)*3, (y+r)*3), fill=PAPER)
-        self.bg = _photo(im, w, self.h)
+        im = im.resize((w, self.h), Image.Resampling.LANCZOS)
+        if keyed:
+            _key_caps(im, self.key)
+        self.bg = ImageTk.PhotoImage(im, master=self)
         self.surface_key = surface
         self.tag_lower(self.create_image(0, 0, image=self.bg, anchor="nw", tags="surface"))
         if self.place_strip:

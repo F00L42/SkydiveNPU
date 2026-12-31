@@ -261,7 +261,7 @@ def strip_hits(root, query):
         (True, "第 99999999 步  ·  " + "等待画面更新"*12, "暂停", True),
     )
     scales = (100, 125, 150, 175, 200, 225, 250, 300)
-    count = controls = gaps = corners = 0
+    count = controls = gaps = corners = cap_pixels = 0
     dwm = C.WinDLL("dwmapi")
     before = user.GetForegroundWindow()
     try:
@@ -304,13 +304,22 @@ def strip_hits(root, query):
                     for q in (a, a+b-1):
                         assert not owns(q, y0), (percent, dock, title, q-x0)
                         corners += 1
+                    # A key-colour fringe is invisible to a bounding-box test.
+                    # Probe the actual layered window, including the diagonals.
+                    radius = pill.h / 2
+                    for dy in range(pill.h):
+                        for dx in range(pill.h // 2):
+                            inside = (dx + .5 - radius)**2 + (dy + .5 - radius)**2 <= radius**2
+                            for col in (dx, b-1-dx):
+                                assert owns(a+col, y0+dy) == inside, (percent, dock, title, col, dy)
+                                cap_pixels += 1
                     assert user.GetForegroundWindow() != hwnd
                     count += 1
         affinity = W.DWORD()
         assert query(hwnd, C.byref(affinity)) and affinity.value == 0x11
         assert user.GetForegroundWindow() == before
         return dict(scales=len(scales), states=count, controls=controls,
-                    padding=gaps, corners=corners)
+                    padding=gaps, corners=corners, cap_pixels=cap_pixels)
     finally:
         win.destroy()
 

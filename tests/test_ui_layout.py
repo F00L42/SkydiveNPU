@@ -267,6 +267,38 @@ def test_working_strip_does_not_move_stop_or_keyboard_on_common_updates(root, sc
     pill.destroy()
 
 
+@pytest.mark.parametrize("percent", [75, 100, 125, 133, 150, 175, 200, 225, 250, 300])
+def test_floating_strip_has_exact_round_caps_without_dark_fringes(root, percent):
+    from PIL import ImageColor, ImageTk
+
+    pill = StatusPill(root, lambda n: max(1, round(n * percent / 100)))
+    key = ImageColor.getrgb(pill.key)
+    for status, hint, working in (("", "暂停", False), ("执行中", "暂停", True), ("排队中", "取消", False)):
+        pill.show(True, status, hint, working=working)
+        image = ImageTk.getimage(pill.bg).convert("RGB")
+        w, h = image.size
+        radius = h / 2
+        for y in range(h):
+            for x in range(h // 2):
+                outside = (x + .5 - radius)**2 + (y + .5 - radius)**2 > radius**2
+                for side in (x, w - x - 1):
+                    pixel = image.getpixel((side, y))
+                    assert (pixel == key) == outside, (w, h, side, y, pixel)
+                    if not outside:
+                        # No remnants of a near-black key inside the border either.
+                        assert min(pixel) >= 25, (w, h, side, y, pixel)
+
+
+def test_demo_strip_still_blends_into_its_light_background(root):
+    from PIL import ImageTk
+
+    pill = StatusPill(root, int, backdrop="#FFFFFF")
+    pill.show(True, "", "暂停")
+    image = ImageTk.getimage(pill.bg).convert("RGB")
+    assert image.getpixel((0, 0)) == (255, 255, 255)
+    assert any(100 < image.getpixel((x, 0))[0] < 240 for x in range(pill.h // 2))
+
+
 def test_demo_never_implies_the_real_display_is_shared(root):
     d = demo.Demo(root)
     d.status_text("")
